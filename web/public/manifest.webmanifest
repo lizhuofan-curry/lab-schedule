@@ -1,0 +1,17 @@
+{
+  "id": "/",
+  "name": "HenuBCI",
+  "short_name": "HenuBCI",
+  "description": "查看实验室课表、查询共同空闲时间、协作完成任务。",
+  "lang": "zh-CN",
+  "start_url": "/dashboard",
+  "scope": "/",
+  "display": "standalone",
+  "background_color": "#ffffff",
+  "theme_color": "#30527c",
+  "icons": [
+    { "src": "/pwa/henubci-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "/pwa/henubci-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },
+    { "src": "/pwa/henubci-maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
