@@ -21,6 +21,10 @@ function request(path, method = 'GET', data, binary) {
         if (code === 429) message = '操作频繁，请稍后重试'
         if (code === 422 && res.data && res.data.message) message = res.data.message
         if ((path.startsWith('task') || path.includes('/work')) && code >= 400 && code < 500 && res.data && res.data.message) message = res.data.message
+        if (path === 'auth/wechat') {
+          if (code === 404 || code === 405 || code === 503) message = '微信登录尚未启用，请使用学号登录'
+          else if ([400,403,409].includes(code) && res.data && res.data.message) message = res.data.message
+        }
         reject(Object.assign(new Error(message), { expired, status: code }))
       },
       fail(err) {
@@ -37,12 +41,35 @@ async function enter(guest, username, password) {
   clear()
   const res = guest ? await request('guest-session', 'POST')
     : await request('auth/sign-in/username', 'POST', { username, password, rememberMe: false })
+  acceptSession(res,guest)
+}
+function acceptSession(res,guest) {
   const headers = res.header || {}
   const raw = [].concat(res.cookies || [], headers['Set-Cookie'] || headers['set-cookie'] || []).join(',')
   const match = guest ? raw.match(/(?:^|,\s*)(bci_guest_access=1)(?=;|,|$)/)
     : raw.match(/(?:^|,\s*)((?:__Secure-)?better-auth\.session_token=[^;,\s]+)/)
   if (!match) throw new Error('未收到登录凭据，请重试或联系管理员')
   session = match[1]
+}
+async function wechat(action,password) {
+  const owner=identity
+  const body={action}
+  if(action==='login') clear()
+  else if(!owner || owner.guest) throw new Error('请先使用学号登录')
+  if(action==='login'||action==='bind'){
+    body.code=await new Promise((resolve,reject)=>{
+      const fail=()=>reject(new Error('获取微信凭证失败，请重新尝试'))
+      wx.login({timeout:8000,success:r=>r.code?resolve(r.code):fail(),fail})
+    })
+  }
+  if(action!=='login' && owner!==identity) throw new Error('登录状态已变化，请重新进入')
+  if(action==='bind'||action==='unbind') body.password=password
+  const res=await request('auth/wechat','POST',body)
+  if(action==='login'){
+    if(!res.data || !Number.isSafeInteger(res.data.studentId)) throw new Error('微信登录失败，请使用学号登录')
+    acceptSession(res,false)
+  }
+  return res.data
 }
 async function exit(guest) {
   try {
@@ -55,7 +82,7 @@ async function read(path, body) {
   return res.data.data
 }
 module.exports = {
-  enter, exit, clear,
+  enter, exit, clear, wechat,
   identify(id) {
     if (session) identity = {id, guest: session === 'bci_guest_access=1'}
   },

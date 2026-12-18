@@ -20,13 +20,16 @@ Page({
     this.enter(false, (this.username || '').trim(), this.password)
   },
   visit() { this.enter(true) },
-  enter(guest, username, password) {
+  quickLogin() { this.enter(false, null, null, true) },
+  enter(guest, username, password, quick=false) {
     this.run(async () => {
-      if (!guest && (!username || !password)) throw new Error('请输入学号和密码')
-      await api.enter(guest, username, password)
+      if (!quick && !guest && (!username || !password)) throw new Error('请输入学号和密码')
+      let studentId
+      if (quick) studentId = (await api.wechat('login')).studentId
+      else await api.enter(guest, username, password)
       try {
         const members = await api.members()
-        const member = guest ? 0 : members.findIndex(m => m.studentNo && m.studentNo.toLowerCase() === username.toLowerCase())
+        const member = guest ? 0 : members.findIndex(m => quick ? m.id === studentId : m.studentNo && m.studentNo.toLowerCase() === username.toLowerCase())
         if (!members.length || member < 0) throw new Error('找不到可用成员，请联系管理员')
         const self = guest ? -1 : member
         api.identify(guest ? null : members[member].id)

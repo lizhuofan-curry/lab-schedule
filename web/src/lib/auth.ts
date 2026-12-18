@@ -1,3 +1,4 @@
+import { wechatAuth } from "./wechat-auth";
 import { and, eq, isNull } from "drizzle-orm";
 import { betterAuth } from "better-auth";
 import { APIError, createAuthMiddleware } from "better-auth/api";
@@ -111,6 +112,7 @@ export const auth = betterAuth({
       immutableUsername: true,
       displayUsername: false,
     }),
+    wechatAuth,
     nextCookies(),
   ],
 });

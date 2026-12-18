@@ -2,12 +2,58 @@ const markTab = require('../../utils/mark-tab')
 const api = require('../../utils/api')
 const {confirm} = require('../../utils/tasks')
 Page({
-  data:{guest:true,name:'',busy:false},
+  data:{guest:true,name:'',busy:false,panel:false,bound:false,notice:''},
   onShow(){
     markTab(this)
     const user=api.viewer()
     if (!user) return wx.reLaunch({url:'/pages/index/index'})
     this.setData({guest:user.guest,name:user.name})
+  },
+  onHide(){ this.closePanel() },
+  closePanel(){
+    this.secret=''
+    this.setData({panel:false,notice:''})
+  },
+  password(e){this.secret=e.detail.value},
+  handleFailure(e){
+    if(e.expired){
+      api.clear()
+      return wx.reLaunch({url:'/pages/index/index'})
+    }
+    this.setData({notice:e.message||'操作失败，请重新查看绑定状态'})
+  },
+  async manage(){
+    if(this.data.busy || this.data.guest) return
+    if(this.data.panel) return this.closePanel()
+    this.setData({busy:true,notice:''})
+    try{
+      const {bound,enabled}=await api.wechat('status')
+      if(!enabled && !bound) throw new Error('微信登录尚未启用，学号登录仍可使用')
+      this.setData({panel:true,bound})
+    }catch(e){this.handleFailure(e)}
+    finally{this.setData({busy:false})}
+  },
+  async changeLink(){
+    if(this.data.busy || !this.data.panel || this.data.guest) return
+    if(!this.secret) return this.setData({notice:'请输入当前 HenuBCI 账号密码'})
+    const user=api.viewer()
+    const remove=this.data.bound
+    this.setData({busy:true,notice:''})
+    try{
+      const ok=await confirm(remove?'解除微信绑定？':'绑定当前微信？',remove?
+        '将退出该账号的微信快捷登录会话，保留学号登录和所有业务数据。':
+        '绑定后，当前微信可直接登录「'+user.name+'」的账号。请确认这是你本人的微信。')
+      if(!ok || !this.data.panel || user!==api.viewer()) return
+      const password=this.secret
+      this.closePanel()
+      const result=await api.wechat(remove?'unbind':'bind',password)
+      if(user!==api.viewer()) return
+      if(result.signedOut){
+        api.clear()
+        wx.reLaunch({url:'/pages/index/index'})
+      }else this.setData({bound:result.bound,notice:remove?'已解绑，仍可使用学号登录':'绑定成功，下次可用微信快捷登录'})
+    }catch(e){this.handleFailure(e)}
+    finally{this.setData({busy:false})}
   },
   open(e){
     wx.switchTab({url:e.currentTarget.dataset.url})

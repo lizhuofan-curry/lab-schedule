@@ -106,6 +106,13 @@
       "when": 1795177129262,
       "tag": "0014_task_edit_round_settings",
       "breakpoints": true
+    },
+    {
+      "idx": 15,
+      "version": "7",
+      "when": 1797583572931,
+      "tag": "0015_wechat_login",
+      "breakpoints": true
     }
   ]
 }
