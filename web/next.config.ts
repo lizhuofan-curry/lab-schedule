@@ -18,7 +18,8 @@ const nextConfig: NextConfig = {
   agentRules: false,
   distDir: process.env.NEXT_DIST_DIR || ".next",
   allowedDevOrigins,
-  serverExternalPackages: ["tesseract.js", "@tesseract.js-data/chi_sim"],
+  // Load ExcelJS in Node so unzipper’s optional S3 client is only resolved for S3 reads.
+  serverExternalPackages: ["exceljs", "tesseract.js", "@tesseract.js-data/chi_sim"],
 };
 
 export default nextConfig;
