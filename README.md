@@ -3,9 +3,11 @@
 
 # HenuBCI
 
-把课表、任务和成员正在做的事连接起来，让实验室协作更清楚。
+面向高校实验室的自托管协作平台，支持课表导入、共同空闲查询和任务验收。
 
-[在线使用](https://schedule.henubci.cn) · [项目进度](docs/07-TASKS.md) · [部署指南](docs/04-DEPLOYMENT.md)
+A self-hosted workspace for university labs. Find shared time slots, assign work and review submissions.
+
+[贡献指南](CONTRIBUTING.md) · [在线使用](https://schedule.henubci.cn) · [项目进度](docs/07-TASKS.md) · [部署指南](docs/04-DEPLOYMENT.md)
 </div>
 
 ## HenuBCI 能做什么
@@ -21,6 +23,20 @@ HenuBCI 是面向实验室与课题组的自托管协作平台。成员可以查
 | 推进课题协作 | 创建公开或指定任务，提交成果、上传资料，由发布者验收 |
 | 分享当前进展 | 发布“正在做的事”，保留进行中、暂停及完成记录 |
 | 了解工作联系 | 在沉浸式关系图中浏览成员、小组、任务、工作记录与来源 |
+
+## 从安排组会到验收成果
+
+假设一个小组要在下周安排组会，并在会前收齐实验报告。
+
+1. 成员分别预览并确认自己的课表。选择目标日期和参会成员，查询连续两节的共同空闲，避免把单双周课程算到错误的日期。
+2. 发布者创建指定任务，填写个人分工和截止日期。成员在任务中提交报告，发布者逐份验收。
+3. 已有提交后若要切换交付方式，发布者需确认开启新一轮，保留上一轮的分工和成果。附件按任务权限访问，游客无法读取报告。
+
+这是一个示例流程。体验写入功能请使用自己的本地实例和虚构数据。自托管时可先使用表格导入，无需接入校内教务系统、模型服务或访问统计。
+
+## For contributors
+
+Start with [local setup and checks](CONTRIBUTING.md). The [availability tests](web/src/lib/availability-types.test.ts) show how alternating weeks and consecutive periods work. The [permission tests](web/test/permissions.integration.test.mts) cover shared read access and owner-only edits. See the [maintenance log](docs/07-TASKS.md) for deployment and verification history.
 
 ## 已有功能
 
@@ -113,7 +129,7 @@ npm run test:graph-browser
 
 GitHub CI执行代码检查、单元测试、生产构建和PostgreSQL集成测试；本地构建、CI通过及正式部署验收是不同验证阶段。最新测试数量和证据见[任务清单](docs/07-TASKS.md)。
 
-生产采用腾讯云、Docker Compose和Caddy HTTPS。本地/CI构建Linux镜像，服务器只加载运行；发布前备份数据库及附件，禁止删除数据卷。CI检查代码；容器交付工作流发布镜像，不自动部署服务器。
+正式站使用 Docker Compose 和 Caddy HTTPS。本地/CI构建Linux镜像，服务器只加载运行；发布前备份数据库及附件，禁止删除数据卷。CI检查代码；容器交付工作流发布镜像，不自动部署服务器。
 
 ## 目录与文档
 
