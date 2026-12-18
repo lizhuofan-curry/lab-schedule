@@ -11,12 +11,50 @@ import { WeekSwitcher } from "@/components/week-switcher";
 import type { ScheduleCourse, SchedulePeriod, ScheduleSemester } from "@/lib/schedule-types";
 import type { ScheduleMember } from "@/lib/schedule-service";
 import { memberGradeLabels, type MemberGrade } from "@/lib/member-grade";
-import { findCurrentCourse, getShanghaiClock } from "@/lib/current-course-status";
+import { findCurrentCourse, getShanghaiClock, statusBoundaries, statusInterval } from "@/lib/current-course-status";
 
 type DashboardCourse = ScheduleCourse & { studentId: number };
 
+function LiveClock({ initialTime, periods, onBoundary }: {
+  initialTime: string;
+  periods: SchedulePeriod[];
+  onBoundary: (now: Date) => void;
+}) {
+  const [clock, setClock] = useState(() => getShanghaiClock(new Date(initialTime)));
+
+  useEffect(() => {
+    const boundaries = statusBoundaries(periods);
+    let previous = "";
+    let timer: number | undefined;
+    function tick() {
+      const now = new Date();
+      const next = getShanghaiClock(now);
+      setClock(next);
+      const interval = statusInterval(next, boundaries);
+      if (interval !== previous) {
+        previous = interval;
+        onBoundary(now);
+      }
+    }
+    function syncVisibility() {
+      window.clearInterval(timer);
+      if (document.hidden) return;
+      tick();
+      timer = window.setInterval(tick, 1000);
+    }
+    syncVisibility();
+    document.addEventListener("visibilitychange", syncVisibility);
+    return () => {
+      window.clearInterval(timer);
+      document.removeEventListener("visibilitychange", syncVisibility);
+    };
+  }, [initialTime, periods, onBoundary]);
+
+  return <div className="live-clock" role="timer" aria-label={`当前北京时间 ${clock.dateLabel} ${clock.weekdayLabel} ${clock.timeLabel}`}><Clock3 size={18} /><span><small>当前北京时间</small><strong>{clock.dateLabel} {clock.weekdayLabel} {clock.timeLabel}</strong></span></div>;
+}
+
 export function DashboardView({ semester, periods, members, courses, statusCourses, statusDate, currentTimeIso, week, selectedStudentId, stats, totalMembers, currentUser, guest = false }: {
-  semester: ScheduleSemester; periods: SchedulePeriod[]; members: ScheduleMember[]; courses: DashboardCourse[]; statusCourses: DashboardCourse[];
+  semester: ScheduleSemester; periods: SchedulePeriod[]; members: ScheduleMember[]; courses: DashboardCourse[]; statusCourses: DashboardCourse[] | null;
   statusDate: string; currentTimeIso: string;
   week: number; selectedStudentId: number | null; totalMembers: number;
   stats: { registered: number; todayFree: number; commonRangeCount: number; todayInSemester: boolean };
@@ -36,11 +74,6 @@ export function DashboardView({ semester, periods, members, courses, statusCours
   const clock = getShanghaiClock(now);
 
   useEffect(() => {
-    const timer = window.setInterval(() => setNow(new Date()), 1000);
-    return () => window.clearInterval(timer);
-  }, []);
-
-  useEffect(() => {
     if (clock.date !== statusDate && refreshedForDate.current !== clock.date) {
       refreshedForDate.current = clock.date;
       router.refresh();
@@ -48,7 +81,7 @@ export function DashboardView({ semester, periods, members, courses, statusCours
   }, [clock.date, router, statusDate]);
 
   return <AppShell currentUser={currentUser} guest={guest}>
-    <PageHeader eyebrow={guest ? "游客只读访问" : `你好，${currentUser.name}`} title="课表总览" description={guest ? "你可以查看成员课表与空闲时间；注册后才能维护自己的课表。" : "这里显示数据库中的真实成员和课表，新增或修改课程后会同步更新。"} actions={<div className="dashboard-header-actions"><div className="live-clock" role="timer" aria-label={`当前北京时间 ${clock.dateLabel} ${clock.weekdayLabel} ${clock.timeLabel}`}><Clock3 size={18} /><span><small>当前北京时间</small><strong>{clock.dateLabel} {clock.weekdayLabel} {clock.timeLabel}</strong></span></div><WeekSwitcher week={week} weekCount={semester.weekCount} semesterName={semester.name} onChange={(next) => router.push(`/dashboard?week=${next}`)} /></div>} />
+    <PageHeader eyebrow={guest ? "游客只读访问" : `你好，${currentUser.name}`} title="课表总览" description={guest ? "你可以查看成员课表与空闲时间；注册后才能维护自己的课表。" : "这里显示数据库中的真实成员和课表，新增或修改课程后会同步更新。"} actions={<div className="dashboard-header-actions"><LiveClock initialTime={currentTimeIso} periods={periods} onBoundary={setNow} /><WeekSwitcher week={week} weekCount={semester.weekCount} semesterName={semester.name} onChange={(next) => router.push(`/dashboard?week=${next}`)} /></div>} />
     <section className="stat-grid">
       <article className="stat-card"><div className="stat-icon green"><Users size={20} /></div><div><span>实验室成员</span><strong>{totalMembers}</strong><small>{stats.registered} 人已注册</small></div></article>
       <article className="stat-card"><div className="stat-icon rust"><UserCheck size={20} /></div><div><span>今天全天无课</span><strong>{stats.todayInSemester ? stats.todayFree : "—"}</strong><small>{stats.todayInSemester ? "按今天实际生效课程统计" : "当前日期不在本学期"}</small></div></article>
@@ -62,7 +95,7 @@ export function DashboardView({ semester, periods, members, courses, statusCours
           {(["all", "sophomore", "junior", "postgraduate"] as const).map((value) => <button key={value} type="button" className={grade === value ? "active" : ""} onClick={() => setGrade(value)}>{value === "all" ? "全部" : memberGradeLabels[value]}</button>)}
         </div>
         <div className="member-list">{filtered.map((member) => {
-          const currentCourse = findCurrentCourse({ now, semester, periods, courses: statusCourses, studentId: member.id });
+          const currentCourse = findCurrentCourse({ now, semester, periods, courses: statusCourses ?? courses, studentId: member.id });
           return <button key={member.id} className={selected === member.id ? "member-row selected" : "member-row"} onClick={() => { setSelected(member.id); setDetailCourse(null); }}><span className="avatar">{member.name.slice(-1)}</span><span className="member-copy"><strong>{member.name}</strong><small>{member.studentNo ?? "学号待补"} · {memberGradeLabels[member.grade]}</small></span><span className={currentCourse ? "status-dot busy" : "status-dot free"} title={currentCourse ? `正在上：${currentCourse.name}` : "当前时间没有课程"}>{currentCourse ? "有课" : "空闲"}</span></button>;
         })}</div>
       </section>
