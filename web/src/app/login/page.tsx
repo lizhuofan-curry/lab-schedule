@@ -73,6 +73,11 @@ export default function LoginPage() {
           <p className="auth-switch">第一次使用？<Link href="/register">用姓名和学号注册</Link></p>
           <p className="form-help">忘记密码时，请联系项目维护者协助重置。</p>
         </form>
+        <footer className="absolute inset-x-0 bottom-3 text-center text-xs text-[var(--ink-soft)]">
+          <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer" className="inline-block px-3 py-1 underline-offset-4 hover:underline focus-visible:underline">
+            湘ICP备2026056974号-1
+          </a>
+        </footer>
       </section>
     </main>
   );
