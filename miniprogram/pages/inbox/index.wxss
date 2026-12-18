@@ -1,0 +1,13 @@
+@import "../tasks/common.wxss";
+.banner{background:linear-gradient(120deg,#203f96,#406edc);padding:32rpx;color:white;border-radius:28rpx}
+.caption{color:#e4ebff;font-size:25rpx;margin-top:10rpx}
+.pill{padding:6rpx 20rpx;background:#ffffff25;border-radius:40rpx}
+.filters{margin:30rpx 0;color:#62728b}
+.filters text,.foot text{padding:12rpx 18rpx}
+.action,.selected{color:#2551b6;font-weight:600}
+.selected{background:#e5edff;border-radius:16rpx}
+.fresh{box-shadow:inset 6rpx 0 #3862ce}
+.sub{margin:18rpx 0 8rpx}
+.foot{border-top:1rpx solid #edf0f6;padding-top:14rpx;font-size:26rpx}
+.empty{padding:90rpx 0;text-align:center}
+button.cleanup{background:transparent;color:#62728b;font-size:25rpx}

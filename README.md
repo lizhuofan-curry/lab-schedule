@@ -3,9 +3,9 @@
 
 # HenuBCI
 
-面向高校实验室的自托管协作平台，支持课表导入、共同空闲查询和任务验收。
+高校实验室的自托管协作平台。用网页版维护课表与小组，用微信小程序查空闲、交成果、看反馈。
 
-A self-hosted workspace for university labs. Find shared time slots, assign work and review submissions.
+A self-hosted workspace for university labs, with a web app and a WeChat Mini Program preview.
 
 [微信小程序预览版](miniprogram/README.md) · [贡献指南](CONTRIBUTING.md) · [在线使用](https://schedule.henubci.cn) · [项目进度](docs/07-TASKS.md) · [部署指南](docs/04-DEPLOYMENT.md)
 </div>
@@ -24,6 +24,18 @@ HenuBCI 是面向实验室与课题组的自托管协作平台。成员可以查
 | 分享当前进展 | 发布“正在做的事”，保留进行中、暂停及完成记录 |
 | 了解工作联系 | 在沉浸式关系图中浏览成员、小组、任务、工作记录与来源 |
 
+## 在网页和微信之间协作
+
+| 想做什么 | 网页版 | 微信小程序预览版 |
+| --- | --- | --- |
+| 加入实验室 | 注册账号，使用学号登录 | 使用已有账号登录，在「我的」绑定微信后可快捷登录 |
+| 安排组会 | 导入和编辑课表，管理小组，按时段找人 | 切换成员查看当天课程，选择多人查询共同空闲 |
+| 跟进任务 | 发布任务、管理分工、验收成果、追溯变更 | 发布与领取任务，提交成果，查看附件，退回或通过验收 |
+| 查看反馈 | 打开站内消息，查看任务进展 | 从「我的 → 消息中心」筛选未读，跳到消息对应的任务轮次 |
+| 记录工作 | 管理个人记录，查看成员近期工作和承担的任务 | 更新个人进展，查看本人历史和成员近期记录 |
+
+**微信小程序仍处于预发布阶段。** [下载预发布源码](https://github.com/lizhuofan-curry/lab-schedule/releases/tag/wechat-v0.1.0-preview.3) · [配置与运行](miniprogram/README.md)。连接同一后端时，两端共享业务数据和消息已读状态。未读提醒显示在小程序内，暂未接入微信订阅推送。
+
 ## 从安排组会到验收成果
 
 假设一个小组要在下周安排组会，并在会前收齐实验报告。
@@ -38,7 +50,7 @@ HenuBCI 是面向实验室与课题组的自托管协作平台。成员可以查
 
 Start with [local setup and checks](CONTRIBUTING.md). The [availability tests](web/src/lib/availability-types.test.ts) show how alternating weeks and consecutive periods work. The [permission tests](web/test/permissions.integration.test.mts) cover shared read access and owner-only edits. See the [maintenance log](docs/07-TASKS.md) for deployment and verification history.
 
-## 已有功能
+## 网页版已有功能
 
 | 功能 | 状态 |
 | --- | --- |

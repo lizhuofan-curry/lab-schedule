@@ -13,7 +13,7 @@
     <view class="card">
       <view class="sub">任务要求</view>
       <text selectable class="body">{{d.description}}</text>
-      <view wx:for="{{d.files}}" wx:key="id" class="link" bindtap="openFile" data-id="{{item.id}}">附件 · {{item.name}}</view>
+      <view wx:for="{{d.files}}" wx:key="id" class="attachment" bindtap="openFile" data-id="{{item.id}}"><text class="kind">{{item.format}}</text><text class="filename">{{item.name}}</text><text>预览 ›</text></view>
     </view>
     <view class="card">
       <view class="sub">执行成员 · {{d.people.length}} 人</view>
@@ -38,7 +38,7 @@
       <view class="hint">{{item.date}}</view>
       <text selectable class="body">{{item.body}}</text>
       <view class="link" wx:for="{{item.links}}" wx:for-item="url" wx:key="*this" data-url="{{url}}" bindtap="copy">复制链接 · {{url}}</view>
-      <view class="link" wx:for="{{item.files}}" wx:for-item="file" wx:key="id" data-id="{{file.id}}" bindtap="openFile">附件 · {{file.name}}</view>
+      <view class="attachment" wx:for="{{item.files}}" wx:for-item="file" wx:key="id" data-id="{{file.id}}" bindtap="openFile"><text class="kind">{{file.format}}</text><text class="filename">{{file.name}}</text><text>预览 ›</text></view>
       <view wx:if="{{item.feedback}}" class="warn">反馈 · {{item.feedback}}</view>
       <block wx:if="{{item.review && !blocked}}">
         <view class="actions">

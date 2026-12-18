@@ -1,0 +1,5 @@
+@import "./common.wxss";
+.sub{margin-top:24rpx}
+.plain{display:block;white-space:pre-wrap;line-height:1.8;margin-top:22rpx}
+.pager{margin-bottom:20rpx}
+image{display:block;width:100%;border-radius:12rpx}

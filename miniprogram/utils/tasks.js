@@ -26,7 +26,7 @@ function detail(t, number, user) {
     if (!prior || prior.version<s.version) latest.set(s.subjectKey,s)
   }
   const mine = own && latest.get(subject(own))
-  const files = ids=>(ids||[]).map(id=>t.files.find(f=>f.id===id)).filter(Boolean)
+  const files = ids=>(ids||[]).map(id=>t.files.find(f=>f.id===id)).filter(Boolean).map(f=>({...f,format:f.name.split(".").pop().toUpperCase()}))
   return {
     id:t.id, title:r.title, description:r.description, publisher:t.publisher,
     label:current ? statuses[t.status] : '历史轮次', deadline:date(r.deadline), number,

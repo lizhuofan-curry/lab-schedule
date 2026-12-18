@@ -2,6 +2,7 @@
   <view wx:for="{{tabs}}" wx:key="path" class="item {{current === item.path ? 'active' : ''}}"
     aria-role="button" aria-label="{{item.label}}{{current === item.path ? '，已选中' : ''}}"
     data-index="{{index}}" bindtap="choose" hover-class="pressed" hover-stay-time="70">
+    <view wx:if="{{index === 4 && unread}}" class="dot" aria-label="有未读消息"></view>
     <text class="label">{{item.label}}</text>
     <text class="icon" aria-hidden="true">{{item.icon}}</text>
   </view>

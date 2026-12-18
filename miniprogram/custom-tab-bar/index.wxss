@@ -13,3 +13,5 @@
 .active {background:#edf3ff; color:#214fb8}
 .active .label {font-weight:700}
 .pressed {background:#e5edfc}
+.item{position:relative}
+.dot{position:absolute;top:8rpx;right:20rpx;width:15rpx;height:15rpx;border:3rpx solid white;border-radius:50%;background:#e84c56}

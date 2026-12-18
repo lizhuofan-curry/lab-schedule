@@ -11,3 +11,4 @@
 .hint{text-align:center}
 
 .page{padding-bottom:166rpx;padding-bottom:calc(166rpx + env(safe-area-inset-bottom))}
+.count{background:#e84c56;color:white;font-size:22rpx;border-radius:30rpx;padding:4rpx 14rpx}

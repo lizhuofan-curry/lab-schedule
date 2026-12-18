@@ -1,0 +1,29 @@
+<view class="page">
+  <view wx:if="{{name}}" class="card">
+    <view class="line"><text class="tag">{{kind}}</text><text class="muted">{{size}}</text></view>
+    <view class="sub">{{name}}</view>
+    <view class="muted" wx:if="{{pdf && !page}}">逐页阅读可按需加载，点按页面可放大。</view>
+    <view wx:if="{{stage}}" class="hint">{{stage}}…</view>
+    <view class="actions" wx:if="{{!text && (pdf || !image)}}">
+      <button disabled="{{!!stage}}" bindtap="original">打开原文件</button>
+      <button wx:if="{{pdf && !page}}" disabled="{{!!stage}}" class="light" bindtap="first">逐页阅读</button>
+    </view>
+  </view>
+  <view class="card" wx:if="{{error}}">
+    <view class="warn">{{error}}</view>
+    <button wx:if="{{name}}" class="light" bindtap="retry" disabled="{{!!stage}}">重试</button>
+  </view>
+  <view class="card" wx:if="{{text}}">
+    <view class="muted">纯文本预览{{partial?' · 仅显示前 256 KB，完整内容请在网页端下载':''}}</view>
+    <text selectable class="plain">{{text}}</text>
+  </view>
+  <block wx:if="{{image}}">
+    <view class="line pager" wx:if="{{page}}">
+      <button class="light" disabled="{{page <= 1 || !!stage}}" bindtap="previous">上一页</button>
+      <text>{{page}} / {{total}}</text>
+      <button class="light" disabled="{{page >= total || !!stage}}" bindtap="next">下一页</button>
+    </view>
+    <image mode="widthFix" src="{{image}}" bindtap="zoom"/>
+    <view class="hint">点按图片放大查看</view>
+  </block>
+</view>

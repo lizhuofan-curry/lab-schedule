@@ -14,7 +14,7 @@ const actions = {
 Page({
   data:{busy:false,blocked:false,error:'',d:null,rounds:[],body:'',links:'',reviewId:0,reason:''},
   ...fileMethods,run,
-  onLoad(options){this.id=Number(options.id)},
+  onLoad(options){this.id=Number(options.id); this.targetRound=Number(options.roundId)},
   onShow(){
     // Returning from the file chooser or the background must not reset the draft.
     if (!this.task || this.returningFromEditor) {
@@ -39,7 +39,9 @@ Page({
     const t=await api.task(this.id)
     this.task=t
     this.setData({rounds:t.rounds.map(r=>'第 '+r.number+' 轮'+(r.number===t.currentRound?' · 当前':'')),blocked:false})
-    this.render(t.currentRound)
+    const target=t.rounds.find(r=>r.id===this.targetRound)
+    this.targetRound=null
+    this.render(target ? target.number : t.currentRound)
   },
   render(number){
     this.setData({d:detail(this.task,number,api.viewer().id),body:'',links:'',reviewId:0,reason:'',uploads:[]})
