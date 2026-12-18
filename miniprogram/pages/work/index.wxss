@@ -1,0 +1,6 @@
+@import "../tasks/common.wxss";
+textarea{height:360rpx}
+.sub{margin:24rpx 0 12rpx}
+.summary{color:#576987;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.completed{background:#e0f7ef;color:#08796d}
+.paused{background:#fff1dc;color:#8f5712}

@@ -168,6 +168,23 @@ test("个人记录A查看B近期，不能读B旧记录详情及越权增改删",
       422,
     );
 });
+test("小程序 PUT 与网页 PATCH 共用所有者权限和修订号", async () => {
+  const r = await createWork(body, a);
+  const url = `/api/my/work/${r.id}`;
+  const edit = { ...body, title: "小程序修改", expectedRevision: 1 };
+  const put = (actor?: Actor) =>
+    ownRoute.PUT(request(url, actor, "PUT", edit), context(r.id));
+  assert.equal((await put()).status, 401);
+  assert.equal((await put(b)).status, 403);
+  assert.equal((await put(a)).status, 200);
+  const stale = await ownRoute.PATCH(
+    request(url, a, "PATCH", { ...body, expectedRevision: 1 }),
+    context(r.id),
+  );
+  assert.equal(stale.status, 409);
+  assert.equal((await getOwnWork(r.id, a)).title, edit.title);
+});
+
 test("个人记录7天边界含起点跨周，暂停和旧进行中可见，旧完成及未来被隐藏", async () => {
   const now = new Date("2026-10-08T08:00:00Z"),
     cutoff = now.getTime() - 7 * 86400000;

@@ -1,11 +1,14 @@
 const origin = 'https://schedule.henubci.cn'
 let session = ''
+let identity = null
+function clear() { session = ''; identity = null }
 
-function request(path, method = 'GET', data) {
+function request(path, method = 'GET', data, binary) {
   return new Promise((resolve, reject) => {
     wx.request({
-      url: origin + '/api/' + path, method, data, timeout: 15000,
-      header: { Origin: origin, ...(session ? { Cookie: session } : {}) },
+      url: origin + '/api/' + path, method, data, timeout: binary ? 60000 : 15000,
+      responseType: binary === true ? "arraybuffer" : "text",
+      header: { ...(typeof binary === 'string' ? {'Content-Type':binary} : {}), Origin: origin, ...(session ? { Cookie: session } : {}) },
       success(res) {
         const code = res.statusCode
         if (code >= 200 && code < 300) return resolve(res)
@@ -17,7 +20,8 @@ function request(path, method = 'GET', data) {
         if (code === 403) message = '访问被拒绝，请检查账号权限或联系管理员'
         if (code === 429) message = '操作频繁，请稍后重试'
         if (code === 422 && res.data && res.data.message) message = res.data.message
-        reject(Object.assign(new Error(message), { expired }))
+        if ((path.startsWith('task') || path.includes('/work')) && code >= 400 && code < 500 && res.data && res.data.message) message = res.data.message
+        reject(Object.assign(new Error(message), { expired, status: code }))
       },
       fail(err) {
         reject(new Error(/domain list|合法域名/i.test(err.errMsg)
@@ -30,7 +34,7 @@ function request(path, method = 'GET', data) {
 
 // Only retain the current mini program's session in memory. Never store credentials.
 async function enter(guest, username, password) {
-  session = ''
+  clear()
   const res = guest ? await request('guest-session', 'POST')
     : await request('auth/sign-in/username', 'POST', { username, password, rememberMe: false })
   const headers = res.header || {}
@@ -43,7 +47,7 @@ async function enter(guest, username, password) {
 async function exit(guest) {
   try {
     if (session) await request(guest ? 'guest-session' : 'auth/sign-out', guest ? 'DELETE' : 'POST', guest ? undefined : {})
-  } finally { session = '' }
+  } finally { clear() }
 }
 async function read(path, body) {
   const res = await request(path, body ? 'POST' : 'GET', body)
@@ -51,7 +55,22 @@ async function read(path, body) {
   return res.data.data
 }
 module.exports = {
-  enter, exit,
+  enter, exit, clear,
+  identify(id) {
+    if (session) identity = {id, guest: session === 'bci_guest_access=1'}
+  },
+  viewer: () => identity,
+  file: async id => (await request('task-files/'+id,'GET',undefined,true)).data,
+  attach: async (data,type) => (await request('task-files','POST',data,type)).data.data,
+  tasks: () => read('tasks'),
+  task: id => read('tasks/' + id),
+  options: () => read('task-options'),
+  saveTask: (id, body) => read(id == null ? 'tasks' : 'tasks/' + id, body),
+  workList: (id, scope, cursor) => read('students/'+id+'/work?scope='+scope+
+    (cursor ? '&cursor='+encodeURIComponent(cursor) : '')),
+  createWork: fields => read('my/work',fields),
+  updateWork: async (id, fields) => (await request('my/work/'+id,'PUT',fields)).data.data,
+  deleteWork: async (id, expectedRevision) => (await request('my/work/'+id,'DELETE',{expectedRevision})).data.data,
   members: () => read('students'),
   // The existing read-only availability query also provides the live teaching calendar.
   calendar: id => read('availability/query', { weekday: 1, studentIds: [id] }),

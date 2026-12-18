@@ -1,0 +1,101 @@
+const {fileMethods,upload}=require('../../utils/files')
+const api = require('../../utils/api')
+const {detail,key,run,confirm,save} = require('../../utils/tasks')
+const actions = {
+  claim:['领取任务','你将加入本轮执行名单。'],
+  close:['关闭领取','关闭后其他成员不能再领取，可能触发自动完成。'],
+  complete:['标记完成','即使还有未验收的成果，本轮也会结束。'],
+  cancel:['撤销任务','本轮将停止接收成果，历史记录会保留。'],
+  reopen:['重新开启','沿用执行名单和任务要求，新一轮不设截止时间。公告任务会开放领取。'],
+  submit:['提交成果','将生成新版本，旧版本保留。共同交付时，新版本会替代团队当前版本。'],
+  approve:['通过验收','通过后该成果不能再重提，可能触发任务完成。'],
+  return:['退回成果','执行成员将收到退回原因。']
+}
+Page({
+  data:{busy:false,blocked:false,error:'',d:null,rounds:[],body:'',links:'',reviewId:0,reason:''},
+  ...fileMethods,run,
+  onLoad(options){this.id=Number(options.id)},
+  onShow(){
+    // Returning from the file chooser or the background must not reset the draft.
+    if (!this.task || this.returningFromEditor) {
+      this.returningFromEditor=false
+      this.refresh()
+    }
+  },
+  hasDraft(){
+    const {body,links,reason,uploads}=this.data
+    return !!(body || links || reason || (uploads && uploads.length))
+  },
+  onPullDownRefresh(){
+    if (this.hasDraft()) {
+      wx.stopPullDownRefresh()
+      return wx.showToast({title:'请先处理当前草稿',icon:'none'})
+    }
+    this.refresh()
+  },
+  refresh(){this.run(()=>this.fetchDetail())},
+  async fetchDetail(){
+    if(api.viewer().guest || !Number.isSafeInteger(this.id) || this.id<=0) throw new Error('请从成员任务列表进入')
+    const t=await api.task(this.id)
+    this.task=t
+    this.setData({rounds:t.rounds.map(r=>'第 '+r.number+' 轮'+(r.number===t.currentRound?' · 当前':'')),blocked:false})
+    this.render(t.currentRound)
+  },
+  render(number){
+    this.setData({d:detail(this.task,number,api.viewer().id),body:'',links:'',reviewId:0,reason:'',uploads:[]})
+  },
+  switchRound(e){
+    if(this.data.busy) return
+    if(this.hasDraft())
+      return wx.showToast({title:'请先处理当前草稿',icon:'none'})
+    this.render(this.task.rounds[Number(e.detail.value)].number)
+  },
+  input(e){this.setData({[e.currentTarget.dataset.field]:e.detail.value})},
+  roster(){ this.openEditor(true) },
+  edit(){ this.openEditor(false) },
+  openEditor(roster){
+    if(this.data.busy || this.data.blocked) return
+    if(this.hasDraft()) return wx.showToast({title:'请先处理当前草稿',icon:'none'})
+    this.returningFromEditor=true
+    wx.navigateTo({url:'/pages/tasks/editor?id='+this.id+(roster?'&roster=1':'')})
+  },
+  copy(e){wx.setClipboardData({data:e.currentTarget.dataset.url})},
+  feedback(e){this.setData({reviewId:Number(e.currentTarget.dataset.id),reason:''})},
+  action(e){
+    if(this.data.blocked) return
+    const {action,id}=e.currentTarget.dataset
+    this.run(async()=>{
+      const {d,body,links,reason}=this.data
+      const [title,notice]=actions[action]
+      let command={action,expectedRevision:d.revision}
+      let extra=''
+      if(this.hasDraft() && action!=='submit' && action!=='return') throw new Error('请先处理当前草稿')
+      if(action==='return' && (body||links||this.data.uploads.length)) throw new Error('请先处理成果草稿')
+      if(action==='submit' && reason) throw new Error('请先处理验收反馈')
+      if(action==='claim') command={action}
+      if(action==='complete') command.confirm=true
+      if(action==='reopen') Object.assign(command,{claimsOpen:d.announcement,deadline:null})
+      if(action==='approve'||action==='return'){
+        const sub=d.submissions.find(s=>s.id===Number(id)&&s.review)
+        if(!sub) throw new Error('请刷新后验收最新成果')
+        if(action==='return'&&!reason.trim()) throw new Error('请填写退回原因')
+        extra=sub.name+' · 第 '+sub.version+' 版\n'
+        command={action:'review',roundId:d.roundId,submissionId:sub.id,decision:action,reason:action==='return'?reason.trim():''}
+      }
+      if(action==='submit'){
+        const urls=links.split(/\s+/).filter(Boolean)
+        if(!body.trim()&&!urls.length&&!this.data.uploads.length) throw new Error('请填写成果或链接')
+        if(urls.length>20||urls.some(u=>!/^https?:\/\/\S+$/i.test(u))) throw new Error('最多 20 个 HTTP 或 HTTPS 链接')
+        command={action,body:body.trim(),links:urls,roundId:d.roundId,expectedVersion:d.version,requestKey:key(),fileIds:[]}
+      }
+      if(!await confirm(title,d.title+' · 第 '+d.number+' 轮\n'+extra+notice)) return
+      const viewer=api.viewer()
+      if(action==='submit') command.fileIds=await upload(this.data.uploads)
+      if(this.unloaded || viewer!==api.viewer()) return
+      await save(this,this.id,command)
+      this.setData({blocked:true,body:'',links:'',reason:'',uploads:[]})
+      wx.showToast({title:'操作成功'})
+      await this.fetchDetail()
+    })
+  }
+})
