@@ -53,26 +53,20 @@ const fileMethods={
     if(!this.data.busy) this.setData({uploads:this.data.uploads.filter((f,i)=>i!==Number(e.currentTarget.dataset.i))})
   },
   openFile(e){
-    this.run(async()=>{
-      const f=this.task.files.find(x=>x.id===e.currentTarget.dataset.id)
-      if(!f) throw new Error('找不到附件，请刷新')
-      const ext=f.name.split('.').pop().toLowerCase()
-      if(!/^(pdf|png|jpe?g|docx?|xlsx?|pptx?)$/.test(ext)) throw new Error('此格式请在网页版查看')
-      const data=await api.file(f.id)
-      const filePath=wx.env.USER_DATA_PATH+'/task-'+key()+'.'+ext
-      await fs('writeFile',{filePath,data})
-      if(this.unloaded) return fs('unlink',{filePath})
-      this.tempPaths=(this.tempPaths||[]).concat(filePath)
-      await new Promise((resolve,reject)=>{
-        const callbacks={success:resolve,fail:()=>reject(new Error('预览失败，请使用网页版'))}
-        if(/^(png|jpe?g)$/.test(ext)) wx.previewImage({urls:[filePath],...callbacks})
-        else wx.openDocument({filePath,...callbacks})
-      })
+    if(this.data.busy || this.opening || !api.viewer() || api.viewer().guest) return
+    const file=this.task.files.find(x=>x.id===e.currentTarget.dataset.id)
+    if(!file) return wx.showToast({title:'请刷新任务后重试',icon:'none'})
+    this.opening=true
+    const owner=api.viewer()
+    wx.navigateTo({
+      url:'/pages/tasks/preview',
+      success:res=>{
+        if(api.viewer()===owner) res.eventChannel.emit('attachment',file)
+      },
+      fail:()=>wx.showToast({title:'无法打开，请重试',icon:'none'}),
+      complete:()=>{this.opening=false}
     })
   },
-  onUnload(){
-    this.unloaded=true
-    for(const filePath of this.tempPaths||[]) fs('unlink',{filePath}).catch(()=>{})
-  }
+  onUnload(){ this.unloaded=true }
 }
-module.exports={fileMethods,upload}
+module.exports={fileMethods,upload,fs}

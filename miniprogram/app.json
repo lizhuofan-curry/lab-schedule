@@ -3,10 +3,12 @@
     "pages/index/index",
     "pages/tasks/list",
     "pages/tasks/detail",
+    "pages/tasks/preview",
     "pages/tasks/editor",
     "pages/work/index",
     "pages/schedule/index",
     "pages/free/index",
+    "pages/inbox/index",
     "pages/me/index"
   ],
   "window": {

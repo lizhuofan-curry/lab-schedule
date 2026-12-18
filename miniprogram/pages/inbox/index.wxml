@@ -1,0 +1,32 @@
+<view class="page">
+  <view class="banner">
+    <view class="line"><view class="heading">任务消息</view><view class="pill">{{unread}} 未读</view></view>
+    <view class="caption">指派、提交和验收动态 · 下拉刷新</view>
+  </view>
+  <view class="line filters">
+    <view class="line">
+      <text bindtap="toggle" wx:if="{{onlyUnread}}">全部</text>
+      <text class="selected" wx:else>全部</text>
+      <text wx:if="{{!onlyUnread}}" bindtap="toggle">未读</text>
+      <text wx:else class="selected">未读</text>
+    </view>
+    <text wx:if="{{batch}}" bindtap="mark" data-id="0" class="action">标为已读（{{batch}}）</text>
+  </view>
+  <view class="error" wx:if="{{error}}" bindtap="refresh">{{error}}</view>
+  <view class="card {{item.readAt?'':'fresh'}}" wx:for="{{items}}" wx:key="id">
+    <view bindtap="open" data-id="{{item.id}}">
+      <view class="line muted"><text class="{{item.readAt?'':'action'}}">{{item.readAt?'已读':'● 未读'}} · {{item.assignment?'任务指派':'任务动态'}}</text>{{item.time}}</view>
+      <view class="sub">{{item.title}}</view>
+      <view>{{item.message}}</view>
+      <view class="hint">发布者 · {{item.publisher}}</view>
+    </view>
+    <view class="line foot">
+      <text bindtap="open" data-id="{{item.id}}" class="action">查看任务 ›</text>
+      <text wx:if="{{!item.readAt}}" bindtap="mark" data-id="{{item.id}}" class="tag">标为已读</text>
+    </view>
+  </view>
+  <view class="empty muted" wx:if="{{!items.length && !busy && !error}}">{{next?'本批暂无匹配消息':onlyUnread?'暂无未读消息':'暂无消息'}}</view>
+  <view class="hint" wx:if="{{busy}}">正在更新…</view>
+  <button wx:if="{{next}}" class="light" disabled="{{busy}}" bindtap="more">加载更早消息</button>
+  <button wx:if="{{readCount && !onlyUnread}}" class="cleanup" disabled="{{busy}}" bindtap="clearRead">清理已加载的已读消息（{{readCount}}）</button>
+</view>

@@ -87,6 +87,10 @@ module.exports = {
     if (session) identity = {id, guest: session === 'bci_guest_access=1'}
   },
   viewer: () => identity,
+  inbox: before => read('notifications'+(before?'?before='+before:'')),
+  markRead: ids => read('notifications',{ids}),
+  clearRead: async ids => (await request('notifications','DELETE',{ids,confirm:true})).data.data,
+  pdfPage: (id,page) => request('task-files/'+encodeURIComponent(id)+'?preview=1&page='+page,'GET',undefined,true),
   file: async id => (await request('task-files/'+id,'GET',undefined,true)).data,
   attach: async (data,type) => (await request('task-files','POST',data,type)).data.data,
   tasks: () => read('tasks'),

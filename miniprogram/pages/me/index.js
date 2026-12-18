@@ -9,6 +9,9 @@ Page({
     if (!user) return wx.reLaunch({url:'/pages/index/index'})
     this.setData({guest:user.guest,name:user.name})
   },
+  showInbox(){
+    if(!this.data.guest) wx.navigateTo({url:'/pages/inbox/index'})
+  },
   onHide(){ this.closePanel() },
   closePanel(){
     this.secret=''
