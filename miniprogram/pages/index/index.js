@@ -19,6 +19,17 @@ Page({
       wx.stopPullDownRefresh()
     }
   },
+  openWork() {
+    if (this.data.busy || !this.data.inside || this.data.guest) return
+    wx.navigateTo({ url:'/pages/work/index' })
+  },
+  openTasks() {
+    if (this.data.busy || !this.data.inside) return
+    wx.navigateTo({ url:'/pages/tasks/list' })
+  },
+  onShow() {
+    if (this.data.inside && !api.viewer()) this.reset()
+  },
   typeUsername(e) { this.username = e.detail.value },
   typePassword(e) { this.password = e.detail.value },
   clearCredentials() { this.username = this.password = '' },
@@ -37,6 +48,7 @@ Page({
         if (!members.length || member < 0) throw new Error('找不到可用成员，请联系管理员')
         this.ids = members.map(m => m.id)
         this.self = guest ? -1 : member
+        api.identify(guest ? null : members[member].id)
         const names = members.map((m,i) => m.name + (i === this.self ? '（我）' : m.studentNo ? ' · ' + m.studentNo.slice(-2) : ''))
         this.clearCredentials()
         this.setData({inside:true, guest, names, member})

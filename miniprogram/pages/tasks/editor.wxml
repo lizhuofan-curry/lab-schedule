@@ -1,0 +1,49 @@
+<view class="page">
+  <view class="heading">{{roster?'调整执行名单':editing?'编辑任务':'发布任务'}}</view>
+  <view class="hint" wx:if="{{busy}}">处理中…</view>
+  <block wx:if="{{ready}}">
+    <view class="card" wx:if="{{!roster}}">
+      <view class="sub">任务内容</view>
+      <input placeholder="任务标题" maxlength="120" value="{{title}}" data-field="title" bindinput="input"/>
+      <textarea placeholder="任务要求和交付标准" maxlength="20000" value="{{description}}" data-field="description" bindinput="input"/>
+      <view class="sub">截止时间 · 北京时间</view>
+      <view class="line">
+        <picker mode="date" value="{{day}}" data-field="day" bindchange="input"><view class="tag">{{day||'选择日期（可选）'}}</view></picker>
+        <picker wx:if="{{day}}" mode="time" value="{{time}}" data-field="time" bindchange="input"><view class="tag">{{time}}</view></picker>
+        <text wx:if="{{day}}" bindtap="clearDay">清除</text>
+      </view>
+      <view wx:for="{{existing}}" wx:key="id" class="muted">保留附件 · {{item.name}}</view>
+      <include src="uploads.wxml"/>
+    </view>
+    <view class="card">
+      <block wx:if="{{!editing}}">
+        <view class="sub">交付方式</view>
+        <view class="tabs">
+          <view class="{{shared?'on':''}}" data-field="shared" data-value="yes" bindtap="mode">共同交付</view>
+          <view class="{{!shared?'on':''}}" data-field="shared" data-value="no" bindtap="mode">分别交付</view>
+        </view>
+        <view class="sub">执行方式</view>
+        <view class="tabs">
+          <view class="{{announcement?'on':''}}" data-field="announcement" data-value="yes" bindtap="mode">公告领取</view>
+          <view class="{{!announcement?'on':''}}" data-field="announcement" data-value="no" bindtap="mode">指定人员</view>
+        </view>
+      </block>
+      <input wx:if="{{announcement}}" type="number" placeholder="人数上限（留空不限）" value="{{capacity}}" data-field="capacity" bindinput="input"/>
+      <block wx:if="{{!editing || roster}}">
+        <view class="hint">{{announcement?'可预先安排成员，其余名额开放领取':'可多选小组和成员，重复人员自动合并'}}</view>
+        <view wx:if="{{!announcement}}" wx:for="{{groups}}" wx:key="id" class="person" data-field="groups" data-i="{{index}}" bindtap="toggle">
+          {{item.selected?'☑':'☐'}} 小组 · {{item.name}}（{{item.members.length}} 人）
+          <text wx:if="{{item.excluded.length}}" class="warn">已排除 {{item.excluded.length}} 人</text>
+        </view>
+        <view wx:for="{{members}}" wx:key="id" class="person">
+          <view data-field="members" data-i="{{index}}" bindtap="toggle">{{item.selected?'☑':'☐'}} {{item.name}}</view>
+          <textarea wx:if="{{item.selected}}" value="{{item.job||''}}" data-i="{{index}}" bindinput="job" placeholder="个人分工（可选）" maxlength="20000"/>
+        </view>
+      </block>
+      <view wx:if="{{editing && !roster}}" class="hint">保留原执行名单、分工和交付方式。</view>
+    </view>
+    <button bindtap="publish" disabled="{{busy || blocked}}">{{editing?'保存修改':'发布任务'}}</button>
+  </block>
+  <view class="error" wx:if="{{error}}">{{error}}</view>
+  <view wx:if="{{blocked}}" class="warn">请返回列表核对任务状态。</view>
+</view>

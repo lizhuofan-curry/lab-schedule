@@ -40,3 +40,4 @@
 .week{margin:22rpx 0;padding-bottom:30rpx}
 .add,.chip{color:#3054a0;font-size:26rpx;padding:20rpx}
 .chip{display:inline-block;background:#e5ecfb;border-radius:24rpx;padding:12rpx 20rpx;margin:0 12rpx 12rpx 0}
+.tabs view{padding:20rpx 2rpx;font-size:26rpx}

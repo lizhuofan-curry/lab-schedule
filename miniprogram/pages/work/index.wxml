@@ -1,0 +1,57 @@
+<view class="page">
+  <block wx:if="{{draft}}">
+    <view class="heading">{{selected?'编辑工作记录':'新增工作记录'}}</view>
+    <view class="card">
+      <view class="sub">工作标题</view>
+      <input value="{{draft.title}}" data-field="title" bindinput="input" disabled="{{busy}}" maxlength="120" placeholder="正在做什么？"/>
+      <view class="sub">工作说明</view>
+      <textarea value="{{draft.description}}" data-field="description" bindinput="input" disabled="{{busy}}" maxlength="20000" placeholder="记录进展、遇到的问题和下一步计划"/>
+      <view class="muted">{{draft.description.length}} / 20000</view>
+      <view class="tabs">
+        <view wx:for="{{statuses}}" wx:key="value" class="{{draft.status===item.value?'on':''}}" bindtap="status" data-status="{{item.value}}">{{item.label}}</view>
+      </view>
+      <view class="hint">进行中、暂停及最近 7 天完成的记录对其他登录成员可见。</view>
+    </view>
+    <button bindtap="save" disabled="{{busy || blocked}}">保存记录</button>
+    <button class="light" bindtap="back" disabled="{{busy}}">{{blocked?'返回并刷新':'取消编辑'}}</button>
+  </block>
+  <block wx:elif="{{selected}}">
+    <view class="line"><text class="link" bindtap="back">‹ 返回列表</text><text class="tag">{{selected.label}}</text></view>
+    <view class="title">{{selected.title}}</view>
+    <view class="muted">{{names[member]}} · {{selected.updated}} 更新</view>
+    <view class="card"><text class="body" selectable>{{selected.description}}</text></view>
+    <view class="muted">创建于 {{selected.created}}</view>
+    <view class="muted" wx:if="{{selected.completed}}">完成于 {{selected.completed}}</view>
+    <view class="actions" wx:if="{{own}}">
+      <button bindtap="edit" disabled="{{busy || blocked}}">编辑记录</button>
+      <button class="danger" bindtap="remove" disabled="{{busy || blocked}}">删除记录</button>
+    </view>
+  </block>
+  <block wx:else>
+    <view class="line">
+      <picker range="{{names}}" value="{{member}}" bindchange="choose" disabled="{{busy}}">
+        <view class="title">{{names[member]||'工作记录'}} ⌄</view>
+      </picker>
+      <button wx:if="{{own}}" bindtap="edit" disabled="{{busy || blocked}}">＋ 新增</button>
+    </view>
+    <view wx:if="{{own}}" class="tabs">
+      <view class="{{scope==='recent'?'on':''}}" data-scope="recent" bindtap="scope">近期工作</view>
+      <view class="{{scope==='all'?'on':''}}" data-scope="all" bindtap="scope">全部历史</view>
+    </view>
+    <view class="hint">{{scope==='all'?'仅本人可查看全部历史':'进行中、暂停及最近 7 天完成的记录'}} · 按更新时间排序</view>
+    <view class="card" wx:for="{{items}}" wx:key="id" bindtap="open" data-id="{{item.id}}">
+      <view class="line"><text class="tag {{item.status}}">{{item.label}}</text><text class="muted">{{item.time}} {{item.status==='completed'?'完成':'更新'}}</text></view>
+      <view class="sub">{{item.title}}</view>
+      <view class="summary">{{item.summary}}</view>
+    </view>
+    <view class="card" wx:if="{{!items.length && !busy && !error}}">当前范围暂无工作记录</view>
+    <view class="line" wx:if="{{page>1 || hasNext}}">
+      <button class="light" disabled="{{busy || page===1}}" bindtap="prevPage">上一页</button>
+      <text>第 {{page}} 页</text>
+      <button class="light" disabled="{{busy || !hasNext}}" bindtap="nextPage">下一页</button>
+    </view>
+  </block>
+  <view class="hint" wx:if="{{busy}}">处理中…</view>
+  <view class="error" wx:if="{{error}}">{{error}}</view>
+  <button class="light" wx:if="{{error && !draft && !selected}}" bindtap="refresh">刷新列表</button>
+</view>

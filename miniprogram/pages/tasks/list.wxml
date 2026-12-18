@@ -1,0 +1,17 @@
+<view class="page">
+  <view class="line"><view class="heading">任务协作</view><button wx:if="{{!guest}}" bindtap="create">＋ 发布任务</button></view>
+  <input placeholder="搜索任务或发布者" bindinput="search" />
+  <view class="tabs">
+    <view wx:for="{{guest?['全部','进行中']:['全部','进行中','我执行的','我发布的']}}" wx:key="*this"  data-i="{{index}}" bindtap="select" class="{{filter===index?'on':''}}">{{item}}</view>
+  </view>
+  <view class="hint">{{guest?'游客仅可浏览列表 · 请登录查看详情':'点击任务查看详情 · 下拉刷新'}}</view>
+  <view class="error" wx:if="{{error}}" bindtap="refresh">{{error}} · 点击重试</view>
+  <view class="hint" wx:elif="{{busy}}">正在加载…</view>
+  <view class="card" wx:elif="{{!items.length}}">暂无符合条件的任务</view>
+  <view class="card" wx:for="{{items}}" wx:key="id" data-id="{{item.id}}" bindtap="open">
+    <view class="line"><text class="tag">{{item.type}}任务</text><text class="{{item.status==='active'?'green':'muted'}}">{{item.label}}</text></view>
+    <view class="title">{{item.title}}</view>
+    <view class="muted">{{item.publisher}} 发布{{item.executing?' · 我执行':''}}</view>
+    <view class="{{item.late?'warn':'muted'}}">{{item.deadline?item.deadline+' 截止':'无截止时间'}}{{item.late?' · 已逾期':''}}</view>
+  </view>
+</view>

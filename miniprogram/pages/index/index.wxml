@@ -2,18 +2,20 @@
   <view class="brand"><image src="/assets/logo.png" />实验室时间协作<text wx:if="{{inside}}" bindtap="logout">{{guest ? '退出游客' : '退出登录'}}</text></view>
   <view wx:if="{{!inside}}" class="login">
     <view class="title">欢迎使用 HenuBCI</view>
-    <view class="hint">使用网页版账号查看课表和共同空闲时间</view>
+    <view class="hint">使用网页版账号查看课表、查询空闲、协作任务</view>
     <input bindinput="typeUsername" placeholder="学号" maxlength="80" disabled="{{busy}}" />
     <input bindinput="typePassword" password placeholder="HenuBCI 密码" maxlength="128" disabled="{{busy}}" />
     <view wx:if="{{error}}" class="error">{{error}}</view>
     <button bindtap="login" loading="{{busy}}" disabled="{{busy}}">登录</button>
     <button class="light" bindtap="visit" disabled="{{busy}}">以游客身份查看</button>
-    <view class="hint">只读模式 · 不保存密码</view>
+    <view class="hint">游客仅可查看 · 不保存密码</view>
   </view>
   <block wx:else>
     <view class="tabs">
       <view class="{{tab === 0 ? 'chosen' : ''}}" data-tab="0" bindtap="switchTab">成员课表</view>
       <view class="{{tab === 1 ? 'chosen' : ''}}" data-tab="1" bindtap="switchTab">共同空闲</view>
+      <view bindtap="openTasks">任务协作</view>
+      <view wx:if="{{!guest}}" bindtap="openWork">工作记录</view>
     </view>
     <block>
       <picker range="{{names}}" value="{{member}}" bindchange="choose" disabled="{{busy}}">

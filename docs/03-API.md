@@ -147,7 +147,7 @@ task-options的小组包含可执行members及excluded（成员id、姓名、未
 
 GET `/api/students/:id/work?scope=recent|all&cursor=...`：仅注册启用成员；recent返回该成员的近期个人records，all仅允许本人完整管理。records按(updatedAt,id)游标，每页50项返回nextCursor、scope和asOf。cursor为长度受限的base64url编码时间/正整数ID对象，非法scope/游标或未知查询字段拒绝422；不能以参数绕过他人旧记录边界。GET `/api/students/:id/work/tasks?cursor=...`：仅注册启用成员，返回当前承担的进行中及近7天整体完成任务、本人提交验收状态及nextCursor，按任务(updatedAt,id)分页。
 
-POST `/api/my/work`：严格Zod对象{title,description,status}，status为active/completed/paused，默认active；所有者取会话，不接收studentId或完成时间。PATCH `/api/my/work/:id`：{title,description,status,expectedRevision}；DELETE同路径：{expectedRevision}。只操作本人记录，Origin和256KiB体积限制复用现有守卫；修改/删除校验修订。GET `/api/my/work/:id`：仅本人读取，供编辑旧记录。读取禁缓存，游客403、匿名401；WORK_NOT_FOUND/STUDENT_NOT_FOUND为404、FORBIDDEN_OWNER为403、STALE_REVISION为409、输入错误为422，提示刷新或修改输入。
+POST `/api/my/work`：严格Zod对象{title,description,status}，status为active/completed/paused，默认active；所有者取会话，不接收studentId或完成时间。PATCH（网页）或 PUT（微信小程序）`/api/my/work/:id`：{title,description,status,expectedRevision}；DELETE同路径：{expectedRevision}。只操作本人记录，Origin和256KiB体积限制复用现有守卫；修改/删除校验修订。GET `/api/my/work/:id`：仅本人读取，供编辑旧记录。读取禁缓存，游客403、匿名401；WORK_NOT_FOUND/STUDENT_NOT_FOUND为404、FORBIDDEN_OWNER为403、STALE_REVISION为409、输入错误为422，提示刷新或修改输入。
 
 ## 11. 已读消息删除（v2.2）
 

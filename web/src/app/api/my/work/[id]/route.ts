@@ -42,3 +42,6 @@ export async function DELETE(request: Request, context: Context) {
     return taskError(e);
   }
 }
+
+// Mini program clients send the same complete, revision-checked payload via PUT.
+export const PUT = PATCH;

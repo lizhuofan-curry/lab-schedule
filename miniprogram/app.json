@@ -1,6 +1,10 @@
 {
   "pages": [
-    "pages/index/index"
+    "pages/index/index",
+    "pages/tasks/list",
+    "pages/tasks/detail",
+    "pages/tasks/editor",
+    "pages/work/index"
   ],
   "window": {
     "navigationBarTextStyle": "black",

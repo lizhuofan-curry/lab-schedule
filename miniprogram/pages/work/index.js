@@ -1,0 +1,116 @@
+const api = require('../../utils/api')
+const { date, confirm, run } = require('../../utils/tasks')
+const labels = { active:'进行中', paused:'暂停', completed:'已完成' }
+const blank = () => ({title:'',description:'',status:'active'})
+
+Page({
+  data:{
+    busy:false,error:'',names:[],member:0,own:false,scope:'recent',items:[],
+    hasNext:false,page:1,selected:null,draft:null,blocked:false,
+    statuses:Object.keys(labels).map(value=>({value,label:labels[value]}))
+  },
+  run,
+  onLoad(){
+    this.run(async()=>{
+      const user=api.viewer()
+      if(user.guest || !user.id) throw new Error('请登录成员账号后查看工作记录')
+      this.user=user
+      const others=(await api.members()).filter(m=>m.registered && m.id!==user.id)
+      this.ids=[user.id,...others.map(m=>m.id)]
+      this.setData({names:['我的记录',...others.map(m=>m.name+(m.studentNo?' · '+m.studentNo.slice(-2):''))],own:true})
+      await this.load(0,'recent',[null])
+    })
+  },
+  async load(member,scope,stack){
+    const id=this.ids[member]
+    const own=id===this.user.id
+    if(!own) scope='recent'
+    const page=await api.workList(id,scope,stack[stack.length-1])
+    if(this.gone || this.user!==api.viewer()) return
+    this.stack=stack
+    this.next=page.nextCursor
+    // Keep just one page in memory. Render full descriptions only on demand.
+    this.records=page.records
+    const items=page.records.map(r=>({
+      id:r.id,title:r.title,status:r.status,label:labels[r.status],
+      summary:r.description.slice(0,90),time:date(r.completedAt||r.updatedAt)
+    }))
+    this.setData({member,scope,own,items,hasNext:!!this.next,page:stack.length,
+      selected:null,draft:null,blocked:false})
+    wx.pageScrollTo({scrollTop:0,duration:0})
+  },
+  onUnload(){ this.gone=true; this.records=[] },
+  refresh(){
+    if(!this.ids) return this.onLoad()
+    this.run(()=>this.load(this.data.member,this.data.scope,[null]))
+  },
+  onPullDownRefresh(){
+    if(this.data.draft || this.data.selected || this.data.busy) return wx.stopPullDownRefresh()
+    this.refresh()
+  },
+  choose(e){this.run(()=>this.load(Number(e.detail.value),'recent',[null]))},
+  scope(e){this.run(()=>this.load(this.data.member,e.currentTarget.dataset.scope,[null]))},
+  nextPage(){if(this.next) this.run(()=>this.load(this.data.member,this.data.scope,this.stack.concat(this.next)))},
+  prevPage(){if(this.stack.length>1) this.run(()=>this.load(this.data.member,this.data.scope,this.stack.slice(0,-1)))},
+  open(e){
+    if(this.data.busy || this.data.blocked) return
+    const r=this.records.find(v=>v.id===Number(e.currentTarget.dataset.id))
+    if(!r) return
+    this.setData({selected:{...r,label:labels[r.status],created:date(r.createdAt),
+      updated:date(r.updatedAt),completed:date(r.completedAt)},error:''})
+    wx.pageScrollTo({scrollTop:0,duration:0})
+  },
+  edit(){
+    if(!this.data.own || this.data.busy || this.data.blocked) return
+    const r=this.data.selected
+    this.setData({draft:r?{title:r.title,description:r.description,status:r.status}:blank(),error:''})
+    wx.pageScrollTo({scrollTop:0,duration:0})
+  },
+  input(e){
+    if(this.data.busy) return
+    this.setData({draft:{...this.data.draft,[e.currentTarget.dataset.field]:e.detail.value}})
+  },
+  status(e){
+    if(!this.data.busy) this.setData({draft:{...this.data.draft,status:e.currentTarget.dataset.status}})
+  },
+  async back(){
+    if(this.data.busy) return
+    const {draft,selected,blocked}=this.data
+    if(draft && (draft.title||draft.description) && !await confirm('放弃编辑？','尚未保存的文字将丢失。')) return
+    this.setData({draft:null,selected:draft&&!blocked?selected:null,error:''})
+    if(blocked) this.refresh()
+  },
+  save(){this.write(false)},
+  remove(){this.write(true)},
+  write(deleting){
+    if(!this.data.own || this.data.blocked || this.user!==api.viewer()) return
+    this.run(async()=>{
+      const {selected:r,draft}=this.data
+      if(r && r.studentId!==this.user.id) throw new Error('只能管理自己的工作记录')
+      if(deleting && !r) return
+      const fields=deleting?null:{title:draft.title.trim(),description:draft.description.trim(),status:draft.status}
+      if(fields && (!fields.title||!fields.description)) throw new Error('请填写工作标题和说明')
+      const title=deleting?'删除这条工作记录？':r?'保存修改？':'新增工作记录？'
+      const message=deleting?'「'+r.title+'」将同步从网页版删除，无法撤销。不会删除课程和任务。':
+        '「'+fields.title+'」 · '+labels[fields.status]+'\n同步到网页版。其他成员可查看进行中、暂停及近 7 天完成的记录。'
+      if(!await confirm(title,message) || this.gone || api.viewer()!==this.user) return
+      let saved
+      try {
+        if(deleting) saved=await api.deleteWork(r.id,r.revision)
+        else if(r) saved=await api.updateWork(r.id,{...fields,expectedRevision:r.revision})
+        else saved=await api.createWork(fields)
+        if(!saved || !saved.id) throw new Error('缺少保存回执')
+      } catch(e){
+        if(e.status===405) throw new Error('当前服务器尚未启用小程序编辑，请先在网页版修改')
+        if(e.status===409||e.status===404||!e.status||e.status>=500) this.setData({blocked:true})
+        if(!e.status||e.status>=500) throw new Error('结果未确认，请先核对网页版，避免重复操作')
+        throw e
+      }
+      if(this.gone) return
+      this.records=[]
+      this.setData({selected:null,draft:null,items:[],hasNext:false,page:1,blocked:true})
+      wx.showToast({title:deleting?'已删除':'已保存'})
+      await this.load(0,this.data.scope,[null])
+    })
+  }
+})
