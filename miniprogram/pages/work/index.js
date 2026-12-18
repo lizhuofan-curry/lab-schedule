@@ -1,3 +1,4 @@
+const markTab = require('../../utils/mark-tab')
 const api = require('../../utils/api')
 const { date, confirm, run } = require('../../utils/tasks')
 const labels = { active:'进行中', paused:'暂停', completed:'已完成' }
@@ -5,12 +6,18 @@ const blank = () => ({title:'',description:'',status:'active'})
 
 Page({
   data:{
-    busy:false,error:'',names:[],member:0,own:false,scope:'recent',items:[],
+    guest:false,busy:false,error:'',names:[],member:0,own:false,scope:'recent',items:[],
     hasNext:false,page:1,selected:null,draft:null,blocked:false,
     statuses:Object.keys(labels).map(value=>({value,label:labels[value]}))
   },
   run,
+  signIn(){ wx.switchTab({url:'/pages/me/index'}) },
+  onShow(){ markTab(this) },
   onLoad(){
+    if(api.viewer()?.guest) {
+      this.setData({guest:true})
+      return
+    }
     this.run(async()=>{
       const user=api.viewer()
       if(user.guest || !user.id) throw new Error('请登录成员账号后查看工作记录')
@@ -45,7 +52,7 @@ Page({
     this.run(()=>this.load(this.data.member,this.data.scope,[null]))
   },
   onPullDownRefresh(){
-    if(this.data.draft || this.data.selected || this.data.busy) return wx.stopPullDownRefresh()
+    if(this.data.guest || this.data.draft || this.data.selected || this.data.busy) return wx.stopPullDownRefresh()
     this.refresh()
   },
   choose(e){this.run(()=>this.load(Number(e.detail.value),'recent',[null]))},

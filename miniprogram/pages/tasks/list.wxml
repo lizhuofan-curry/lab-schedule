@@ -1,5 +1,6 @@
 <view class="page">
   <view class="line"><view class="heading">任务协作</view><button wx:if="{{!guest}}" bindtap="create">＋ 发布任务</button></view>
+  <view class="muted">分配任务、提交成果，跟进团队验收</view>
   <input placeholder="搜索任务或发布者" bindinput="search" />
   <view class="tabs">
     <view wx:for="{{guest?['全部','进行中']:['全部','进行中','我执行的','我发布的']}}" wx:key="*this"  data-i="{{index}}" bindtap="select" class="{{filter===index?'on':''}}">{{item}}</view>

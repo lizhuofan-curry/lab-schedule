@@ -4,7 +4,10 @@
     "pages/tasks/list",
     "pages/tasks/detail",
     "pages/tasks/editor",
-    "pages/work/index"
+    "pages/work/index",
+    "pages/schedule/index",
+    "pages/free/index",
+    "pages/me/index"
   ],
   "window": {
     "navigationBarTextStyle": "black",
@@ -14,5 +17,44 @@
   "style": "v2",
   "componentFramework": "glass-easel",
   "sitemapLocation": "sitemap.json",
-  "lazyCodeLoading": "requiredComponents"
+  "lazyCodeLoading": "requiredComponents",
+  "tabBar": {
+    "custom": true,
+    "color": "#69788F",
+    "selectedColor": "#2957C7",
+    "backgroundColor": "#FFFFFF",
+    "borderStyle": "white",
+    "list": [
+      {
+        "pagePath": "pages/schedule/index",
+        "text": "课表",
+        "iconPath": "assets/tab/schedule.png",
+        "selectedIconPath": "assets/tab/schedule-on.png"
+      },
+      {
+        "pagePath": "pages/free/index",
+        "text": "空闲",
+        "iconPath": "assets/tab/free.png",
+        "selectedIconPath": "assets/tab/free-on.png"
+      },
+      {
+        "pagePath": "pages/tasks/list",
+        "text": "任务",
+        "iconPath": "assets/tab/tasks.png",
+        "selectedIconPath": "assets/tab/tasks-on.png"
+      },
+      {
+        "pagePath": "pages/work/index",
+        "text": "工作",
+        "iconPath": "assets/tab/work.png",
+        "selectedIconPath": "assets/tab/work-on.png"
+      },
+      {
+        "pagePath": "pages/me/index",
+        "text": "我的",
+        "iconPath": "assets/tab/me.png",
+        "selectedIconPath": "assets/tab/me-on.png"
+      }
+    ]
+  }
 }

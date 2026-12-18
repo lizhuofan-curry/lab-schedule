@@ -1,5 +1,10 @@
 <view class="page">
-  <block wx:if="{{draft}}">
+  <view wx:if="{{guest}}" class="card gate">
+    <view class="title">登录后查看工作记录</view>
+    <view class="hint">记录自己的进展，也可以了解其他成员近期在做什么。</view>
+    <button bindtap="signIn">前往「我的」切换账号</button>
+  </view>
+  <block wx:elif="{{draft}}">
     <view class="heading">{{selected?'编辑工作记录':'新增工作记录'}}</view>
     <view class="card">
       <view class="sub">工作标题</view>
@@ -28,9 +33,11 @@
     </view>
   </block>
   <block wx:else>
-    <view class="line">
+    <view class="heading">工作记录</view>
+    <view class="muted">记录个人进展，无需领取或验收</view>
+    <view class="line selector">
       <picker range="{{names}}" value="{{member}}" bindchange="choose" disabled="{{busy}}">
-        <view class="title">{{names[member]||'工作记录'}} ⌄</view>
+        <view class="member">{{names[member]||'工作记录'}} ⌄</view>
       </picker>
       <button wx:if="{{own}}" bindtap="edit" disabled="{{busy || blocked}}">＋ 新增</button>
     </view>

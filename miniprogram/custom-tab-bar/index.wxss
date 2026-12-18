@@ -1,0 +1,15 @@
+.bar {
+  position:fixed; bottom:0; left:0; right:0; z-index:1000;
+  display:flex; background:#fff; border-top:1rpx solid #e3e9f4;
+  padding:8rpx 10rpx 10rpx;
+  padding-bottom:calc(10rpx + env(safe-area-inset-bottom));
+}
+.item {
+  display:flex; flex:1; flex-direction:column; align-items:center;
+  justify-content:center; height:112rpx; color:#50627e; border-radius:22rpx;
+}
+.label {font-size:26rpx; line-height:36rpx; font-weight:500}
+.icon {font-size:46rpx; line-height:58rpx; margin-top:2rpx}
+.active {background:#edf3ff; color:#214fb8}
+.active .label {font-weight:700}
+.pressed {background:#e5edfc}
