@@ -1,0 +1,60 @@
+const origin = 'https://schedule.henubci.cn'
+let session = ''
+
+function request(path, method = 'GET', data) {
+  return new Promise((resolve, reject) => {
+    wx.request({
+      url: origin + '/api/' + path, method, data, timeout: 15000,
+      header: { Origin: origin, ...(session ? { Cookie: session } : {}) },
+      success(res) {
+        const code = res.statusCode
+        if (code >= 200 && code < 300) return resolve(res)
+        const login = path === 'auth/sign-in/username'
+        const expired = code === 401 && !login
+        let message = '请求失败，请稍后重试（' + code + '）'
+        if (expired) message = '会话已失效，请重新进入'
+        if (login && (code === 401 || code === 400)) message = '请核对学号和 HenuBCI 密码'
+        if (code === 403) message = '访问被拒绝，请检查账号权限或联系管理员'
+        if (code === 429) message = '操作频繁，请稍后重试'
+        if (code === 422 && res.data && res.data.message) message = res.data.message
+        reject(Object.assign(new Error(message), { expired }))
+      },
+      fail(err) {
+        reject(new Error(/domain list|合法域名/i.test(err.errMsg)
+          ? '请在微信后台配置 request 合法域名 schedule.henubci.cn'
+          : '无法连接 HenuBCI，请检查网络后重试'))
+      }
+    })
+  })
+}
+
+// Only retain the current mini program's session in memory. Never store credentials.
+async function enter(guest, username, password) {
+  session = ''
+  const res = guest ? await request('guest-session', 'POST')
+    : await request('auth/sign-in/username', 'POST', { username, password, rememberMe: false })
+  const headers = res.header || {}
+  const raw = [].concat(res.cookies || [], headers['Set-Cookie'] || headers['set-cookie'] || []).join(',')
+  const match = guest ? raw.match(/(?:^|,\s*)(bci_guest_access=1)(?=;|,|$)/)
+    : raw.match(/(?:^|,\s*)((?:__Secure-)?better-auth\.session_token=[^;,\s]+)/)
+  if (!match) throw new Error('未收到登录凭据，请重试或联系管理员')
+  session = match[1]
+}
+async function exit(guest) {
+  try {
+    if (session) await request(guest ? 'guest-session' : 'auth/sign-out', guest ? 'DELETE' : 'POST', guest ? undefined : {})
+  } finally { session = '' }
+}
+async function read(path, body) {
+  const res = await request(path, body ? 'POST' : 'GET', body)
+  if (!res.data || res.data.data == null) throw new Error('数据格式异常，请稍后重试')
+  return res.data.data
+}
+module.exports = {
+  enter, exit,
+  members: () => read('students'),
+  // The existing read-only availability query also provides the live teaching calendar.
+  calendar: id => read('availability/query', { weekday: 1, studentIds: [id] }),
+  schedule: (id, semester, week) => read('students/' + id + '/schedule?semester=' + semester + '&week=' + week),
+  free: (studentIds, week, weekday) => read('availability/query', { studentIds, week, weekday })
+}

@@ -7,7 +7,7 @@
 
 A self-hosted workspace for university labs. Find shared time slots, assign work and review submissions.
 
-[贡献指南](CONTRIBUTING.md) · [在线使用](https://schedule.henubci.cn) · [项目进度](docs/07-TASKS.md) · [部署指南](docs/04-DEPLOYMENT.md)
+[微信小程序预览版](miniprogram/README.md) · [贡献指南](CONTRIBUTING.md) · [在线使用](https://schedule.henubci.cn) · [项目进度](docs/07-TASKS.md) · [部署指南](docs/04-DEPLOYMENT.md)
 </div>
 
 ## HenuBCI 能做什么
