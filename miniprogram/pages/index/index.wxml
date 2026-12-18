@@ -8,6 +8,8 @@
     <input bindinput="typePassword" password placeholder="HenuBCI 密码" maxlength="128" disabled="{{busy}}" />
     <view wx:if="{{error}}" class="error">{{error}}</view>
     <button bindtap="login" loading="{{busy}}" disabled="{{busy}}">登录</button>
+    <button class="wechat" bindtap="quickLogin" disabled="{{busy}}">微信快捷登录</button>
+    <view class="guide">首次使用请先用学号登录，在「我的」中绑定微信</view>
     <button class="light" bindtap="visit" disabled="{{busy}}">以游客身份查看</button>
     <view class="hint">游客可查看课表、空闲和任务列表</view>
   </view>

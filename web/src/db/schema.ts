@@ -570,3 +570,14 @@ export const scheduleVersionRelations = relations(scheduleVersions, ({ one, many
 export const courseSnapshotRelations = relations(courseSnapshots, ({ one }) => ({
   version: one(scheduleVersions, { fields: [courseSnapshots.scheduleVersionId], references: [scheduleVersions.id] }),
 }));
+
+export const wechatBindings = pgTable("wechat_bindings", {
+  userId: text("user_id").primaryKey().references(() => users.id, { onDelete: "cascade" }),
+  identity: text("identity").unique().notNull(),
+  createdAt: timestamp("created_at", { withTimezone: true }).defaultNow().notNull(),
+});
+
+export const wechatSessions = pgTable("wechat_sessions", {
+  sessionId: text("session_id").primaryKey().references(() => sessions.id, { onDelete: "cascade" }),
+  userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
+}, (table) => [index("wechat_sessions_user_idx").on(table.userId)]);

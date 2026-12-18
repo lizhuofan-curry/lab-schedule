@@ -9,6 +9,14 @@
     <view class="row" wx:if="{{!guest}}" data-url="/pages/work/index" bindtap="open"><view>工作记录<view class="muted">记录个人进展，回顾历史工作</view></view><text>›</text></view>
     <view class="row" data-url="/pages/free/index" bindtap="open"><view>共同空闲<view class="muted">按课表查找大家都有空的时段</view></view><text>›</text></view>
   </view>
+  <view class="card" wx:if="{{!guest}}">
+    <view class="row" bindtap="manage"><view>微信快捷登录<view class="muted">{{panel?(bound?'当前账号已绑定微信':'当前账号未绑定微信'):'查看绑定状态、绑定或解绑'}}</view></view><text>{{panel?'收起':'›'}}</text></view>
+    <block wx:if="{{panel}}">
+      <input password maxlength="128" placeholder="当前 HenuBCI 账号密码" bindinput="password" disabled="{{busy}}" />
+      <button bindtap="changeLink" disabled="{{busy}}" class="{{bound?'danger':''}}">{{bound?'解除微信绑定':'绑定当前微信'}}</button>
+    </block>
+    <view wx:if="{{notice}}" class="hint">{{notice}}</view>
+  </view>
   <button class="{{guest?'':'light'}}" bindtap="logout" disabled="{{busy}}" loading="{{busy}}">{{guest?'退出游客并登录':'退出登录'}}</button>
   <view class="hint">小程序与网页版共用数据</view>
 </view>
