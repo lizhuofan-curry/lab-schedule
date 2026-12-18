@@ -1,8 +1,14 @@
-import type { Metadata } from "next";
+import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { Analytics } from "@/components/analytics";
 
+export const viewport: Viewport = { themeColor: "#30527c" };
+
 export const metadata: Metadata = {
+  applicationName: "HenuBCI",
+  manifest: "/manifest.webmanifest",
+  appleWebApp: { capable: true, title: "HenuBCI", statusBarStyle: "default" },
+  icons: { apple: { url: "/pwa/apple-touch-icon.png", sizes: "180x180", type: "image/png" } },
   title: "HenuBCI",
   description: "BCI实验室成员课表与共同空闲时间查询",
 };
