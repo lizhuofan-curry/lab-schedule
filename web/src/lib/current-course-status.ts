@@ -46,6 +46,18 @@ export function getDefaultScheduleWeek(now: Date, semester: ScheduleSemester) {
   return today < semester.startDate ? 1 : semester.weekCount;
 }
 
+// A course is active through its last second. Only these boundaries can
+// change the directory status while the displayed date stays the same.
+export function statusBoundaries(periods: SchedulePeriod[]) {
+  return [...new Set(periods.flatMap(p => [
+    timeToSeconds(p.startTime), timeToSeconds(p.endTime) + 1,
+  ]))].sort((a, b) => a - b);
+}
+
+export function statusInterval(clock: ReturnType<typeof getShanghaiClock>, boundaries: number[]) {
+  return clock.date + "/" + boundaries.findIndex(second => second > clock.secondsOfDay);
+}
+
 export function findCurrentCourse({
   now,
   semester,

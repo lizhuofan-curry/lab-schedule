@@ -103,7 +103,8 @@ export async function getPersonalSchedule(studentId: number): Promise<PersonalSc
 export async function getDashboardData(studentId: number | null, requestedWeek?: number) {
   const config = await getCurrentScheduleConfig();
   if (!config) return null;
-  const members = (await getMemberDirectory()).filter((member) => member.registered);
+  const directory = await getMemberDirectory();
+  const members = directory.filter((member) => member.registered);
   const now = new Date();
   const today = getShanghaiClock(now).date;
   const todayInfo = resolveTeachingDate(today, config.semester);
@@ -129,7 +130,7 @@ export async function getDashboardData(studentId: number | null, requestedWeek?:
       courseRows.filter((course) => course.weekday === weekday),
       2,
     ).ranges.length, 0);
-  const statusCourseRows = !todayInfo || todayInfo.week === week ? courseRows : await db.select({
+  const statusCourseRows = !todayInfo || memberIds.length === 0 ? [] : todayInfo.week === week ? courseRows : await db.select({
     id: courses.id, studentId: courses.studentId, semesterId: courses.semesterId, name: courses.name,
     teacher: courses.teacher, location: courses.location, weekday: courses.weekday,
     startPeriod: courses.startPeriod, endPeriod: courses.endPeriod, weeks: courses.weeks,
@@ -137,6 +138,7 @@ export async function getDashboardData(studentId: number | null, requestedWeek?:
   }).from(courses).where(and(
     inArray(courses.studentId, memberIds),
     eq(courses.semesterId, config.semester.id),
+    eq(courses.weekday, todayInfo.weekday),
     arrayContains(courses.weeks, [todayInfo.week]),
   )).orderBy(asc(courses.weekday), asc(courses.startPeriod));
   const todayFreeCount = !todayInfo ? 0 : memberIds.filter((id) => !statusCourseRows.some((course) => course.studentId === id && course.weekday === todayInfo.weekday)).length;
@@ -145,7 +147,9 @@ export async function getDashboardData(studentId: number | null, requestedWeek?:
     ...config,
     members,
     courses: courseRows.map((course) => ({ ...course, weeks: course.weeks.map(Number) })),
-    statusCourses: statusCourseRows.map((course) => ({ ...course, weeks: course.weeks.map(Number) })),
+    totalMembers: directory.length,
+    // On the current week the client can reuse courses without a second copy.
+    statusCourses: statusCourseRows === courseRows ? null : statusCourseRows.map((course) => ({ ...course, weeks: course.weeks.map(Number) })),
     statusDate: today,
     currentTimeIso: now.toISOString(),
     week,
