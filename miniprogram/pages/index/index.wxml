@@ -1,63 +1,14 @@
-<view class="page">
-  <view class="brand"><image src="/assets/logo.png" />实验室时间协作<text wx:if="{{inside}}" bindtap="logout">{{guest ? '退出游客' : '退出登录'}}</text></view>
-  <view wx:if="{{!inside}}" class="login">
-    <view class="title">欢迎使用 HenuBCI</view>
-    <view class="hint">使用网页版账号查看课表、查询空闲、协作任务</view>
+<view class="page welcome">
+  <image class="logo" src="/assets/logo.png" />
+  <view class="title">HenuBCI</view>
+  <view class="hint">实验室时间协作</view>
+  <view class="login">
+    <view class="sub">账号登录</view>
     <input bindinput="typeUsername" placeholder="学号" maxlength="80" disabled="{{busy}}" />
     <input bindinput="typePassword" password placeholder="HenuBCI 密码" maxlength="128" disabled="{{busy}}" />
     <view wx:if="{{error}}" class="error">{{error}}</view>
     <button bindtap="login" loading="{{busy}}" disabled="{{busy}}">登录</button>
     <button class="light" bindtap="visit" disabled="{{busy}}">以游客身份查看</button>
-    <view class="hint">游客仅可查看 · 不保存密码</view>
+    <view class="hint">游客可查看课表、空闲和任务列表</view>
   </view>
-  <block wx:else>
-    <view class="tabs">
-      <view class="{{tab === 0 ? 'chosen' : ''}}" data-tab="0" bindtap="switchTab">成员课表</view>
-      <view class="{{tab === 1 ? 'chosen' : ''}}" data-tab="1" bindtap="switchTab">共同空闲</view>
-      <view bindtap="openTasks">任务协作</view>
-      <view wx:if="{{!guest}}" bindtap="openWork">工作记录</view>
-    </view>
-    <block>
-      <picker range="{{names}}" value="{{member}}" bindchange="choose" disabled="{{busy}}">
-        <view class="picker">{{names[member]}} <text>切换成员 ⌄</text></view>
-      </picker>
-      <block wx:if="{{tab === 1}}">
-        <picker range="{{names}}" bindchange="pickExtra" disabled="{{busy}}">
-          <view class="add">＋ 添加同行成员 · 已选 {{extra.length + 1}} 人</view>
-        </picker>
-        <view class="chip" wx:for="{{extra}}" wx:key="*this" data-value="{{item}}" bindtap="removeExtra">{{names[item]}} ×</view>
-      </block>
-      <view class="week" wx:if="{{days.length}}">
-        <view class="heading">第 {{week}} 周<text>{{term}}</text></view>
-        <view class="days">
-          <view wx:for="{{days}}" wx:key="date" class="day {{selected === index ? 'active' : ''}}" data-index="{{index}}" bindtap="selectDay" aria-role="button" aria-label="{{item.date}}">
-            <text>{{item.label}}</text><view>{{item.day}}</view>
-          </view>
-        </view>
-        <view class="nav">
-          <view data-step="-1" bindtap="move" class="{{week === 1 ? 'off' : ''}}">‹ 上周</view>
-          <view data-step="0" bindtap="move">{{current > total || 1 > current ? '学期外' : '今天'}}</view>
-          <view data-step="1" bindtap="move" class="{{week === total ? 'off' : ''}}">下周 ›</view>
-        </view>
-      </view>
-    </block>
-    <view wx:if="{{busy}}" class="empty">正在同步…</view>
-    <view wx:elif="{{error}}" class="error" bindtap="refresh">{{error}} · 点击重试</view>
-    <block wx:elif="{{tab === 0}}">
-      <view class="summary">{{days[selected].date}}<text>{{lessons.length}} 门课</text></view>
-      <view wx:for="{{lessons}}" wx:key="id" class="lesson">
-        <view class="time">{{item.time}}<view>{{item.end}}</view></view>
-        <view class="info {{index % 2 ? 'teal' : ''}}">{{item.name}}<view>{{item.room}}</view></view>
-      </view>
-      <view wx:if="{{!lessons.length}}" class="empty">当天暂无课程</view>
-    </block>
-    <block wx:else>
-      <view class="summary">{{days[selected].date}}<text>共同空闲 · 按课表计算</text></view>
-      <view wx:for="{{ranges}}" wx:key="startPeriod" class="lesson">
-        <view class="info teal">{{item.startTime}} – {{item.endTime}}<view>第 {{item.startPeriod === item.endPeriod ? item.startPeriod : item.startPeriod + '–' + item.endPeriod}} 节 · 净空闲 {{item.durationMinutes}} 分钟</view></view>
-      </view>
-      <view wx:if="{{!ranges.length}}" class="empty">当天没有共同空闲节次</view>
-    </block>
-    <view class="hint">只读模式 · 下拉刷新</view>
-  </block>
 </view>

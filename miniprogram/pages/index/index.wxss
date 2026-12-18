@@ -1,43 +1,10 @@
-.page{padding:30rpx 34rpx 70rpx}
-.brand,.heading,.summary,.days,.lesson{display:flex;align-items:center}
-.brand{font-weight:600;font-size:30rpx}
-.brand image{width:60rpx;height:60rpx;margin-right:18rpx;border-radius:16rpx}
-.brand text,.heading text,.summary text{margin-left:auto;font-size:24rpx;font-weight:400}
-.brand text{color:#42629d;background:#e6edfc;padding:8rpx 18rpx;border-radius:24rpx}
-.week{background:linear-gradient(115deg,#2446a1,#4169d5);color:white;border-radius:36rpx;margin-top:32rpx;padding:36rpx 24rpx}
-.heading{font-size:42rpx;font-weight:600;padding:0 12rpx}
-.days{margin-top:34rpx;justify-content:space-between}
-.day{width:82rpx;text-align:center;padding:16rpx 0;border-radius:24rpx;font-weight:600;font-size:34rpx}
-.day text{display:block;font-size:24rpx;font-weight:400;margin-bottom:14rpx;opacity:.85}
-.active{background:white;color:#284fae}
-.summary{font-size:34rpx;font-weight:600;margin:48rpx 4rpx 22rpx}
-.summary text,.lesson view view,.empty{color:#63748e;font-weight:400;font-size:26rpx}
-.lesson,.empty{background:white;border-radius:26rpx;padding:34rpx;margin-bottom:20rpx}
-.lesson{font-size:32rpx;font-weight:600}
-.lesson view view{margin-top:10rpx}
-.time{width:136rpx;font-variant-numeric:tabular-nums}
-.info{padding-left:26rpx;border-left:7rpx solid #5275db}
-.teal{border-color:#22a79a}
-.empty{text-align:center;padding:70rpx 0}
-.login{display:block;margin-top:100rpx;background:white;border-radius:36rpx;padding:52rpx 36rpx}
-.title{font-size:42rpx;font-weight:650;text-align:center}
-.hint{text-align:center;color:#66768f;font-size:25rpx;margin:22rpx 0 44rpx}
-.login input{background:#f4f6fb;padding:26rpx;border-radius:20rpx;margin:24rpx 0;height:48rpx}
-.login button{width:100%;background:#3057bd;color:white;border-radius:20rpx;margin:26rpx 0;font-size:30rpx}
-.login .light,.tabs{background:#e7edfb;color:#3054a0}
-.login .hint:last-child{margin-bottom:0}
-.tabs,.nav,.picker{display:flex;align-items:center;justify-content:space-between}
-.tabs{padding:8rpx;border-radius:24rpx;margin:36rpx 0 24rpx}
-.tabs view{flex:1;text-align:center;padding:18rpx;border-radius:18rpx}
-.chosen,.picker{background:white;font-weight:600}
-.picker{border-radius:22rpx;padding:26rpx 30rpx}
-.picker text{color:#375abc;font-size:26rpx}
-.nav{margin:24rpx 8rpx -16rpx;font-size:26rpx}
-.nav view{padding:16rpx}
-.off{opacity:.35;pointer-events:none}
-.error{color:#aa3645;text-align:center;margin:30rpx 0}
-.info{flex:1;word-break:break-all}
-.week{margin:22rpx 0;padding-bottom:30rpx}
-.add,.chip{color:#3054a0;font-size:26rpx;padding:20rpx}
-.chip{display:inline-block;background:#e5ecfb;border-radius:24rpx;padding:12rpx 20rpx;margin:0 12rpx 12rpx 0}
-.tabs view{padding:20rpx 2rpx;font-size:26rpx}
+@import "../tasks/common.wxss";
+.welcome{padding:98rpx 44rpx 60rpx;text-align:center;background:linear-gradient(165deg,#e3edff,#f5f7fc 72%);min-height:100vh;box-sizing:border-box}
+.logo{width:148rpx;height:148rpx;border-radius:40rpx;box-shadow:0 18rpx 44rpx #2146951a;background:white}
+.title{font-size:58rpx;margin:16rpx 0 0;letter-spacing:-1rpx}
+.hint{margin:0 0 52rpx;font-size:28rpx}
+.login{background:white;border-radius:36rpx;padding:38rpx 36rpx;box-shadow:0 16rpx 56rpx #253c790d}
+.sub{text-align:left}
+.login input{background:#f6f8fc;text-align:left}
+.login button{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:100%;max-width:none;margin:26rpx auto 0;min-height:92rpx;text-align:center}
+.login .hint{margin:26rpx 0 0;font-size:24rpx}

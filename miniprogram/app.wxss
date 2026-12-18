@@ -1,1 +1,3 @@
 page { background:#f5f7fc; color:#192b49; font-size:28rpx; }
+button::after{border:none}
+button:active{opacity:.84}

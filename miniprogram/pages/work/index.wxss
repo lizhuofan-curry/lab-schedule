@@ -4,3 +4,9 @@ textarea{height:360rpx}
 .summary{color:#576987;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
 .completed{background:#e0f7ef;color:#08796d}
 .paused{background:#fff1dc;color:#8f5712}
+.selector{margin-top:28rpx}
+.selector picker{flex:1;min-width:0}
+.member{background:white;padding:16rpx 24rpx;border-radius:18rpx;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-weight:600}
+.gate{margin-top:90rpx;padding:42rpx;text-align:center}
+
+.page{padding-bottom:166rpx;padding-bottom:calc(166rpx + env(safe-area-inset-bottom))}

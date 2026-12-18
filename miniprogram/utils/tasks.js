@@ -65,11 +65,13 @@ function confirm(title, content) {
 }
 async function run(work) {
   if (this.data.busy) return
+  const owner = api.viewer()
   this.setData({busy:true,error:''})
   try {
     if (!api.viewer()) throw Object.assign(new Error('请重新登录'),{expired:true})
     await work()
   } catch(e) {
+    if (owner !== api.viewer()) return
     if (e.expired) {
       api.clear()
       wx.reLaunch({url:'/pages/index/index'})

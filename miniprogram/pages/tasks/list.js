@@ -1,9 +1,10 @@
+const markTab = require('../../utils/mark-tab')
 const api = require('../../utils/api')
 const {run,row} = require('../../utils/tasks')
 Page({
   data:{busy:false,guest:true,error:'',items:[],filter:0,query:''},
   run,
-  onShow(){ this.refresh() },
+  onShow(){ markTab(this); this.refresh() },
   onPullDownRefresh(){ this.refresh() },
   refresh(){
     this.run(async()=>{
