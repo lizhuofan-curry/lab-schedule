@@ -18,7 +18,7 @@ export type ScheduleMember = {
   id: number;
   name: string;
   studentNo: string | null;
-  registered: boolean;
+  registered?: boolean;
   grade: MemberGrade;
 };
 

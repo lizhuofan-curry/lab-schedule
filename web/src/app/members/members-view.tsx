@@ -100,7 +100,7 @@ export function MembersView({ currentStudentId, members, semester, periods, init
             <button key={member.id} className={member.id === selectedId ? "member-row selected" : "member-row"} onClick={() => selectMember(member.id)}>
               <span className="avatar" style={{ background: memberColor(member.id) }}>{member.name.slice(-1)}</span>
               <span className="member-copy"><strong>{member.name}{member.id === currentStudentId ? "（我）" : ""}</strong><small>{member.studentNo ?? "学号待补"} · {memberGradeLabels[member.grade]}</small></span>
-              {!member.registered && <i className="registration pending">未注册</i>}
+              {!guest && !member.registered && <i className="registration pending">未注册</i>}
             </button>
           ))}
           {filteredMembers.length === 0 && <div className="member-list-empty">没有匹配的成员</div>}
