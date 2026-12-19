@@ -5,6 +5,7 @@ import path from "node:path";
 import type { CurrentMember } from "./server-auth";
 import { fileRecord, saveFileRecord, markFileDeletion, finishFileDeletion, TaskError } from "./task-service";
 import { validateTaskFile, taskFilePreviewType } from "./task-file-rules";
+import { taskPdfPage } from "./task-pdf-preview";
 
 // Runtime uploads are private volume data, never bundled with application files.
 function root() {
@@ -81,7 +82,17 @@ export async function deleteTaskFile(id: string, actor: CurrentMember) {
   }
   await finishFileDeletion(id, actor);
 }
-export async function downloadTaskFile(id: string, actor: CurrentMember, preview = false) {
+function byteRange(header: string, size: number) {
+  const match = /^bytes=(\d*)-(\d*)$/i.exec(header);
+  if (!match || (!match[1] && !match[2])) return null;
+  const first = match[1] ? Number(match[1]) : Math.max(0, size - Number(match[2]));
+  const last = match[1] && match[2] ? Math.min(Number(match[2]), size - 1) : size - 1;
+  if (!Number.isSafeInteger(first) || !Number.isSafeInteger(last) || first >= size || last < first || (!match[1] && Number(match[2]) === 0))
+    return null;
+  return { first, last };
+}
+
+async function readVerifiedTaskFile(id: string, actor: CurrentMember) {
   const file = await fileRecord(id, actor);
   let bytes: Buffer;
   try {
@@ -102,18 +113,62 @@ export async function downloadTaskFile(id: string, actor: CurrentMember, preview
       "文件校验失败，请联系项目维护者恢复备份。",
       500,
     );
-  const mime = preview ? taskFilePreviewType(file.name) : "application/octet-stream";
-  if (!mime) throw new TaskError("FILE_PREVIEW_UNSUPPORTED", "该格式暂不支持站内预览，请下载后查看。", 422);
-  if (preview && mime.startsWith("text/") && bytes.length > 256 * 1024)
-    throw new TaskError("FILE_PREVIEW_TOO_LARGE", "文本较长，无法完整预览，请下载后查看。", 422);
-  return new Response(new Uint8Array(bytes), {
+  return { file, bytes };
+}
+
+export async function previewTaskPdfPage(id: string, actor: CurrentMember, value: string) {
+  if (!/^[1-9]\d{0,8}$/.test(value))
+    throw new TaskError("INVALID_PDF_PAGE", "页码无效，请重新打开预览。", 422);
+  const { file, bytes } = await readVerifiedTaskFile(id, actor);
+  if (taskFilePreviewType(file.name) !== "application/pdf")
+    throw new TaskError("FILE_PREVIEW_UNSUPPORTED", "只有 PDF 支持逐页预览。", 422);
+  const page = await taskPdfPage(bytes, file.sha256, Number(value));
+  return new Response(new Uint8Array(page.jpeg), {
     headers: {
-      "content-type": mime,
-      "content-disposition": `${preview ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(file.name)}`,
-      "content-length": String(file.size),
+      "content-type": "image/jpeg",
+      "content-length": String(page.jpeg.length),
+      "x-pdf-pages": String(page.total),
       "cache-control": "private, no-store",
       "x-content-type-options": "nosniff",
       "content-security-policy": "default-src 'none'; sandbox",
     },
   });
+}
+
+export async function downloadTaskFile(
+  id: string,
+  actor: CurrentMember,
+  preview = false,
+  range: string | null = null,
+) {
+  const { file, bytes } = await readVerifiedTaskFile(id, actor);
+  const mime = preview ? taskFilePreviewType(file.name) : "application/octet-stream";
+  if (!mime) throw new TaskError("FILE_PREVIEW_UNSUPPORTED", "该格式暂不支持站内预览，请下载后查看。", 422);
+  if (preview && mime.startsWith("text/") && bytes.length > 256 * 1024)
+    throw new TaskError("FILE_PREVIEW_TOO_LARGE", "文本较长，无法完整预览，请下载后查看。", 422);
+  const headers = new Headers({
+    "content-type": mime,
+    "content-disposition": `${preview ? "inline" : "attachment"}; filename*=UTF-8''${encodeURIComponent(file.name)}`,
+    "content-length": String(file.size),
+    "cache-control": "private, no-store",
+    "x-content-type-options": "nosniff",
+    "content-security-policy": "default-src 'none'; sandbox",
+  });
+  if (mime === "application/pdf") {
+    headers.set("accept-ranges", "bytes");
+    headers.set("cache-control", "private, no-store, no-transform");
+    if (range) {
+      const selected = byteRange(range, bytes.length);
+      if (!selected) {
+        headers.set("content-range", `bytes */${bytes.length}`);
+        headers.set("content-length", "0");
+        return new Response(null, { status: 416, headers });
+      }
+      const { first, last } = selected;
+      headers.set("content-range", `bytes ${first}-${last}/${bytes.length}`);
+      headers.set("content-length", String(last - first + 1));
+      return new Response(new Uint8Array(bytes.subarray(first, last + 1)), { status: 206, headers });
+    }
+  }
+  return new Response(new Uint8Array(bytes), { headers });
 }

@@ -1523,3 +1523,104 @@ test("个人消息检索跨页聚合、筛选、搜索、隔离且不改已读�
   await approve(task.id);
   assert.equal((await lookup(b,{keyword:title,category:"review"})).messages.length,1);
 });
+
+test("只读快照：重开、历史版本、验收、附件、名单漂移与权限", async () => {
+  const route = await import("@/app/api/tasks/[id]/snapshot/route");
+  const file = await uploadTaskFile(new File(["模拟任务资料"], "要求.txt"), a);
+  const result = await uploadTaskFile(new File(["模拟成果"], "成果.md"), b);
+  const { id } = await createTask(input({
+    fileIds: [file.id],
+    personalAssignments: [{ studentId: b.studentId, description: "核对样例" }],
+  }), a);
+  const first = (await detail(id)).rounds[0];
+  for (let i = 1; i <= 4; i++) {
+    await commandTask(id, {
+      action: "submit", roundId: first.id, expectedVersion: i - 1, requestKey: randomUUID(),
+      body: "版本" + i, links: ["https://example.invalid/result"], fileIds: i === 4 ? [result.id] : [],
+    }, b);
+    await commandTask(id, {
+      action: "review", roundId: first.id, submissionId: (await detail(id)).submissions[0].id,
+      decision: i === 4 ? "approve" : "return", reason: i === 4 ? "通过核对" : "补充" + i,
+    }, a);
+  }
+  await commandTask(id, {
+    action: "reopen", expectedRevision: (await detail(id)).revision, claimsOpen: false, deadline: null,
+  }, a);
+  const current = (await detail(id)).rounds[0];
+  const other = await createTask(input(), c);
+  const foreign = (await detail(other.id)).rounds[0];
+  const get = (cookie: string, query = "", key = String(id)) => route.GET(
+    new Request(origin + "/api/tasks/" + key + "/snapshot" + query, { headers: { cookie } }),
+    { params: Promise.resolve({ id: key }) },
+  );
+  assert.equal((await get("")).status, 401);
+  assert.equal((await get("bci_guest_access=1")).status, 403);
+  const mine = cookies[b.studentNo];
+  for (const bad of ["?before=-1", "?roundId=0", "?before=2&before=3", "?studentId=2"])
+    assert.equal((await get(mine, bad)).status, 422);
+  assert.equal((await get(mine, "", "bad")).status, 422);
+  assert.equal((await get(mine, "", "9007199254740991")).status, 404);
+  assert.equal((await get(mine, "?roundId=" + foreign.id)).status, 404);
+  // A normal taskDetail would now add C, change the revision and send notifications.
+  await db.update(schema.taskRounds).set({ directIds: [b.studentId, c.studentId] })
+    .where(eq(schema.taskRounds.id, current.id));
+  const state = () => sqlClient`
+    select (select jsonb_agg(t order by id) from collab_tasks t) tasks,
+           (select jsonb_agg(t order by id) from task_rounds t) rounds,
+           (select jsonb_agg(t order by id) from task_participants t) roster,
+           (select jsonb_agg(t order by id) from task_submissions t) submissions,
+           (select jsonb_agg(t order by id) from task_events t) events,
+           (select jsonb_agg(t order by id) from task_files t) files,
+           (select jsonb_agg(t order by id) from task_notifications t) notifications`;
+  const before = await state();
+  const response = await get(mine);
+  assert.equal(response.status, 200);
+  assert.equal(response.headers.get("cache-control"), "private, no-store");
+  const { data } = await response.json();
+  assert.equal(data.round.id, current.id);
+  assert.equal(data.round.number, 2);
+  assert.equal(data.round.description, "任务要求");
+  assert.equal(data.round.myAssignment, "核对样例");
+  assert.equal(data.round.attachments[0].id, file.id);
+  assert.equal(data.members.length, 1);
+  assert.equal(data.members[0].name, b.name);
+  assert.equal(data.members[0].mine, true);
+  assert.deepEqual(data.submissions.map((s: {version: number}) => s.version), [4, 3, 2]);
+  const [latest, earlier] = data.submissions;
+  assert.equal(latest.roundId, first.id);
+  assert.equal(latest.attachments[0].id, result.id);
+  assert.equal(latest.feedback, "通过核对");
+  assert.equal(latest.reviewer, a.name);
+  assert.equal(latest.status, "approved");
+  assert.equal(earlier.feedback, "补充3");
+  assert.equal(earlier.status, "returned");
+  assert.doesNotMatch(JSON.stringify(data), /studentNo|studentId|requestKey|sha256|subjectKey|directIds/);
+  const last = (await (await get(mine, "?before=" + data.nextBefore)).json()).data;
+  assert.equal(last.submissions.length, 1);
+  assert.equal(last.submissions[0].body, "版本1");
+  assert.equal(last.nextBefore, null);
+  const old = (await (await get(mine, "?roundId=" + first.id)).json()).data;
+  assert.equal(old.round.outcome, "completed");
+  const otherViewer = (await (await get(cookies[c.studentNo], "?roundId=" + current.id)).json()).data;
+  assert.equal(otherViewer.round.myAssignment, null);
+  assert.deepEqual(otherViewer.submissions, []);
+  assert.deepEqual(await state(), before);
+  assert.equal((await detail(id)).members.filter(m => m.roundId === current.id && m.active).length, 2);
+});
+
+test("附件直达登录、注册成员回读，API 仍然返回 401/403", async () => {
+  const file = await uploadTaskFile(new File(["示例内容"], "预览.txt"), a);
+  await createTask(input({ fileIds: [file.id] }), a);
+  const path = "/api/task-files/" + file.id + "?preview=1";
+  const get = (headers: Record<string,string>) => fileRoute.GET(new Request(origin + path,{headers}),{params:Promise.resolve({id:file.id})});
+  for (const cookie of ["", "bci_guest_access=1"]) {
+    const response = await get({cookie, "sec-fetch-mode":"navigate"});
+    assert.equal(response.status, 303);
+    assert.equal(new URL(response.headers.get("location")!,origin).searchParams.get("next"),path);
+    assert.equal(response.headers.get("cache-control"),"private, no-store");
+    assert.equal((await get({cookie})).status, cookie ? 403 : 401);
+  }
+  const preview = await get({cookie:cookies[b.studentNo],"sec-fetch-mode":"navigate"});
+  assert.equal(preview.status,200);
+  assert.equal(await preview.text(),"示例内容");
+});
