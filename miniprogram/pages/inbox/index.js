@@ -1,12 +1,14 @@
 const api=require('../../utils/api')
 const {date,confirm}=require('../../utils/tasks')
+const feed=require('../../utils/inbox-feed')
+const chunk=12
 Page({
-  data:{items:[],unread:0,busy:false,onlyUnread:false,error:'',next:null,readCount:0},
+  data:{batch:0,hasLocal:false,items:[],unread:0,busy:false,onlyUnread:false,error:'',next:null,readCount:0},
   onLoad(){
     this.owner=api.viewer()
     this.rows=[]
     if(!this.owner || this.owner.guest) return wx.reLaunch({url:'/pages/index/index'})
-    return this.refresh()
+    return this.run(()=>this.load())
   },
   onUnload(){ this.closed=true },
   active(){ return !this.closed && this.owner && !this.owner.guest && this.owner===api.viewer() },
@@ -17,44 +19,56 @@ Page({
     try{ await fn() }
     catch(e){
       if(!this.active()) return
-      if(e.expired){
+      if(e && e.expired){
         api.clear()
         return wx.reLaunch({url:'/pages/index/index'})
       }
-      this.setData({error:'操作未确认，请下拉刷新后重试'})
+      this.setData({error:this.rows.length?'操作未确认，请下拉刷新后重试':'消息加载失败，点此重试'})
     }finally{
       if(this.active()) this.setData({busy:false})
       wx.stopPullDownRefresh()
     }
   },
-  render(){
+  updateRows(extra={}){
     const unread=this.rows.filter(m=>!m.readAt)
-    this.setData({items:this.data.onlyUnread ? unread : this.rows, batch:Math.min(200,unread.length),readCount:this.rows.length-unread.length})
+    this.filtered=this.data.onlyUnread ? unread : this.rows
+    const items=this.filtered.slice(0,this.limit || chunk)
+    this.setData({...extra,items,hasLocal:items.length<this.filtered.length,
+      batch:Math.min(200,unread.length),readCount:this.rows.length-unread.length})
+  },
+  onReachBottom(){
+    if(!this.active() || this.data.busy || !this.data.hasLocal) return
+    const start=this.data.items.length
+    this.limit=Math.min(start+chunk,this.filtered.length)
+    const patch={hasLocal:this.limit<this.filtered.length}
+    for(let i=start;i<this.limit;i++) patch['items['+i+']']=this.filtered[i]
+    this.setData(patch)
   },
   toggle(){
+    this.limit=chunk
     this.setData({onlyUnread:!this.data.onlyUnread})
-    this.render()
+    this.updateRows()
   },
   count(unread){
     this.owner.checkedAt=Date.now()
     this.owner.unread=unread
-    this.setData({unread})
   },
-  async load(before){
-    const result=await api.inbox(before)
+  async load(before,force=false){
+    const result=await (before ? api.inbox(before) : feed.firstPage(this.owner,force))
     if(!this.active()) return
     const rows=before ? this.rows.slice() : []
     const seen=new Set(rows.map(m=>m.id))
     for(const m of result.messages){
-      if(!seen.has(m.id)) rows.push({...m,time:date(m.createdAt)})
+      if(!seen.has(m.id)) rows.push({id:m.id,taskId:m.taskId,roundId:m.roundId,readAt:m.readAt,
+        assignment:m.assignment,title:m.title,message:m.message,publisher:m.publisher,time:date(m.createdAt)})
     }
     this.rows=rows
     this.count(result.unread)
-    this.setData({next:result.nextCursor})
-    this.render()
+    this.limit=before ? this.data.items.length+chunk : chunk
+    this.updateRows({next:result.nextCursor || null,unread:result.unread})
   },
-  refresh(){ return this.run(()=>this.load()) },
-  more(){ if(this.data.next) return this.run(()=>this.load(this.data.next)) },
+  refresh(){ return this.run(()=>this.load(null,true)) },
+  more(){ if(this.data.hasLocal) return this.onReachBottom(); if(this.data.next) return this.run(()=>this.load(this.data.next)) },
   open(e){
     const item=this.rows.find(m=>m.id===Number(e.currentTarget.dataset.id))
     if(!this.active() || this.data.busy || !item) return
@@ -69,12 +83,13 @@ Page({
       if(!ids.length) return
       if(!id && !await confirm('标为已读','将已加载的 '+ids.length+' 条未读消息标为已读。')) return
       if(!this.active()) return
+      feed.invalidate(this.owner)
       await api.markRead(ids)
       if(!this.active()) return
       const read=new Set(ids)
       this.rows=this.rows.map(m=>read.has(m.id)?{...m,readAt:true}:m)
       this.count(Math.max(0,this.data.unread-ids.length))
-      this.render()
+      this.updateRows({unread:this.owner.unread})
     })
   },
   clearRead(){
@@ -83,11 +98,12 @@ Page({
       if(!ids.length || this.data.onlyUnread) return
       if(!await confirm('清理已读消息','仅删除已加载的 '+ids.length+' 条已读消息，网页端也会同步删除。不可恢复。任务、成果和附件保留。')) return
       if(!this.active()) return
+      feed.invalidate(this.owner)
       await api.clearRead(ids)
       if(!this.active()) return
       const removed=new Set(ids)
       this.rows=this.rows.filter(m=>!removed.has(m.id))
-      this.render()
+      this.updateRows()
     })
   }
 })

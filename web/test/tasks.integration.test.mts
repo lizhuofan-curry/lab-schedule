@@ -1235,3 +1235,215 @@ test("真实会话API写操作校验Origin、JSON和成员身份", async () => {
   );
   assert.equal(upload.status, 201);
 });
+
+test("微信一次性提醒：绑定校验、四类定向、并发去重和失败隔离", async (t) => {
+  const { createHash } = await import("node:crypto");
+  const { config, dispatch, kinds } = await import("@/lib/wechat-reminders");
+  const route = await import("@/app/api/wechat-reminders/route");
+  // HenuBCI field keys in payload order. Template IDs remain synthetic.
+  const fields = {
+    assignment: ["thing1", "name2", "time5", "date3"],
+    delivery: ["thing1", "thing3", "time4", "phrase2"],
+    review: ["thing2", "thing5", "thing6", "thing8"],
+    deadline: ["thing1", "time8", "thing4", "thing5"],
+  };
+  const templates = Object.fromEntries(
+    kinds.map((kind) => [
+      kind,
+      { id: kind.repeat(4), fields: fields[kind] },
+    ]),
+  );
+  const env = {
+    WECHAT_MINI_APP_ID: "test-app",
+    WECHAT_MINI_APP_SECRET: "mock",
+    WECHAT_REMINDER_TEMPLATES: JSON.stringify(templates),
+    WECHAT_REMINDERS_ENABLED: "1",
+    WECHAT_REMINDER_STUDENT_NO: "*",
+    WECHAT_REMINDER_STAGE: "developer",
+    WECHAT_REMINDER_KEY: "ab".repeat(32),
+  };
+  const previous = { ...process.env };
+  t.after(async () => {
+    for (const k of Object.keys(env))
+      if (previous[k] === undefined) delete process.env[k];
+      else process.env[k] = previous[k];
+    await db
+      .delete(schema.wechatBindings)
+      .where(eq(schema.wechatBindings.userId, a.userId));
+    await db
+      .delete(schema.wechatBindings)
+      .where(eq(schema.wechatBindings.userId, b.userId));
+  });
+  Object.assign(process.env, env, { WECHAT_REMINDERS_ENABLED: "0" });
+  assert.equal(config(), undefined);
+  process.env.WECHAT_REMINDERS_ENABLED = "1";
+  process.env.WECHAT_REMINDER_STUDENT_NO = "";
+  assert.equal(config(), undefined);
+  process.env.WECHAT_REMINDER_STUDENT_NO = "*";
+  const cfg = config()!;
+  const sent: {
+    touser: string;
+    template_id: string;
+    page: string;
+    data: Record<string, { value: string }>;
+  }[] = [];
+  let fail = false;
+  t.mock.method(
+    globalThis,
+    "fetch",
+    async (url: string, options: RequestInit) => {
+      if (url.includes("jscode2session"))
+        return Response.json({
+          openid: new URL(url).searchParams.get("js_code"),
+        });
+      if (url.includes("stable_token"))
+        return Response.json({ access_token: "mock", expires_in: 7200 });
+      sent.push(JSON.parse(String(options.body)));
+      if (fail) throw Error("offline");
+      return Response.json({ errcode: 0 });
+    },
+  );
+  const request = (actor: Actor | null, body?: object) =>
+    new Request(origin + "/api/wechat-reminders", {
+      headers: {
+        origin,
+        cookie: actor ? cookies[actor.studentNo] : "",
+        "content-type": "application/json",
+      },
+      ...(body ? { method: "POST", body: JSON.stringify(body) } : {}),
+    });
+  const guest = request(null);
+  guest.headers.set("cookie", "bci_guest_access=1");
+  assert.equal((await route.GET(guest)).status, 403);
+  const badOrigin = request(b, {action:"cancel",kind:"deadline"});
+  badOrigin.headers.set("origin","https://other.invalid");
+  assert.equal((await route.POST(badOrigin)).status,403);
+  const forged = request(b,{action:"cancel",kind:"deadline",userId:a.userId});
+  assert.equal((await route.POST(forged)).status,422);
+  assert.equal((await route.GET(request(null))).status, 401);
+  assert.equal((await (await route.GET(request(c))).json()).data.bind, true);
+  for (const actor of [a, b]) {
+    await db.insert(schema.wechatBindings).values({
+      userId: actor.userId,
+      identity: createHash("sha256")
+        .update("test-app:" + actor.userId)
+        .digest("hex"),
+    });
+  }
+  async function grant(actor: Actor, kind: string, code = actor.userId) {
+    const res = await route.POST(
+      request(actor, {
+        action: "subscribe",
+        kind,
+        template: templates[kind].id,
+        code,
+      }),
+    );
+    assert.equal(res.status, 200);
+    return (await res.json()).data.ok;
+  }
+  process.env.WECHAT_REMINDER_STUDENT_NO = b.studentNo;
+  const pilot = config()!;
+  assert.deepEqual((await (await route.GET(request(a))).json()).data.options, []);
+  assert.equal((await (await route.GET(request(b))).json()).data.options.length, 4);
+  assert.equal((await route.POST(request(a, {
+    action: "subscribe", kind: "delivery", template: templates.delivery.id, code: a.userId,
+  }))).status, 409);
+  assert.equal(await grant(b, "assignment", a.userId), false);
+  assert.equal(await grant(b, "assignment"), true);
+  assert.equal(await grant(b, "assignment"), false);
+  assert.equal(await grant(b, "deadline"), true);
+  process.env.WECHAT_REMINDER_STUDENT_NO = "*";
+  assert.equal(await grant(a, "delivery"), true);
+  assert.equal(await grant(b, "review"), true);
+  const grants = await db.select().from(schema.wechatReminders);
+  assert.equal(grants.length, 4);
+  assert.ok(grants.every((g) => !g.recipient.includes(g.userId)));
+  const task = await createTask(
+    input({ deadline: new Date(Date.now() + 3600000).toISOString() }),
+    a,
+  );
+  const before = await db.select().from(schema.taskNotifications);
+  await Promise.all([dispatch(cfg), dispatch(cfg)]);
+  assert.deepEqual(
+    sent.map((m) => m.template_id).sort(),
+    [templates.assignment.id, templates.deadline.id].sort(),
+  );
+  assert.ok(sent.every((m) => m.touser === b.userId));
+  assert.deepEqual(await db.select().from(schema.taskNotifications), before);
+  await submit(task.id, b);
+  await grant(b, "deadline");
+  await dispatch(pilot);
+  assert.equal(sent.length, 2);
+  await dispatch(cfg);
+  assert.equal(sent.length, 3);
+  assert.equal(sent[2].touser, a.userId);
+  assert.equal(sent[2].template_id, templates.delivery.id);
+  await approve(task.id);
+  await dispatch(cfg);
+  assert.equal(sent.length, 4);
+  assert.equal(sent[3].template_id, templates.review.id);
+  assert.equal(sent[3].touser, b.userId);
+  const payload = (kind: (typeof kinds)[number]) =>
+    sent.find((m) => m.template_id === templates[kind].id)!.data;
+  for (const kind of kinds) {
+    assert.deepEqual(Object.keys(payload(kind)), fields[kind]);
+    assert.ok(Object.values(payload(kind)).every((f) => f.value.length > 0));
+  }
+  const dateTime = /^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/;
+  assert.match(payload("assignment").time5.value, dateTime);
+  assert.match(payload("delivery").time4.value, dateTime);
+  assert.match(payload("assignment").date3.value, dateTime);
+  assert.equal(payload("assignment").date3.value, payload("deadline").time8.value);
+  assert.equal(payload("review").thing6.value, "请进入任务查看详情");
+  assert.match(payload("deadline").thing4.value, /^\d+分钟$/);
+  assert.equal(payload("deadline").thing5.value, "请及时提交成果");
+  assert.equal(payload("delivery").phrase2.value, "待验收");
+  assert.equal(payload("review").thing5.value, "已通过");
+  assert.equal(payload("review").thing8.value, payload("delivery").thing3.value);
+  assert.ok(
+    sent.every((m) =>
+      m.page.startsWith("pages/index/index?task=" + task.id + "&round="),
+    ),
+  );
+  await route.POST(request(b, { action: "cancel", kind: "deadline" }));
+  assert.equal((await db.select().from(schema.wechatReminders)).length, 0);
+  await grant(b, "assignment");
+  await dispatch(cfg);
+  assert.equal(sent.length, 4);
+  const next = await createTask(
+    input({ deadline: new Date(Date.now() + 7200000).toISOString() }),
+    a,
+  );
+  fail = true;
+  await dispatch(cfg);
+  await dispatch(cfg);
+  assert.equal(sent.length, 5);
+  assert.equal((await detail(next.id)).status, "active");
+  fail = false;
+  await grant(b, "review");
+  await submit(next.id, b);
+  const d = await detail(next.id);
+  await commandTask(
+    next.id,
+    {
+      action: "review",
+      roundId: d.rounds[0].id,
+      submissionId: d.submissions[0].id,
+      decision: "return",
+      reason: "private-feedback",
+    },
+    a,
+  );
+  await dispatch(cfg);
+  assert.equal(sent.length, 6);
+  assert.ok(JSON.stringify(sent[5]).includes("需修改"));
+  assert.ok(!JSON.stringify(sent).includes("private-feedback"));
+  await grant(b, "review");
+  await sqlClient`UPDATE wechat_reminders SET created_at=now()-interval '8 days' WHERE user_id=${b.userId}`;
+  assert.equal(await grant(b, "review"), true);
+  await db
+    .delete(schema.wechatBindings)
+    .where(eq(schema.wechatBindings.userId, b.userId));
+  assert.equal((await db.select().from(schema.wechatReminders)).length, 0);
+});

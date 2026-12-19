@@ -2,15 +2,24 @@ const markTab = require('../../utils/mark-tab')
 const api = require('../../utils/api')
 const {confirm} = require('../../utils/tasks')
 Page({
-  data:{guest:true,name:'',busy:false,panel:false,bound:false,notice:''},
+  data:{canRemind:false,guest:true,name:'',busy:false,panel:false,bound:false,notice:''},
   onShow(){
     markTab(this)
     const user=api.viewer()
     if (!user) return wx.reLaunch({url:'/pages/index/index'})
-    this.setData({guest:user.guest,name:user.name})
+    this.setData({guest:user.guest,name:user.name,canRemind:false})
+    if(user.guest || typeof wx.requestSubscribeMessage !== 'function') return
+    const stamp=this.settingsStamp=(this.settingsStamp || 0)+1
+    return api.reminders().then(result=>{
+      if(user===api.viewer() && stamp===this.settingsStamp)
+        this.setData({canRemind:!!(result.bind || result.options.length)})
+    }).catch(()=>{})
+  },
+  showReminders(){
+    if(this.data.canRemind && !this.data.guest) wx.navigateTo({url:'/pages/reminders/index'})
   },
   showInbox(){
-    if(!this.data.guest) wx.navigateTo({url:'/pages/inbox/index'})
+    if(!this.data.guest) wx.navigateTo({url:'/pages/inbox/index',fail:()=>wx.showToast({title:'消息中心打开失败，请重试',icon:'none'})})
   },
   onHide(){ this.closePanel() },
   closePanel(){

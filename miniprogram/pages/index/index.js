@@ -1,6 +1,16 @@
 const api = require('../../utils/api')
 Page({
   data: {busy:false, error:''},
+  onLoad(options={}) {
+    const valid = x=>/^[1-9]\d*$/.test(x) && Number.isSafeInteger(Number(x))
+    if (!valid(options.task) || !valid(options.round)) return
+    this.target = '/pages/tasks/detail?id='+options.task+'&roundId='+options.round
+    const user=api.viewer()
+    if (user && !user.guest) {
+      user.pendingTask=this.target
+      wx.reLaunch({url:'/pages/tasks/list'})
+    }
+  },
   async run(action) {
     if (this.data.busy) return
     this.setData({busy:true, error:''})
@@ -38,8 +48,9 @@ Page({
         const user = api.viewer()
         user.name = guest ? '游客' : members[member].name
         user.planner = {ids:members.map(m=>m.id), names, member}
+        if (!guest && this.target) user.pendingTask=this.target
         await new Promise((resolve,reject)=>wx.reLaunch({
-          url:'/pages/schedule/index', success:resolve,
+          url:user.pendingTask?'/pages/tasks/list':'/pages/schedule/index', success:resolve,
           fail:()=>reject(new Error('打开课表失败，请重试'))
         }))
       } catch (err) {

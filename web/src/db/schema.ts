@@ -581,3 +581,13 @@ export const wechatSessions = pgTable("wechat_sessions", {
   sessionId: text("session_id").primaryKey().references(() => sessions.id, { onDelete: "cascade" }),
   userId: text("user_id").notNull().references(() => users.id, { onDelete: "cascade" }),
 }, (table) => [index("wechat_sessions_user_idx").on(table.userId)]);
+
+// One outstanding, expiring opt-in per binding and reminder type.
+export const wechatReminders = pgTable("wechat_reminders", {
+  id: bigint("id", { mode:"number" }).primaryKey().generatedAlwaysAsIdentity(),
+  userId: text("user_id").notNull().references(()=>wechatBindings.userId,{ onDelete:"cascade" }),
+  kind: text("kind").notNull(),
+  template: text("template").notNull(),
+  recipient: text("recipient").notNull(),
+  createdAt: timestamp("created_at",{withTimezone:true}).notNull().defaultNow(),
+}, t=>[uniqueIndex("wechat_reminders_user_kind").on(t.userId,t.kind)]);

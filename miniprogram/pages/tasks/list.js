@@ -1,10 +1,22 @@
+const taskReminders=require('../../utils/task-reminders')
 const markTab = require('../../utils/mark-tab')
 const api = require('../../utils/api')
 const {run,row} = require('../../utils/tasks')
 Page({
-  data:{busy:false,guest:true,error:'',items:[],filter:0,query:''},
+  ...taskReminders.methods,
+  data:{shortcuts:[],quickBusy:'',busy:false,guest:true,error:'',items:[],filter:0,query:''},
   run,
-  onShow(){ markTab(this); this.refresh() },
+  onShow(){
+    markTab(this)
+    this.refresh()
+    const user=api.viewer()
+    if (user && !user.guest && user.pendingTask) {
+      const url=user.pendingTask
+      delete user.pendingTask
+      wx.navigateTo({url,fail:()=>wx.showToast({title:'请从任务列表查看',icon:'none'})})
+    }
+  },
+  onUnload(){this.unloaded=true},
   onPullDownRefresh(){ this.refresh() },
   refresh(){
     this.run(async()=>{
@@ -12,6 +24,7 @@ Page({
       this.all=(await api.tasks()).map(row)
       this.setData({guest})
       this.filter()
+      this.loadShortcuts(['assignment'])
     })
   },
   filter(){

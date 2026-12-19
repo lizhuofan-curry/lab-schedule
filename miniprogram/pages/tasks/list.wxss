@@ -4,3 +4,5 @@ input{background:white;border:0;border-radius:24rpx;margin:30rpx 0 20rpx}
 .card:active{background:#edf3ff}
 
 .page{padding-bottom:166rpx;padding-bottom:calc(166rpx + env(safe-area-inset-bottom))}
+.assignment{min-height:74rpx;display:flex;align-items:center}
+.assignment button.light{font-size:24rpx;flex-shrink:0;width:auto!important}
