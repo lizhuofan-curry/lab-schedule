@@ -1447,3 +1447,79 @@ test("微信一次性提醒：绑定校验、四类定向、并发去重和失�
     .where(eq(schema.wechatBindings.userId, b.userId));
   assert.equal((await db.select().from(schema.wechatReminders)).length, 0);
 });
+
+test("工作台只读本人当日课程、当前轮次及最新成果，共同交付不重复", async () => {
+  const { GET } = await import("@/app/api/my/workbench/route");
+  const get = (cookie: string, query = "") => GET(new Request(origin + "/api/my/workbench?" + query, { headers: { cookie } }));
+  const view = async (actor: Actor, section = "summary") => {
+    const res = await get(cookies[actor.studentNo], "section=" + section + "&studentId=" + c.studentId);
+    assert.equal(res.status, 200);
+    return (await res.json()).data;
+  };
+  assert.equal((await get("")).status, 401);
+  assert.equal((await get("bci_guest_access=1")).status, 403);
+  assert.equal((await get(cookies[b.studentNo], "offset=-1")).status, 422);
+  await sqlClient`insert into semesters(name,start_date,end_date,is_current,week_count)
+    select '工作台测试',d-7,d+21,true,5 from (select (now() at time zone 'Asia/Shanghai')::date d) t`;
+  await sqlClient`insert into courses(student_id,semester_id,name,weekday,start_period,end_period,weeks)
+    select u.id,s.id,'课程',extract(isodow from now() at time zone 'Asia/Shanghai'),1,2,array[w]::smallint[]
+    from semesters s cross join students u cross join generate_series(1,2) w
+    where s.is_current and u.id=${b.studentId}`;
+  const before = await view(b);
+  const pub = await view(a);
+  assert.equal(before.courses,1);
+  assert.equal(pub.courses,0);
+  assert.deepEqual(before.rows,[]);
+  assert.equal((await view(b,"courses")).rows.length,1);
+  const task = await createTask(input({delivery:"shared",directIds:[b.studentId,c.studentId],deadline:new Date(Date.now()+3600000).toISOString()}),a);
+  const messages = await db.select().from(schema.taskNotifications);
+  const due = await view(b,"due");
+  assert.equal(due.todo,before.todo+1);
+  assert.equal(due.due,before.due+1);
+  assert.ok(due.rows.some((r:{id:number})=>r.id===task.id));
+  assert.deepEqual(await db.select().from(schema.taskNotifications),messages);
+  await submit(task.id,b);
+  assert.equal((await view(b)).todo,before.todo);
+  assert.equal((await view(a,"review")).review,pub.review+1);
+  await submit(task.id,c,"替换",1);
+  assert.equal((await view(a)).review,pub.review+1);
+  await approve(task.id);
+  assert.equal((await view(a)).review,pub.review);
+});
+
+test("个人消息检索跨页聚合、筛选、搜索、隔离且不改已读状态", async () => {
+  const {POST}=await import("@/app/api/notifications/search/route");
+  const search=(cookie:string,params:object)=>POST(new Request(origin+"/api/notifications/search",{
+    method:"POST",headers:{cookie,origin,"content-type":"application/json"},body:JSON.stringify(params)
+  }));
+  const lookup=async(actor:Actor,params:object)=>{
+    const res=await search(cookies[actor.studentNo],params);
+    assert.equal(res.status,200);
+    return (await res.json()).data;
+  };
+  assert.equal((await search("",{})).status,401);
+  assert.equal((await search("bci_guest_access=1",{})).status,403);
+  assert.equal((await search(cookies[a.studentNo],{recipientId:b.studentId})).status,422);
+  const title="检索AbC%_";
+  const task=await createTask(input({title}),a);
+  const d=await detail(task.id);
+  await db.insert(schema.taskNotifications).values(Array.from({length:25},(_,i)=>({
+    taskId:task.id,roundId:d.rounds[0].id,title,message:'进度'+i,recipientId:b.studentId,readAt:i===0?new Date():null
+  })));
+  const before=await db.select().from(schema.taskNotifications);
+  const q={keyword:'检索abc%_',grouped:true};
+  const {messages}=await lookup(b,q);
+  assert.equal(messages.length,1);
+  assert.equal(messages[0].total,26);
+  assert.equal(messages[0].unread,25);
+  assert.equal((await lookup(c,{...q,taskId:task.id})).messages.length,0);
+  const page=await lookup(b,{taskId:task.id,unread:true});
+  assert.equal(page.messages.length,20);
+  assert.equal((await lookup(b,{taskId:task.id,before:page.nextCursor,unread:true})).messages.length,5);
+  assert.equal((await lookup(b,{keyword:title,category:"assignment"})).messages.length,1);
+  assert.deepEqual(await db.select().from(schema.taskNotifications),before);
+  await submit(task.id,b);
+  assert.equal((await lookup(a,{keyword:title,category:"submission"})).messages.length,1);
+  await approve(task.id);
+  assert.equal((await lookup(b,{keyword:title,category:"review"})).messages.length,1);
+});

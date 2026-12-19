@@ -1,13 +1,20 @@
+const taskCalendar=require('../../utils/task-calendar')
 const taskReminders=require('../../utils/task-reminders')
 const markTab = require('../../utils/mark-tab')
 const api = require('../../utils/api')
 const {run,row} = require('../../utils/tasks')
 Page({
   ...taskReminders.methods,
-  data:{shortcuts:[],quickBusy:'',busy:false,guest:true,error:'',items:[],filter:0,query:''},
+  ...taskCalendar.methods,
+  data:{calendar:false,day:'',lessons:[],shortcuts:[],quickBusy:'',busy:false,guest:true,error:'',items:[],filter:0,query:''},
   run,
   onShow(){
     markTab(this)
+    if(this.listOwner!==api.viewer()){
+      this.listOwner=api.viewer()
+      this.all=[]
+      this.setData({calendar:false,guest:true,filter:0,query:'',day:'',items:[],lessons:[],shortcuts:[]})
+    }
     this.refresh()
     const user=api.viewer()
     if (user && !user.guest && user.pendingTask) {
@@ -16,12 +23,19 @@ Page({
       wx.navigateTo({url,fail:()=>wx.showToast({title:'请从任务列表查看',icon:'none'})})
     }
   },
+  onHide(){this.calendarStamp=(this.calendarStamp||0)+1},
   onUnload(){this.unloaded=true},
   onPullDownRefresh(){ this.refresh() },
   refresh(){
     this.run(async()=>{
-      const {guest}=api.viewer()
-      this.all=(await api.tasks()).map(row)
+      const owner=api.viewer()
+      const {guest}=owner
+      this.termRequest=null
+      this.weekCache=null
+      if(this.data.calendar)this.loadCourses()
+      const rows=await api.tasks()
+      if(this.unloaded || owner!==api.viewer())return
+      this.all=rows.map(row)
       this.setData({guest})
       this.filter()
       this.loadShortcuts(['assignment'])
@@ -29,9 +43,10 @@ Page({
   },
   filter(){
     const {filter,query}=this.data
-    this.setData({items:(this.all||[]).filter(t=>
+    const items=(this.all||[]).filter(t=>
       [true,t.status==='active',t.executing,t.mine][filter] &&
-      (t.title+' '+t.publisher).toLowerCase().includes(query.trim().toLowerCase()))})
+      (t.title+' '+t.publisher).toLowerCase().includes(query.trim().toLowerCase()))
+    this.setData(this.data.calendar ? taskCalendar.calendarRows(items,this.data.day) : {items})
   },
   search(e){ this.setData({query:e.detail.value});this.filter() },
   select(e){ this.setData({filter:Number(e.currentTarget.dataset.i)});this.filter() },

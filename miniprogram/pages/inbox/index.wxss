@@ -11,3 +11,5 @@
 .foot{border-top:1rpx solid #edf0f6;padding-top:14rpx;font-size:26rpx}
 .empty{padding:90rpx 0;text-align:center}
 button.cleanup{background:transparent;color:#62728b;font-size:25rpx}
+.tools{background:white;padding:23rpx 22rpx;margin-top:22rpx;border-radius:20rpx;font-size:26rpx}
+.tools view{flex:1}

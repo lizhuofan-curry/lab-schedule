@@ -4,6 +4,16 @@
     <image src="/assets/logo.png"/>
     <view><view class="name">{{name}}</view>{{guest?'游客 · 只读访问':'HenuBCI · 实验室成员'}}</view>
   </view>
+  <view wx:if="{{!guest}}" class="today">
+    <view class="line" bindtap="workbench"><text class="sub">今日概览</text><text class="more">查看全部 ›</text></view>
+    <view class="metrics">
+      <view wx:for="{{metrics}}" wx:key="key" class="metric {{item.key}}" bindtap="workbench" data-key="{{item.key}}">
+        <view class="muted">{{item.label}}</view>
+        <view class="value">{{item.value}}<text>{{item.unit}}</text></view>
+      </view>
+    </view>
+    <view wx:if="{{overviewError}}" class="muted" bindtap="workbench">概览暂不可用，点此进入工作台重试 ›</view>
+  </view>
   <view class="card">
     <view class="row" wx:if="{{!guest}}" bindtap="showInbox">
       <view>消息中心<view class="muted">任务指派、成果提交与验收反馈</view></view>

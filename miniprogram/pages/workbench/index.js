@@ -1,0 +1,59 @@
+const api=require('../../utils/api')
+const {metrics,sections}=require('../../utils/overview')
+const {date}=require('../../utils/tasks')
+const hints={
+  courses:'按北京时间显示今天的课程',
+  todo:'包括未提交和退回待修改的任务',
+  due:'未来 24 小时内截止的待完成任务',
+  review:'你发布的任务中等待验收的最新成果'
+}
+Page({
+  data:{metrics:metrics(),section:'todo',rows:[],busy:false,error:'',day:'',more:false},
+  onLoad(options={}){
+    this.owner=api.viewer()
+    if(!this.owner || this.owner.guest) return wx.reLaunch({url:'/pages/index/index'})
+    const key=sections.find(([k])=>k===options.section) || sections.find(([k])=>this.owner.overview && this.owner.overview[k])
+    this.setData({section:key?key[0]:'todo'})
+  },
+  onShow(){return this.refresh()},
+  onHide(){this.seq=(this.seq||0)+1},
+  onUnload(){this.seq=(this.seq||0)+1},
+  onPullDownRefresh(){return this.refresh()},
+  select(e){
+    this.setData({section:e.currentTarget.dataset.key})
+    return this.refresh()
+  },
+  refresh(){return this.load(false)},
+  more(){if(!this.data.busy && this.data.more)return this.load(true)},
+  async load(append){
+    const owner=this.owner
+    if(!owner || owner.guest || owner!==api.viewer())return
+    const seq=this.seq=(this.seq||0)+1
+    const active=()=>seq===this.seq && owner===api.viewer()
+    const key=this.data.section
+    const offset=append?this.data.rows.length:0
+    this.setData({busy:true,error:'',hint:hints[key],...(append?{}:{rows:[],more:false})})
+    try{
+      const data=await api.workbench(key,offset)
+      if(!active())return
+      if(append && data.day!==this.data.day)return this.refresh()
+      const rows=data.rows.map(r=>({...r,uid:key==='review'?r.submission_id:r.id,
+        time:key==='courses'?(r.start && r.finish?r.start+' – '+r.finish:'第 '+r.start_period+'–'+r.end_period+' 节'):date(r.deadline)}))
+      owner.overview={day:data.day,at:Date.now()}
+      for(const [k] of sections)owner.overview[k]=data[k]
+      const patch={metrics:metrics(data),day:data.day,more:rows.length>0 && offset+rows.length<data[key]}
+      if(append) rows.forEach((r,i)=>{patch['rows['+(i+offset)+']']=r})
+      else patch.rows=rows
+      this.setData(patch)
+    }catch(e){
+      if(active())this.setData({error:e.status===404?'当前服务尚未开放工作台，其他功能可正常使用':'加载失败，点击重试'})
+    }finally{
+      if(active()){this.setData({busy:false});wx.stopPullDownRefresh()}
+    }
+  },
+  open(e){
+    if(this.owner!==api.viewer())return
+    const {id,round}=e.currentTarget.dataset
+    wx.navigateTo({url:'/pages/tasks/detail?id='+id+'&roundId='+round})
+  }
+})

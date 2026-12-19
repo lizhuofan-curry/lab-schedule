@@ -85,7 +85,12 @@ async function run(work) {
   }
 }
 async function save(page,id,body) {
-  try { return await api.saveTask(id,body) }
+  const user=api.viewer()
+  try {
+    const result=await api.saveTask(id,body)
+    if(user){user.overview=null;user.overviewRequest=null}
+    return result
+  }
   catch(e) {
     if (!e.status || e.status>=500 || e.status===409) {
       page.setData({blocked:true})
