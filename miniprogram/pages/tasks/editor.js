@@ -1,13 +1,17 @@
+const protect=require('../../utils/drafts')
+const {verify}=require('../../utils/verify')
 const api=require('../../utils/api')
 const {run,confirm,save,date}=require('../../utils/tasks')
 const {fileMethods,upload}=require('../../utils/files')
 Page({
+  verify,
   ...fileMethods,run,
   data:{busy:false,ready:false,blocked:false,error:'',editing:false,roster:false,title:'',description:'',day:'',time:'23:59',capacity:'',
     announcement:true,shared:true,members:[],groups:[],uploads:[],existing:[]},
   onLoad(options){
+    this.loadOptions=options
     this.taskOwner=api.viewer()
-    this.run(async()=>{
+    return this.run(async()=>{
       if(api.viewer().guest) throw new Error('请先登录成员账号')
       if(options.id){
         this.id=Number(options.id)
@@ -41,17 +45,33 @@ Page({
       this.setData({ready:true})
     })
   },
-  input(e){this.setData({[e.currentTarget.dataset.field]:e.detail.value})},
-  job(e){this.setData({['members['+e.currentTarget.dataset.i+'].job']:e.detail.value})},
-  mode(e){this.setData({[e.currentTarget.dataset.field]:e.currentTarget.dataset.value==='yes'})},
-  clearDay(){this.setData({day:''})},
+  retryLoad(){if(!this.data.ready)return this.onLoad(this.loadOptions)},
+  input(e){
+    if(this.data.busy || this.data.blocked)return
+    this.setData({[e.currentTarget.dataset.field]:e.detail.value})
+    protect(this)
+  },
+  job(e){
+    if(this.data.busy || this.data.blocked)return
+    protect(this)
+    this.setData({['members['+e.currentTarget.dataset.i+'].job']:e.detail.value})},
+  mode(e){
+    if(this.data.busy || this.data.blocked)return
+    protect(this)
+    this.setData({[e.currentTarget.dataset.field]:e.currentTarget.dataset.value==='yes'})},
+  clearDay(){
+    if(this.data.busy || this.data.blocked)return
+    protect(this)
+    this.setData({day:''})},
   toggle(e){
+    if(this.data.busy || this.data.blocked)return
+    protect(this)
     const {field,i}=e.currentTarget.dataset
     this.setData({[field+'['+i+'].selected']:!this.data[field][i].selected})
   },
   publish(){
     if(this.data.blocked||!this.data.ready) return
-    this.run(async()=>{
+    return this.run(async()=>{
       const v=this.data
       const title=v.title.trim(), description=v.description.trim()
       if(!title||!description) throw new Error('请填写标题和任务要求')
@@ -81,6 +101,8 @@ Page({
           if(!result) return
           await save(this,this.id,{action:'targets',expectedRevision:this.revision,directIds:body.directIds,
             groupIds:body.groupIds,personalAssignments:body.personalAssignments,capacity})
+          if(this.unloaded || this.taskOwner!==api.viewer())return
+          protect(this,false)
           this.setData({blocked:true})
           wx.navigateBack()
           return
@@ -89,9 +111,11 @@ Page({
       }
       if(!await confirm(v.editing?'保存修改':'发布任务',title+'\n'+summary+'\n'+(due||'无截止时间')+' · 新附件 '+v.uploads.length+' 个')) return
       const viewer=api.viewer()
-      body.fileIds.push(...await upload(v.uploads))
+      body.fileIds.push(...await upload(v.uploads,this))
       if(this.unloaded || viewer!==api.viewer()) return
       const result=await save(this,this.id,body)
+      if(this.unloaded || viewer!==api.viewer())return
+      protect(this,false)
       this.setData({blocked:true})
       wx.showToast({title:v.editing?'已保存':'已发布'})
       if(v.editing) wx.navigateBack()

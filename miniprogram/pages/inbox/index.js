@@ -64,6 +64,8 @@ Page({
     this.updateRows()
   },
   count(unread){
+    this.owner.badgeEpoch=(this.owner.badgeEpoch||0)+1
+    this.owner.badgeRetryAt=0
     this.owner.checkedAt=Date.now()
     this.owner.unread=unread
   },
@@ -104,7 +106,19 @@ Page({
       const read=new Set(ids)
       this.rows=this.rows.map(m=>read.has(m.id)?{...m,readAt:true}:m)
       this.count(Math.max(0,this.data.unread-ids.length))
-      this.updateRows({unread:this.owner.unread})
+      if(this.data.onlyUnread){
+        // Removing a row shifts the whole prefix. Rebuild a bounded first screen.
+        if(this.limit>200)this.limit=chunk
+        this.updateRows({unread:this.owner.unread})
+      }else{
+        this.filtered=this.rows
+        const remaining=this.rows.filter(m=>!m.readAt).length
+        const patch={unread:this.owner.unread,batch:Math.min(remaining,200),readCount:this.rows.length-remaining}
+        this.data.items.forEach((item,i)=>{
+          if(read.has(item.id))patch['items['+i+']']=this.rows[i]
+        })
+        this.setData(patch)
+      }
     })
   },
   clearRead(){
@@ -118,6 +132,7 @@ Page({
       if(!this.active()) return
       const removed=new Set(ids)
       this.rows=this.rows.filter(m=>!removed.has(m.id))
+      if(this.limit>200)this.limit=chunk
       this.updateRows()
     })
   }

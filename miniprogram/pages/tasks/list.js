@@ -12,11 +12,12 @@ Page({
     markTab(this)
     if(this.listOwner!==api.viewer()){
       this.listOwner=api.viewer()
+      this.visibleRows=[]
       this.all=[]
       this.termRequest=this.termOwner=this.weekCache=this.reminderOwner=null
       this.calendarStamp=(this.calendarStamp||0)+1
       this.setData({days:[],prefix:'',courseState:'',busy:false,quickBusy:'',error:''})
-      this.setData({calendar:false,guest:true,filter:0,query:'',day:'',items:[],lessons:[],shortcuts:[]})
+      this.setData({calendar:false,guest:true,filter:0,query:'',day:'',items:[],hasMore:false,lessons:[],shortcuts:[]})
     }
     this.refresh()
     const user=api.viewer()
@@ -30,7 +31,7 @@ Page({
   onUnload(){this.unloaded=true},
   onPullDownRefresh(){ this.refresh() },
   refresh(){
-    this.run(async()=>{
+    return this.run(async()=>{
       const owner=api.viewer()
       const {guest}=owner
       this.termRequest=null
@@ -46,10 +47,21 @@ Page({
   },
   filter(){
     const {filter,query}=this.data
+    const needle=query.trim().toLowerCase()
     const items=(this.all||[]).filter(t=>
       [true,t.status==='active',t.executing,t.mine][filter] &&
-      (t.title+' '+t.publisher).toLowerCase().includes(query.trim().toLowerCase()))
-    this.setData(this.data.calendar ? taskCalendar.calendarRows(items,this.data.day) : {items})
+      (t.title+' '+t.publisher).toLowerCase().includes(needle))
+    const view=this.data.calendar ? taskCalendar.calendarRows(items,this.data.day) : {items}
+    this.visibleRows=view.items
+    this.setData({...view,items:view.items.slice(0,24),hasMore:view.items.length>24})
+  },
+  onReachBottom(){
+    if(!this.data.hasMore || this.data.busy || this.listOwner!==api.viewer())return
+    const start=this.data.items.length
+    const end=Math.min(start+24,this.visibleRows.length)
+    const patch={hasMore:end<this.visibleRows.length}
+    for(let i=start;i<end;i++)patch['items['+i+']']=this.visibleRows[i]
+    this.setData(patch)
   },
   search(e){ this.setData({query:e.detail.value});this.filter() },
   select(e){ this.setData({filter:Number(e.currentTarget.dataset.i)});this.filter() },

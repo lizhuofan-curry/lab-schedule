@@ -8,16 +8,16 @@
     <view class="heading">{{selected?'编辑工作记录':'新增工作记录'}}</view>
     <view class="card">
       <view class="sub">工作标题</view>
-      <input value="{{draft.title}}" data-field="title" bindinput="input" disabled="{{busy}}" maxlength="120" placeholder="正在做什么？"/>
+      <input value="{{draft.title}}" data-field="title" bindinput="input" disabled="{{busy || blocked}}" maxlength="120" placeholder="正在做什么？"/>
       <view class="sub">工作说明</view>
-      <textarea value="{{draft.description}}" data-field="description" bindinput="input" disabled="{{busy}}" maxlength="20000" placeholder="记录进展、遇到的问题和下一步计划"/>
+      <textarea value="{{draft.description}}" data-field="description" bindinput="input" disabled="{{busy || blocked}}" maxlength="20000" placeholder="记录进展、遇到的问题和下一步计划"/>
       <view class="muted">{{draft.description.length}} / 20000</view>
       <view class="tabs">
         <view wx:for="{{statuses}}" wx:key="value" class="{{draft.status===item.value?'on':''}}" bindtap="status" data-status="{{item.value}}">{{item.label}}</view>
       </view>
       <view class="hint">进行中、暂停及最近 7 天完成的记录对其他登录成员可见。</view>
     </view>
-    <button bindtap="save" disabled="{{busy || blocked}}">保存记录</button>
+    <button loading="{{busy}}" bindtap="save" disabled="{{busy || blocked}}">保存记录</button>
     <button class="light" bindtap="back" disabled="{{busy}}">{{blocked?'返回并刷新':'取消编辑'}}</button>
   </block>
   <block wx:elif="{{selected}}">
@@ -59,6 +59,7 @@
     </view>
   </block>
   <view class="hint" wx:if="{{busy}}">处理中…</view>
+  <include src="../../utils/verify.wxml"/>
   <view class="error" wx:if="{{error}}">{{error}}</view>
   <button class="light" wx:if="{{error && !draft && !selected}}" bindtap="refresh">刷新列表</button>
 </view>

@@ -1,3 +1,5 @@
+const protect=require('../../utils/drafts')
+const {verify,pending}=require('../../utils/verify')
 const markTab = require('../../utils/mark-tab')
 const api = require('../../utils/api')
 const { date, confirm, run } = require('../../utils/tasks')
@@ -5,9 +7,10 @@ const labels = { active:'进行中', paused:'暂停', completed:'已完成' }
 const blank = () => ({title:'',description:'',status:'active'})
 
 Page({
+  verify,
   data:{
     guest:false,busy:false,error:'',names:[],member:0,own:false,scope:'recent',items:[],
-    hasNext:false,page:1,selected:null,draft:null,blocked:false,
+    hasNext:false,page:1,selected:null,draft:null,blocked:false,canCheck:false,checkNote:"",
     statuses:Object.keys(labels).map(value=>({value,label:labels[value]}))
   },
   run,
@@ -19,13 +22,15 @@ Page({
   onLoad(){
     const user=api.viewer()
     if(this.user!==user){
+      protect(this,false)
+      this.pendingCheck=null
       this.user=user
       this.ids=null
       this.records=[]
       this.stack=[]
       this.next=null
       this.setData({guest:!user || user.guest,busy:false,error:'',names:[],member:0,own:false,
-        scope:'recent',items:[],hasNext:false,page:1,selected:null,draft:null,blocked:false})
+        scope:'recent',items:[],hasNext:false,page:1,selected:null,draft:null,blocked:false,canCheck:false,checkNote:""})
     }
     if(!user) return wx.reLaunch({url:'/pages/index/index'})
     if(user.guest) return
@@ -45,6 +50,7 @@ Page({
     if(!own) scope='recent'
     const page=await api.workList(id,scope,stack[stack.length-1])
     if(this.gone || owner!==api.viewer()) return
+    this.pendingCheck=null
     this.stack=stack
     this.next=page.nextCursor
     // Keep just one page in memory. Render full descriptions only on demand.
@@ -54,7 +60,7 @@ Page({
       summary:r.description.slice(0,90),time:date(r.completedAt||r.updatedAt)
     }))
     this.setData({member,scope,own,items,hasNext:!!this.next,page:stack.length,
-      selected:null,draft:null,blocked:false})
+      selected:null,draft:null,blocked:false,canCheck:false,checkNote:""})
     wx.pageScrollTo({scrollTop:0,duration:0})
   },
   onUnload(){ this.gone=true; this.records=[] },
@@ -85,11 +91,14 @@ Page({
     wx.pageScrollTo({scrollTop:0,duration:0})
   },
   input(e){
-    if(this.data.busy) return
+    if(this.data.busy || this.data.blocked) return
+    protect(this)
     this.setData({draft:{...this.data.draft,[e.currentTarget.dataset.field]:e.detail.value}})
   },
   status(e){
-    if(!this.data.busy) this.setData({draft:{...this.data.draft,status:e.currentTarget.dataset.status}})
+    if(this.data.busy || this.data.blocked)return
+    protect(this)
+    this.setData({draft:{...this.data.draft,status:e.currentTarget.dataset.status}})
   },
   async back(){
     if(this.data.busy) return
@@ -97,7 +106,9 @@ Page({
     const {draft,selected,blocked}=this.data
     if(draft && (draft.title||draft.description) && !await confirm('放弃编辑？','尚未保存的文字将丢失。')) return
     if(owner!==api.viewer())return
-    this.setData({draft:null,selected:draft&&!blocked?selected:null,error:''})
+    protect(this,false)
+    this.pendingCheck=null
+    this.setData({canCheck:false,draft:null,selected:draft&&!blocked?selected:null,error:''})
     if(blocked) this.refresh()
   },
   save(){this.write(false)},
@@ -122,13 +133,15 @@ Page({
         else saved=await api.createWork(fields)
         if(!saved || !saved.id) throw new Error('缺少保存回执')
       } catch(e){
-        if(owner!==api.viewer())return
+        if(this.gone || owner!==api.viewer())return
+        if(e.expired)throw e
         if(e.status===405) throw new Error('当前服务器尚未启用小程序编辑，请先在网页版修改')
-        if(e.status===409||e.status===404||!e.status||e.status>=500) this.setData({blocked:true})
-        if(!e.status||e.status>=500) throw new Error('结果未确认，请先核对网页版，避免重复操作')
+        if(e.status===409||e.status===404||!e.status||e.status>=500) pending(this,{owner,id:r && r.id,body:fields,work:true})
+        if(!e.status||e.status>=500) throw new Error('结果未确认，请先核对提交结果，避免重复操作')
         throw e
       }
       if(this.gone || owner!==api.viewer()) return
+      protect(this,false)
       this.records=[]
       this.setData({selected:null,draft:null,items:[],hasNext:false,page:1,blocked:true})
       wx.showToast({title:deleting?'已删除':'已保存'})
