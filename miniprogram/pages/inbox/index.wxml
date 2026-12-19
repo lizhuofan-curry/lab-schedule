@@ -16,7 +16,7 @@
     </view>
     <text wx:if="{{batch}}" bindtap="mark" data-id="0" class="action">标为已读（{{batch}}）</text>
   </view>
-  <view class="error" wx:if="{{error}}" bindtap="refresh">{{error}}</view>
+  <view class="error" wx:if="{{error}}" bindtap="retry">{{error}}</view>
   <view class="card {{item.readAt?'':'fresh'}}" wx:for="{{items}}" wx:key="id">
     <view bindtap="open" data-id="{{item.id}}">
       <view class="line muted"><text class="{{item.readAt?'':'action'}}">{{item.readAt?'已读':'● 未读'}} · {{item.assignment?'任务指派':'任务动态'}}</text>{{item.time}}</view>

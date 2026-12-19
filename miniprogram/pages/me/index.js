@@ -5,8 +5,15 @@ const {confirm} = require('../../utils/tasks')
 Page({
   data:{metrics:overview.metrics(),overviewError:false,canRemind:false,guest:true,name:'',busy:false,panel:false,bound:false,notice:''},
   onShow(){
-    markTab(this)
     const user=api.viewer()
+    if(this.profileOwner!==user){
+      this.profileOwner=user
+      overview.forgetOverview.call(this)
+      this.secret=''
+      this.setData({metrics:overview.metrics(),overviewError:false,canRemind:false,guest:true,
+        name:'',busy:false,panel:false,bound:false,notice:'',unread:0})
+    }
+    markTab(this)
     if (!user) return wx.reLaunch({url:'/pages/index/index'})
     this.setData({guest:user.guest,name:user.name,canRemind:false})
     if(!user.guest) overview.showOverview.call(this,user)
@@ -45,14 +52,16 @@ Page({
   },
   async manage(){
     if(this.data.busy || this.data.guest) return
+    const user=api.viewer()
     if(this.data.panel) return this.closePanel()
     this.setData({busy:true,notice:''})
     try{
       const {bound,enabled}=await api.wechat('status')
+      if(user!==api.viewer())return
       if(!enabled && !bound) throw new Error('微信登录尚未启用，学号登录仍可使用')
       this.setData({panel:true,bound})
-    }catch(e){this.handleFailure(e)}
-    finally{this.setData({busy:false})}
+    }catch(e){if(user===api.viewer())this.handleFailure(e)}
+    finally{if(user===api.viewer())this.setData({busy:false})}
   },
   async changeLink(){
     if(this.data.busy || !this.data.panel || this.data.guest) return
@@ -73,8 +82,8 @@ Page({
         api.clear()
         wx.reLaunch({url:'/pages/index/index'})
       }else this.setData({bound:result.bound,notice:remove?'已解绑，仍可使用学号登录':'绑定成功，下次可用微信快捷登录'})
-    }catch(e){this.handleFailure(e)}
-    finally{this.setData({busy:false})}
+    }catch(e){if(user===api.viewer())this.handleFailure(e)}
+    finally{if(user===api.viewer())this.setData({busy:false})}
   },
   open(e){
     wx.switchTab({url:e.currentTarget.dataset.url})
@@ -82,12 +91,14 @@ Page({
   async logout(){
     if(this.data.busy) return
     this.setData({busy:true})
+    const owner=api.viewer()
     if(!this.data.guest && !await confirm('退出登录？','未保存的工作草稿将丢失。已保存的记录不会受影响。')){
-      this.setData({busy:false})
+      if(owner===api.viewer()) this.setData({busy:false})
       return
     }
+    if(owner!==api.viewer()) return
     try { await api.exit(this.data.guest) }
     catch { wx.showToast({title:'已在本机退出，服务端退出未确认',icon:'none'}) }
-    wx.reLaunch({url:'/pages/index/index'})
+    if(!api.viewer()) wx.reLaunch({url:'/pages/index/index'})
   }
 })

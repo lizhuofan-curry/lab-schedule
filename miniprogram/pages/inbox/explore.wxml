@@ -18,7 +18,7 @@
       <view class="line foot"><text class="muted">{{item.label}} · {{item.readAt?'已读':'未读'}}</text><text class="action">查看任务 ›</text></view>
     </block>
   </view>
-  <view wx:if="{{error}}" class="error" bindtap="refresh">{{error}}</view>
+  <view wx:if="{{error}}" class="error" bindtap="retry">{{error}}</view>
   <view wx:elif="{{busy}}" class="hint">正在查找…</view>
   <view wx:elif="{{!rows.length}}" class="empty muted">没有匹配的消息</view>
   <button wx:elif="{{next}}" bindtap="more" class="light">加载更早消息</button>

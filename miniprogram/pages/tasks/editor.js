@@ -6,6 +6,7 @@ Page({
   data:{busy:false,ready:false,blocked:false,error:'',editing:false,roster:false,title:'',description:'',day:'',time:'23:59',capacity:'',
     announcement:true,shared:true,members:[],groups:[],uploads:[],existing:[]},
   onLoad(options){
+    this.taskOwner=api.viewer()
     this.run(async()=>{
       if(api.viewer().guest) throw new Error('请先登录成员账号')
       if(options.id){

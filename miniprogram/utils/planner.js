@@ -17,19 +17,31 @@ module.exports = function planner(tab) {
       this.hidden = false
       const user = api.viewer()
       if (!user || !user.planner) return wx.reLaunch({url:'/pages/index/index'})
+      if (this.user && this.user!==user) {
+        this.semester=this.periods=null
+        this.pending=false
+        this.courses=[]
+        this.setData({extra:[],days:[],term:'',week:0,selected:0,total:0,current:0,
+          busy:false,error:'',lessons:[],ranges:[]})
+      }
       this.user = user
       this.ids = user.planner.ids
       const {names, member, week, selected} = user.planner
       const extra = this.data.extra.filter(i=>i!==member)
       const changed = this.data.member!==member || this.data.week!==week || this.data.selected!==selected
       this.setData({names, member, extra})
-      if (this.data.busy) { this.pending = true; return }
-      if (changed || !this.semester || this.data.error) this.run(()=>this.load(week,selected))
+      if (this.data.busy) {
+        const choice=this.requested
+        this.pending=!choice || choice.member!==member || choice.week!==week || choice.selected!==selected
+        return
+      }
+      if (changed || this.pending || !this.semester || this.data.error) return this.run(()=>this.load(week,selected))
     },
     async load(requested,selected) {
+      const owner=this.user
       this.pending = false
       await this.query(requested,selected)
-      while (this.pending && !this.hidden && api.viewer()===this.user) {
+      while (this.pending && !this.hidden && api.viewer()===owner) {
         this.pending = false
         const choice = this.user.planner
         await this.query(choice.week,choice.selected)
@@ -40,13 +52,15 @@ module.exports = function planner(tab) {
       Object.assign(this.user.planner,{member,week,selected})
     },
     async query(requested, selected) {
+      const owner=this.user
       this.courses = []
-      Object.assign(this.user.planner,{member:this.data.member,week:requested,selected})
+      this.requested={member:this.data.member,week:requested,selected}
+      Object.assign(owner.planner,this.requested)
       this.setData({lessons:[], ranges:[]})
       const id = this.ids[this.data.member]
       if (!this.semester) {
         const { semester, periods } = await api.calendar(id)
-        if (api.viewer()!==this.user) return
+        if (api.viewer()!==owner || this.pending) return
         this.periods = periods
         this.semester = semester
       }
@@ -54,15 +68,18 @@ module.exports = function planner(tab) {
       const week = weekView(semester, requested)
       this.setData({...week, total:semester.weekCount, term:semester.name,
         selected:selected == null ? week.selected : selected})
+      this.requested={member:this.data.member,week:week.week,selected:this.data.selected}
       if (!this.hidden) this.remember()
       if (this.data.tab === 1) {
         const ids = [id, ...this.data.extra.map(i => this.ids[i])]
         const free = await api.free(ids, week.week, this.data.selected + 1)
+        if (owner!==api.viewer() || this.pending) return
         if (free.semester.id !== semester.id) throw new Error('学期已变化，请刷新')
         this.setData({ranges:free.days[0].ranges})
         return
       }
       const result = await api.schedule(id, semester.id, week.week)
+      if (owner!==api.viewer() || this.pending) return
       this.courses = result.courses
       this.showDay(this.data.selected)
     },

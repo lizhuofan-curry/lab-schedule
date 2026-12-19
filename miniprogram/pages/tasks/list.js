@@ -13,6 +13,9 @@ Page({
     if(this.listOwner!==api.viewer()){
       this.listOwner=api.viewer()
       this.all=[]
+      this.termRequest=this.termOwner=this.weekCache=this.reminderOwner=null
+      this.calendarStamp=(this.calendarStamp||0)+1
+      this.setData({days:[],prefix:'',courseState:'',busy:false,quickBusy:'',error:''})
       this.setData({calendar:false,guest:true,filter:0,query:'',day:'',items:[],lessons:[],shortcuts:[]})
     }
     this.refresh()

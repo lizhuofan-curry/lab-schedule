@@ -37,8 +37,10 @@ Page({
       let studentId
       if (quick) studentId = (await api.wechat('login')).studentId
       else await api.enter(guest, username, password)
+      const stamp=api.generation()
       try {
         const members = await api.members()
+        if(stamp!==api.generation())return
         const member = guest ? 0 : members.findIndex(m => quick ? m.id === studentId : m.studentNo && m.studentNo.toLowerCase() === username.toLowerCase())
         if (!members.length || member < 0) throw new Error('找不到可用成员，请联系管理员')
         const self = guest ? -1 : member
@@ -54,7 +56,7 @@ Page({
           fail:()=>reject(new Error('打开课表失败，请重试'))
         }))
       } catch (err) {
-        await api.exit(guest).catch(() => {})
+        if(stamp===api.generation()) await api.exit(guest).catch(() => {})
         throw err
       }
     })
