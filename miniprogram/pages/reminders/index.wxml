@@ -1,0 +1,21 @@
+<view class="page">
+  <view class="heading">微信提醒</view>
+  <view class="hint" wx:if="{{loading}}">正在读取订阅状态…</view>
+  <view class="error" wx:elif="{{error}}">{{error}}</view>
+  <view class="card reminders" wx:elif="{{needsBind || reminders.length}}">
+      <view class="note" wx:if="{{needsBind}}">请先返回「我的」绑定当前微信，再设置提醒。</view>
+      <block wx:else>
+        <view class="note">每项订阅一次，7 天内最多提醒一次。已读动态不再推送，站内消息照常保留。</view>
+        <view wx:if="{{pending.length}}" class="group">
+          <view class="note">{{groupTitle}}</view>
+          <button bindtap="changeReminder" data-kind="group" loading="{{reminderBusy === 'group'}}" disabled="{{!!reminderBusy}}">{{pending.length > 1 ? '一起订阅 ' + pending.length + ' 项' : '订阅剩余 1 项'}}</button>
+        </view>
+        <view wx:else class="green">当前提醒均已订阅</view>
+        <view class="line choice" wx:for="{{reminders}}" wx:key="kind">
+          <view><view>{{item.title}}</view><view class="note">{{item.hint}}</view></view>
+          <button class="{{item.active ? 'light' : ''}}" data-kind="{{item.kind}}" loading="{{reminderBusy === item.kind}}" disabled="{{!!reminderBusy}}" bindtap="changeReminder">{{item.active ? '取消提醒' : '订阅一次'}}</button>
+        </view>
+      </block>
+  </view>
+  <view class="hint" wx:else>当前账号暂未开放微信提醒。</view>
+</view>

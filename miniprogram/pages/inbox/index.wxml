@@ -27,6 +27,6 @@
   </view>
   <view class="empty muted" wx:if="{{!items.length && !busy && !error}}">{{next?'本批暂无匹配消息':onlyUnread?'暂无未读消息':'暂无消息'}}</view>
   <view class="hint" wx:if="{{busy}}">正在更新…</view>
-  <button wx:if="{{next}}" class="light" disabled="{{busy}}" bindtap="more">加载更早消息</button>
+  <button wx:if="{{hasLocal || next}}" class="light" disabled="{{busy}}" bindtap="more">{{hasLocal?'显示更多消息':'加载更早消息'}}</button>
   <button wx:if="{{readCount && !onlyUnread}}" class="cleanup" disabled="{{busy}}" bindtap="clearRead">清理已加载的已读消息（{{readCount}}）</button>
 </view>

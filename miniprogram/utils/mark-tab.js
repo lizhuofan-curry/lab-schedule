@@ -11,10 +11,10 @@ module.exports = function markTab(page) {
   }
   show()
   if (!owner || owner.guest) return
-  // Share a pending badge lookup across quick tab switches. The inbox refreshes independently.
+  // Share a pending badge lookup across quick tab switches. The inbox can reuse the same first page.
   if (!owner.badgeRequest && Date.now() - (owner.checkedAt || 0) >= 60000) {
     const stamp = owner.checkedAt = Date.now()
-    owner.badgeRequest=api.inbox().then(result=>{
+    owner.badgeRequest=require('./inbox-feed').firstPage(owner).then(result=>{
       if (owner === api.viewer() && stamp === owner.checkedAt) owner.unread=result.unread
     }).catch(()=>{}).then(()=>{owner.badgeRequest=null})
   }

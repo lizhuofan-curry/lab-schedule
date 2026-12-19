@@ -145,3 +145,84 @@ test('快速切换五栏合并未读查询，游客不请求',async()=>{
   assert.equal(home.unread,0)
   assert.equal(requests.length,1)
 })
+
+test('角标和打开消息中心复用请求，下拉强制更新，已读后不复用旧列表',async()=>{
+  const markTab=require('../miniprogram/utils/mark-tab')
+  markTab({route:'pages/schedule/index'})
+  const p=page('inbox/index')
+  await p.onLoad()
+  await user.badgeRequest
+  assert.equal(requests.length,1)
+  await page('inbox/index').onLoad()
+  assert.equal(requests.length,1)
+  await p.onPullDownRefresh()
+  assert.equal(requests.length,2)
+  await p.mark(event(3))
+  await page('inbox/index').onLoad()
+  assert.deepEqual(requests.map(r=>r.method),['GET','GET','POST','GET'])
+  user={id:81,guest:false}
+  await page('inbox/index').onLoad()
+  assert.equal(requests.length,5)
+})
+
+test('200 条消息首屏只传 12 条，触底追加，筛选、翻页和任务跳转正常',async()=>{
+  const p=page('inbox/index')
+  const updates=[]
+  p.setData=function(patch){
+    updates.push(patch)
+    for(const [key,value] of Object.entries(patch)){
+      const index=/^items\[(\d+)\]$/.exec(key)
+      if(index)this.data.items[Number(index[1])]=value
+      else this.data[key]=value
+    }
+  }
+  wx.request=o=>{
+    requests.push(o)
+    const more=o.url.includes('?before=2')
+    const messages=more?[message(1)]:Array.from({length:200},(_,i)=>message(201-i))
+    o.success({statusCode:200,data:{data:{messages,unread:200,nextCursor:more?null:2}}})
+  }
+  await p.onLoad()
+  assert.equal(p.data.items.length,12)
+  assert.equal(p.data.readCount,1)
+  p.onReachBottom()
+  assert.equal(p.data.items.length,24)
+  assert.equal(updates.at(-1).items,undefined)
+  p.toggle()
+  assert.equal(p.data.items.length,12)
+  for(let i=0;i<20 && p.data.hasLocal;i++)await p.more()
+  assert.equal(requests.length,1)
+  assert.equal(p.data.items.length,199)
+  await p.more()
+  assert.equal(requests.length,2)
+  assert.equal(p.data.items.length,200)
+  assert.equal(p.data.items.at(-1).id,1)
+  let opened
+  wx.navigateTo=o=>{opened=o.url}
+  p.open(event(1))
+  assert.equal(opened,'/pages/tasks/detail?id=17&roundId=9')
+})
+
+test('消息中心不依赖订阅接口，网络故障后可重新加载',async()=>{
+  const p=page('inbox/index')
+  let fail,reminderCalls=0
+  const request=wx.request
+  wx.requestSubscribeMessage=()=>{}
+  wx.request=o=>{
+    if(o.url.includes('wechat-reminders')) reminderCalls++
+    fail=o.fail
+  }
+  const pending=p.onLoad()
+  if(p.onShow) await p.onShow()
+  assert.equal(p.data.busy,true)
+  assert.equal(reminderCalls,0)
+  fail({errMsg:'timeout'})
+  await pending
+  assert.match(p.data.error,/重试/)
+  assert.equal(p.data.busy,false)
+  wx.request=request
+  await p.onPullDownRefresh()
+  assert.equal(p.data.items.length,2)
+  assert.equal(p.data.error,'')
+  assert.ok(requests.every(r=>r.url.endsWith('/notifications')))
+})

@@ -25,3 +25,6 @@ button.danger{background:#fff1ee;color:#ab4139}
 .tabs{background:#e6edfc;border-radius:20rpx;padding:8rpx;margin:20rpx 0}
 .tabs view{flex:1;border-radius:16rpx;text-align:center;font-size:26rpx;padding:14rpx 0}
 .on{background:white;color:#3057bd;font-weight:600}
+.shortcut{background:white;border-radius:22rpx;padding:20rpx 24rpx;margin:20rpx 0;font-size:28rpx}
+.shortcut .line{margin-bottom:8rpx}
+.shortcut .line button{flex-shrink:0;font-size:25rpx;width:auto!important}

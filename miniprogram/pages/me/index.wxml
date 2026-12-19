@@ -14,6 +14,9 @@
     <view class="row" data-url="/pages/free/index" bindtap="open"><view>共同空闲<view class="muted">按课表查找大家都有空的时段</view></view><text>›</text></view>
   </view>
   <view class="card" wx:if="{{!guest}}">
+    <view class="row" wx:if="{{canRemind}}" bindtap="showReminders">
+      <view>微信提醒<view class="muted">设置一次性任务提醒</view></view><text>›</text>
+    </view>
     <view class="row" bindtap="manage"><view>微信快捷登录<view class="muted">{{panel?(bound?'当前账号已绑定微信':'当前账号未绑定微信'):'查看绑定状态、绑定或解绑'}}</view></view><text>{{panel?'收起':'›'}}</text></view>
     <block wx:if="{{panel}}">
       <input password maxlength="128" placeholder="当前 HenuBCI 账号密码" bindinput="password" disabled="{{busy}}" />

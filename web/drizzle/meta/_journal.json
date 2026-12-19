@@ -113,6 +113,13 @@
       "when": 1797583572931,
       "tag": "0015_wechat_login",
       "breakpoints": true
+    },
+    {
+      "idx": 16,
+      "version": "7",
+      "when": 1797607296836,
+      "tag": "0016_wechat_reminders",
+      "breakpoints": true
     }
   ]
 }

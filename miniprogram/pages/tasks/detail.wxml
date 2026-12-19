@@ -25,6 +25,7 @@
       </view>
       <button wx:if="{{d.claim && !blocked}}" data-action="claim" bindtap="action">领取任务</button>
     </view>
+  <include src="shortcuts.wxml"/>
     <view class="card" wx:if="{{d.submit && !blocked}}">
       <view class="sub">{{d.version?'更新成果':'提交成果'}} · 第 {{d.version+1}} 版</view>
       <textarea value="{{body}}" data-field="body" bindinput="input" maxlength="20000" placeholder="填写工作成果或进展" />

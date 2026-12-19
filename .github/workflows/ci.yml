@@ -46,6 +46,9 @@ jobs:
       - name: Run unit tests
         run: npm test
 
+      - name: Test WeChat mini program
+        run: node --test ../tests/wechat-*.test.cjs
+
       - name: Build production application
         run: npm run build
 

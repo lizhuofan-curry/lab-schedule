@@ -1,0 +1,10 @@
+<view wx:if="{{!blocked && shortcuts.length}}" class="shortcut">
+  <view class="line" wx:for="{{shortcuts}}" wx:key="kind">
+    <view>
+      <view>微信提醒 · {{item.title}}</view>
+      <view class="muted">{{item.hint}}</view>
+    </view>
+    <button class="light" data-kind="{{item.kind}}" bindtap="quickSubscribe" disabled="{{busy || !!quickBusy}}" loading="{{quickBusy === item.kind}}">订阅一次</button>
+  </view>
+  <view class="muted">7 天内有效，适用于所有任务</view>
+</view>

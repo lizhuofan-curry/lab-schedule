@@ -1,3 +1,4 @@
+const taskReminders=require('../../utils/task-reminders')
 const {fileMethods,upload}=require('../../utils/files')
 const api = require('../../utils/api')
 const {detail,key,run,confirm,save} = require('../../utils/tasks')
@@ -12,7 +13,8 @@ const actions = {
   return:['退回成果','执行成员将收到退回原因。']
 }
 Page({
-  data:{busy:false,blocked:false,error:'',d:null,rounds:[],body:'',links:'',reviewId:0,reason:''},
+  ...taskReminders.methods,
+  data:{shortcuts:[],quickBusy:'',busy:false,blocked:false,error:'',d:null,rounds:[],body:'',links:'',reviewId:0,reason:''},
   ...fileMethods,run,
   onLoad(options){this.id=Number(options.id); this.targetRound=Number(options.roundId)},
   onShow(){
@@ -45,6 +47,7 @@ Page({
   },
   render(number){
     this.setData({d:detail(this.task,number,api.viewer().id),body:'',links:'',reviewId:0,reason:'',uploads:[]})
+    this.loadShortcuts(taskReminders.suggestions(this.task,number,api.viewer().id))
   },
   switchRound(e){
     if(this.data.busy) return

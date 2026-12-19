@@ -5,7 +5,11 @@
   <view class="tabs">
     <view wx:for="{{guest?['全部','进行中']:['全部','进行中','我执行的','我发布的']}}" wx:key="*this"  data-i="{{index}}" bindtap="select" class="{{filter===index?'on':''}}">{{item}}</view>
   </view>
-  <view class="hint">{{guest?'游客仅可浏览列表 · 请登录查看详情':'点击任务查看详情 · 下拉刷新'}}</view>
+  <view class="line hint assignment" wx:if="{{!guest && shortcuts.length}}">
+    <text>{{shortcuts[0].requiresDeadline?'有截止时间的指派':'新指派'}} · 7 天内一次</text>
+    <button class="light" data-kind="assignment" bindtap="quickSubscribe" disabled="{{busy || !!quickBusy}}" loading="{{!!quickBusy}}">订阅微信提醒</button>
+  </view>
+  <view wx:else class="hint assignment">{{guest?'游客仅可浏览列表 · 请登录查看详情':'点击任务查看详情 · 下拉刷新'}}</view>
   <view class="error" wx:if="{{error}}" bindtap="refresh">{{error}} · 点击重试</view>
   <view class="hint" wx:elif="{{busy}}">正在加载…</view>
   <view class="card" wx:elif="{{!items.length}}">暂无符合条件的任务</view>

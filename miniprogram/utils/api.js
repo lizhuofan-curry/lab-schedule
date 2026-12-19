@@ -87,6 +87,7 @@ module.exports = {
     if (session) identity = {id, guest: session === 'bci_guest_access=1'}
   },
   viewer: () => identity,
+  reminders: body => read('wechat-reminders',body),
   inbox: before => read('notifications'+(before?'?before='+before:'')),
   markRead: ids => read('notifications',{ids}),
   clearRead: async ids => (await request('notifications','DELETE',{ids,confirm:true})).data.data,

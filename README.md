@@ -34,7 +34,7 @@ HenuBCI 是面向实验室与课题组的自托管协作平台。成员可以查
 | 查看反馈 | 打开站内消息，查看任务进展 | 从「我的 → 消息中心」筛选未读，跳到消息对应的任务轮次 |
 | 记录工作 | 管理个人记录，查看成员近期工作和承担的任务 | 更新个人进展，查看本人历史和成员近期记录 |
 
-**微信小程序仍处于预发布阶段。** [下载预发布源码](https://github.com/lizhuofan-curry/lab-schedule/releases/tag/wechat-v0.1.0-preview.3) · [配置与运行](miniprogram/README.md)。连接同一后端时，两端共享业务数据和消息已读状态。未读提醒显示在小程序内，暂未接入微信订阅推送。
+**微信小程序仍处于预发布阶段。** [下载预发布源码](https://github.com/lizhuofan-curry/lab-schedule/releases/tag/wechat-v0.1.0-preview.4) · [配置与运行](miniprogram/README.md)。连接同一后端时，两端共享业务数据和消息已读状态。站内消息照常保留。可选的[微信一次性提醒](docs/WECHAT-REMINDERS.md)默认关闭，支持指派、截止、成果交付和验收。
 
 ## 从安排组会到验收成果
 
