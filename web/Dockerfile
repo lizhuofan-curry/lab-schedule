@@ -21,6 +21,7 @@ ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV HOSTNAME=0.0.0.0
 ENV PORT=3000
+RUN apk add --no-cache poppler-utils poppler-data font-noto-cjk
 RUN addgroup --system --gid 1001 nodejs && adduser --system --uid 1001 nextjs
 RUN mkdir -p /app/data/task-files && chown -R nextjs:nodejs /app/data
 COPY --from=runtime-dependencies /app/node_modules ./node_modules

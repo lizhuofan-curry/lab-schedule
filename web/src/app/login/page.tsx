@@ -1,5 +1,6 @@
 "use client";
 
+import { isAttachmentReturn } from "@/lib/attachment-navigation";
 import { signIn } from "@/lib/auth-client";
 import { ArrowRight, CalendarDays, Eye, EyeOff, UserRound } from "lucide-react";
 import Link from "next/link";
@@ -43,7 +44,13 @@ export default function LoginPage() {
       return;
     }
     const requestedPath = new URLSearchParams(window.location.search).get("next");
-    const destination = requestedPath?.startsWith("/") && !requestedPath.startsWith("//")
+    // Files are HTTP responses, not App Router pages.
+    if (requestedPath && isAttachmentReturn(requestedPath)) {
+      window.location.replace(requestedPath);
+      return;
+    }
+    const destination = requestedPath?.startsWith("/") && !requestedPath.startsWith("//") &&
+      !requestedPath.includes("\\") && !requestedPath.startsWith("/api/")
       ? requestedPath
       : "/dashboard";
     router.push(destination);
