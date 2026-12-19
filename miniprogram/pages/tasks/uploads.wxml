@@ -1,3 +1,11 @@
 <view class="hint">最多 5 个附件，每个不超过 10 MB</view>
-<view class="person" wx:for="{{uploads}}" wx:key="path" data-i="{{index}}" bindtap="removeFile">{{item.name}} ×</view>
-<button class="light" bindtap="chooseFile" disabled="{{busy}}">＋ 选择微信文件</button>
+<view wx:if="{{uploads.length}}" class="hint">已上传 {{uploaded || 0}} / {{uploads.length}} 个</view>
+<view class="person" wx:for="{{uploads}}" wx:key="path">
+  <view>{{item.name}} · {{item.state || '待上传'}}</view>
+  <view class="error" wx:if="{{item.failure}}">{{item.failure}}</view>
+  <view class="actions">
+    <button wx:if="{{item.failure}}" class="light" data-i="{{index}}" bindtap="retryFile" disabled="{{busy || blocked}}">单独重试</button>
+    <button class="light" data-i="{{index}}" bindtap="removeFile" disabled="{{busy || blocked}}">移除</button>
+  </view>
+</view>
+<button class="light" bindtap="chooseFile" disabled="{{busy || blocked}}">＋ 选择微信文件</button>

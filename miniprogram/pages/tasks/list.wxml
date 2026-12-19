@@ -39,4 +39,5 @@
     <view class="muted">{{item.publisher}} 发布{{item.executing?' · 我执行':''}}</view>
     <view class="{{item.late?'warn':'muted'}}">{{item.deadline?item.deadline+' 截止':'无截止时间'}}{{item.late?' · 已逾期':''}}</view>
   </view>
+  <button wx:if="{{hasMore}}" class="light" disabled="{{busy}}" bindtap="onReachBottom">显示更多任务</button>
 </view>

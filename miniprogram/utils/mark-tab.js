@@ -4,7 +4,7 @@ module.exports = function markTab(page) {
   if (bar && page.route) bar.setData({current:page.route})
   const owner = api.viewer()
   function show() {
-    if (owner !== api.viewer()) return
+    if (page.unloaded || page.gone || owner !== api.viewer()) return
     const unread=owner && !owner.guest && owner.unread || 0
     if (bar) bar.setData({unread})
     if (page.route === 'pages/me/index') page.setData({unread})
@@ -12,11 +12,17 @@ module.exports = function markTab(page) {
   show()
   if (!owner || owner.guest) return
   // Share a pending badge lookup across quick tab switches. The inbox can reuse the same first page.
-  if (!owner.badgeRequest && Date.now() - (owner.checkedAt || 0) >= 60000) {
-    const stamp = owner.checkedAt = Date.now()
+  if (!owner.badgeRequest && Date.now() - (owner.checkedAt || 0) >= 15000 && Date.now()>=(owner.badgeRetryAt||0)) {
+    const stamp=owner.badgeEpoch||0
     owner.badgeRequest=require('./inbox-feed').firstPage(owner).then(result=>{
-      if (owner === api.viewer() && stamp === owner.checkedAt) owner.unread=result.unread
-    }).catch(()=>{}).then(()=>{owner.badgeRequest=null})
+      if(owner===api.viewer() && stamp===(owner.badgeEpoch||0)){
+        owner.unread=result.unread
+        owner.checkedAt=Date.now()
+        owner.badgeRetryAt=0
+      }
+    }).catch(()=>{
+      if(owner===api.viewer() && stamp===(owner.badgeEpoch||0))owner.badgeRetryAt=Date.now()+3000
+    }).then(()=>{owner.badgeRequest=null})
   }
   if(owner.badgeRequest) owner.badgeRequest.then(show)
 }

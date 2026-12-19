@@ -1,10 +1,22 @@
 <view class="page">
   <view class="error" wx:if="{{error}}">{{error}}</view>
   <view class="hint" wx:if="{{busy}}">处理中…</view>
-  <view wx:if="{{blocked}}" class="warn">请返回列表重新打开任务，核对最新结果。</view>
+  <button wx:if="{{error && (!d || (blocked && !canCheck && !confirmedNote)) && !busy}}" class="light" bindtap="refresh">重新加载任务</button>
+  <include src="../../utils/verify.wxml"/>
+  <view wx:if="{{canCheck && (body || links || reason)}}" class="card">
+    <view class="hint">未确认的草稿 · 长按复制</view>
+    <view wx:if="{{body}}"><text selectable>{{body}}</text></view>
+    <view wx:if="{{links}}"><text selectable>{{links}}</text></view>
+    <view wx:if="{{reason}}"><text selectable>{{reason}}</text></view>
+  </view>
+  <view wx:if="{{confirmedNote}}" class="card">
+    <view>{{confirmedNote}}</view>
+    <button class="light" disabled="{{busy}}" bindtap="refresh">刷新成果记录</button>
+  </view>
+  <view wx:if="{{blocked && !canCheck && !confirmedNote}}" class="warn">请返回列表重新打开任务，核对最新结果。</view>
   <block wx:if="{{d}}">
     <view class="line">
-      <picker range="{{rounds}}" bindchange="switchRound"><view class="tag">第 {{d.number}} 轮 ⌄</view></picker>
+      <picker disabled="{{busy || blocked}}" range="{{rounds}}" bindchange="switchRound"><view class="tag">第 {{d.number}} 轮 ⌄</view></picker>
       <text class="green">{{d.label}}</text>
     </view>
     <view class="title">{{d.title}}</view>
@@ -23,15 +35,15 @@
         <view class="line">{{item.name}}<text class="muted">{{item.progress}}</text></view>
         <text wx:if="{{item.job}}" class="body">{{item.job}}</text>
       </view>
-      <button wx:if="{{d.claim && !blocked}}" data-action="claim" bindtap="action">领取任务</button>
+      <button wx:if="{{d.claim && !blocked}}" data-action="claim" bindtap="action" disabled="{{busy}}">领取任务</button>
     </view>
   <include src="shortcuts.wxml"/>
     <view class="card" wx:if="{{d.submit && !blocked}}">
       <view class="sub">{{d.version?'更新成果':'提交成果'}} · 第 {{d.version+1}} 版</view>
-      <textarea value="{{body}}" data-field="body" bindinput="input" maxlength="20000" placeholder="填写工作成果或进展" />
-      <textarea value="{{links}}" data-field="links" bindinput="input" maxlength="40000" placeholder="成果链接，每行一个（可选）" />
+      <textarea disabled="{{busy || blocked}}" value="{{body}}" data-field="body" bindinput="input" maxlength="20000" placeholder="填写工作成果或进展" />
+      <textarea disabled="{{busy || blocked}}" value="{{links}}" data-field="links" bindinput="input" maxlength="40000" placeholder="成果链接，每行一个（可选）" />
       <include src="uploads.wxml"/>
-      <button bindtap="action" data-action="submit" disabled="{{busy}}">提交成果</button>
+      <button loading="{{busy}}" bindtap="action" data-action="submit" disabled="{{busy}}">提交成果</button>
     </view>
     <view class="sub">成果记录 · {{d.submissions.length}}</view>
     <view class="card" wx:for="{{d.submissions}}" wx:key="id">
@@ -43,25 +55,25 @@
       <view wx:if="{{item.feedback}}" class="warn">反馈 · {{item.feedback}}</view>
       <block wx:if="{{item.review && !blocked}}">
         <view class="actions">
-          <button class="light" data-id="{{item.id}}" bindtap="feedback">退回修改</button>
-          <button data-action="approve" data-id="{{item.id}}" bindtap="action">通过验收</button>
+          <button class="light" data-id="{{item.id}}" bindtap="feedback" disabled="{{busy}}">退回修改</button>
+          <button data-action="approve" data-id="{{item.id}}" bindtap="action" disabled="{{busy}}">通过验收</button>
         </view>
         <block wx:if="{{reviewId===item.id}}">
-          <textarea value="{{reason}}" data-field="reason" bindinput="input" maxlength="2000" placeholder="说明需要修改的内容"/>
-          <button class="danger" data-action="return" data-id="{{item.id}}" bindtap="action">确认退回</button>
+          <textarea disabled="{{busy || blocked}}" value="{{reason}}" data-field="reason" bindinput="input" maxlength="2000" placeholder="说明需要修改的内容"/>
+          <button class="danger" data-action="return" data-id="{{item.id}}" bindtap="action" disabled="{{busy}}">确认退回</button>
         </block>
       </block>
     </view>
     <view wx:if="{{d.manage && !blocked}}" class="card">
       <view class="sub">发布者管理</view>
       <view class="actions">
-        <button class="light" bindtap="edit">编辑要求</button>
-        <button class="light" bindtap="roster">调整分工</button>
-        <button class="light" wx:if="{{d.claimsOpen}}" data-action="close" bindtap="action">关闭领取</button>
-        <button wx:if="{{d.people.length}}" data-action="complete" bindtap="action">标记完成</button>
-        <button class="danger" data-action="cancel" bindtap="action">撤销任务</button>
+        <button class="light" bindtap="edit" disabled="{{busy}}">编辑要求</button>
+        <button class="light" bindtap="roster" disabled="{{busy}}">调整分工</button>
+        <button class="light" wx:if="{{d.claimsOpen}}" data-action="close" bindtap="action" disabled="{{busy}}">关闭领取</button>
+        <button wx:if="{{d.people.length}}" data-action="complete" bindtap="action" disabled="{{busy}}">标记完成</button>
+        <button class="danger" data-action="cancel" bindtap="action" disabled="{{busy}}">撤销任务</button>
       </view>
     </view>
-    <button wx:if="{{d.reopen && !blocked}}" data-action="reopen" bindtap="action">重新开启</button>
+    <button wx:if="{{d.reopen && !blocked}}" data-action="reopen" bindtap="action" disabled="{{busy}}">重新开启</button>
   </block>
 </view>

@@ -75,7 +75,7 @@ async function run(work) {
     if (!api.viewer()) throw Object.assign(new Error('请重新登录'),{expired:true})
     await work()
   } catch(e) {
-    if (owner !== api.viewer()) return
+    if (owner !== api.viewer() || this.unloaded || this.gone) return
     if (e.expired) {
       api.clear()
       wx.reLaunch({url:'/pages/index/index'})
@@ -84,7 +84,7 @@ async function run(work) {
     this.setData({error:e.message || '加载失败，请重试'})
     wx.showToast({title:e.message || '加载失败，请重试',icon:'none'})
   } finally {
-    if(owner===api.viewer()) this.setData({busy:false})
+    if(owner===api.viewer() && !this.unloaded && !this.gone) this.setData({busy:false})
     wx.stopPullDownRefresh()
   }
 }
@@ -92,14 +92,15 @@ async function save(page,id,body) {
   const user=api.viewer()
   try {
     const result=await api.saveTask(id,body)
+    if(!result || !result.id || (id && result.id!==id))throw new Error('缺少保存回执')
     if(user){user.overview=null;user.overviewRequest=null}
     return result
   }
   catch(e) {
-    if(user!==api.viewer()) throw e
+    if(user!==api.viewer() || page.unloaded || e.expired) throw e
     if (!e.status || e.status>=500 || e.status===409) {
-      page.setData({blocked:true})
-      if (e.status!==409) throw new Error('操作结果未确认，请返回列表核对，勿重复提交')
+      require('./verify').pending(page,{owner:user,id,body})
+      if (e.status!==409) throw new Error('操作结果未确认，请先核对，勿重复提交')
     }
     throw e
   }

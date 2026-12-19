@@ -1,0 +1,5 @@
+<view wx:if="{{canCheck}}" class="card">
+  <view class="hint">仅查询最新记录，不会再次提交。</view>
+  <button class="light" loading="{{busy}}" disabled="{{busy}}" bindtap="verify">核对提交结果</button>
+  <view wx:if="{{checkNote}}" selectable class="hint">{{checkNote}}</view>
+</view>

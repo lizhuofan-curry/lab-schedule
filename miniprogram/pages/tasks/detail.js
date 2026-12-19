@@ -1,3 +1,5 @@
+const protect=require('../../utils/drafts')
+const {verify}=require('../../utils/verify')
 const taskReminders=require('../../utils/task-reminders')
 const {fileMethods,upload}=require('../../utils/files')
 const api = require('../../utils/api')
@@ -13,6 +15,7 @@ const actions = {
   return:['退回成果','执行成员将收到退回原因。']
 }
 Page({
+  verify,
   ...taskReminders.methods,
   data:{shortcuts:[],quickBusy:'',busy:false,blocked:false,error:'',d:null,rounds:[],body:'',links:'',reviewId:0,reason:''},
   ...fileMethods,run,
@@ -42,14 +45,16 @@ Page({
   async fetchDetail(){
     if(api.viewer().guest || !Number.isSafeInteger(this.id) || this.id<=0) throw new Error('请从成员任务列表进入')
     const t=await api.task(this.id)
+    if(this.unloaded || this.taskOwner!==api.viewer())return
+    this.pendingCheck=null
     this.task=t
-    this.setData({rounds:t.rounds.map(r=>'第 '+r.number+' 轮'+(r.number===t.currentRound?' · 当前':'')),blocked:false})
+    this.setData({canCheck:false,confirmedNote:'',checkNote:'',rounds:t.rounds.map(r=>'第 '+r.number+' 轮'+(r.number===t.currentRound?' · 当前':'')),blocked:false})
     const target=t.rounds.find(r=>r.id===this.targetRound)
     this.targetRound=null
     this.render(target ? target.number : t.currentRound)
   },
   render(number){
-    this.setData({d:detail(this.task,number,api.viewer().id),body:'',links:'',reviewId:0,reason:'',uploads:[]})
+    this.setData({d:detail(this.task,number,api.viewer().id),body:'',links:'',reviewId:0,reason:'',uploaded:0,uploads:[]})
     this.loadShortcuts(taskReminders.suggestions(this.task,number,api.viewer().id))
   },
   switchRound(e){
@@ -58,7 +63,11 @@ Page({
       return wx.showToast({title:'请先处理当前草稿',icon:'none'})
     this.render(this.task.rounds[Number(e.detail.value)].number)
   },
-  input(e){this.setData({[e.currentTarget.dataset.field]:e.detail.value})},
+  input(e){
+    if(this.data.busy || this.data.blocked)return
+    this.setData({[e.currentTarget.dataset.field]:e.detail.value})
+    protect(this,this.hasDraft())
+  },
   roster(){ this.openEditor(true) },
   edit(){ this.openEditor(false) },
   openEditor(roster){
@@ -68,11 +77,18 @@ Page({
     wx.navigateTo({url:'/pages/tasks/editor?id='+this.id+(roster?'&roster=1':'')})
   },
   copy(e){wx.setClipboardData({data:e.currentTarget.dataset.url})},
-  feedback(e){this.setData({reviewId:Number(e.currentTarget.dataset.id),reason:''})},
+  async feedback(e){
+    const id=Number(e.currentTarget.dataset.id)
+    if(this.data.busy || this.data.blocked || this.data.reviewId===id)return
+    if(this.data.reason && !await confirm('切换验收对象？','当前退回意见将丢失。'))return
+    if(this.unloaded || this.data.busy || this.taskOwner!==api.viewer())return
+    this.setData({reviewId:id,reason:''})
+    protect(this,this.hasDraft())
+  },
   action(e){
     if(this.data.blocked) return
     const {action,id}=e.currentTarget.dataset
-    this.run(async()=>{
+    return this.run(async()=>{
       const {d,body,links,reason}=this.data
       const [title,notice]=actions[action]
       let command={action,expectedRevision:d.revision}
@@ -86,6 +102,7 @@ Page({
       if(action==='approve'||action==='return'){
         const sub=d.submissions.find(s=>s.id===Number(id)&&s.review)
         if(!sub) throw new Error('请刷新后验收最新成果')
+        if(action==='return' && this.data.reviewId!==sub.id)throw new Error('请重新选择验收对象')
         if(action==='return'&&!reason.trim()) throw new Error('请填写退回原因')
         extra=sub.name+' · 第 '+sub.version+' 版\n'
         command={action:'review',roundId:d.roundId,submissionId:sub.id,decision:action,reason:action==='return'?reason.trim():''}
@@ -98,10 +115,12 @@ Page({
       }
       if(!await confirm(title,d.title+' · 第 '+d.number+' 轮\n'+extra+notice)) return
       const viewer=api.viewer()
-      if(action==='submit') command.fileIds=await upload(this.data.uploads)
+      if(action==='submit') command.fileIds=await upload(this.data.uploads,this)
       if(this.unloaded || viewer!==api.viewer()) return
       await save(this,this.id,command)
-      this.setData({blocked:true,body:'',links:'',reason:'',uploads:[]})
+      if(this.unloaded || viewer!==api.viewer())return
+      protect(this,false)
+      this.setData({blocked:true,body:'',links:'',reason:'',uploaded:0,uploads:[]})
       wx.showToast({title:'操作成功'})
       await this.fetchDetail()
     })
