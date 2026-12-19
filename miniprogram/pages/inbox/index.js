@@ -13,7 +13,7 @@ Page({
   onUnload(){ this.closed=true },
   active(){ return !this.closed && this.owner && !this.owner.guest && this.owner===api.viewer() },
   onPullDownRefresh(){ return this.refresh() },
-  async run(fn){
+  async run(fn,mode="write"){
     if(!this.active() || this.data.busy) return
     this.setData({busy:true,error:''})
     try{ await fn() }
@@ -23,18 +23,27 @@ Page({
         api.clear()
         return wx.reLaunch({url:'/pages/index/index'})
       }
-      this.setData({error:this.rows.length?'操作未确认，请下拉刷新后重试':'消息加载失败，点此重试'})
+      this.retryMore=mode==='more'
+      const error=this.retryMore?'更早消息加载失败，点此重试':
+        mode==='refresh' && this.rows.length?'刷新失败，保留上次消息，点此重试':
+        this.rows.length?'操作未确认，请下拉刷新后重试':'消息加载失败，点此重试'
+      this.setData({error})
     }finally{
       if(this.active()) this.setData({busy:false})
       wx.stopPullDownRefresh()
     }
   },
-  updateRows(extra={}){
+  updateRows(extra={},append=false){
     const unread=this.rows.filter(m=>!m.readAt)
     this.filtered=this.data.onlyUnread ? unread : this.rows
-    const items=this.filtered.slice(0,this.limit || chunk)
-    this.setData({...extra,items,hasLocal:items.length<this.filtered.length,
-      batch:Math.min(200,unread.length),readCount:this.rows.length-unread.length})
+    const end=Math.min(this.limit || chunk,this.filtered.length)
+    const patch={...extra,hasLocal:end<this.filtered.length,
+      batch:Math.min(200,unread.length),readCount:this.rows.length-unread.length}
+    // Only a cursor fetch preserves the entire visible prefix.
+    if(append){
+      for(let i=this.data.items.length;i<end;i++)patch['items['+i+']']=this.filtered[i]
+    }else patch.items=this.filtered.slice(0,end)
+    this.setData(patch)
   },
   onReachBottom(){
     if(!this.active() || this.data.busy || !this.data.hasLocal) return
@@ -70,10 +79,11 @@ Page({
     this.rows=rows
     this.count(result.unread)
     this.limit=before ? this.data.items.length+chunk : chunk
-    this.updateRows({next:result.nextCursor || null,unread:result.unread})
+    this.updateRows({next:result.nextCursor || null,unread:result.unread},!!before)
   },
-  refresh(){ return this.run(()=>this.load(null,true)) },
-  more(){ if(this.data.hasLocal) return this.onReachBottom(); if(this.data.next) return this.run(()=>this.load(this.data.next)) },
+  retry(){ return this.retryMore ? this.more() : this.refresh() },
+  refresh(){ return this.run(()=>this.load(null,true),'refresh') },
+  more(){ if(this.data.hasLocal) return this.onReachBottom(); if(this.data.next) return this.run(()=>this.load(this.data.next),'more') },
   open(e){
     const item=this.rows.find(m=>m.id===Number(e.currentTarget.dataset.id))
     if(!this.active() || this.data.busy || !item) return

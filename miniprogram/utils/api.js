@@ -1,12 +1,49 @@
 const origin = 'https://schedule.henubci.cn'
 let session = ''
 let identity = null
-function clear() { session = ''; identity = null }
+let generation = 0
+const pending = new Map()
+function clear() {
+  generation++
+  pending.clear()
+  session = ''
+  identity = null
+}
+function checkLogin(stamp) {
+  if (stamp !== generation) throw Object.assign(new Error('登录状态已变化，请重新进入'), {stale:true})
+}
 
-function request(path, method = 'GET', data, binary) {
+// Only retry safe queries. A failed write may already have reached the server.
+async function request(path, method = 'GET', data, binary) {
+  const stamp = generation
+  const deadline = Date.now() + 15000
+  const query = !binary && (method === 'GET' ||
+    (method === 'POST' && (path === 'availability/query' || path === 'notifications/search')))
+  if (!query && method !== 'GET') pending.clear()
+  try {
+    for (let attempt=0; ; attempt++) {
+      checkLogin(stamp)
+      try {
+        const remaining = deadline-Date.now()
+        if (attempt && remaining<1000) throw new Error('连接超时，请检查网络后重试')
+        const result = await send(path, method, data, binary, attempt ? Math.min(15000,remaining) : 15000)
+        checkLogin(stamp)
+        return result
+      } catch (err) {
+        checkLogin(stamp)
+        if (!query || attempt || deadline-Date.now()<1500 || !(err.transient || [502,503,504].includes(err.status))) throw err
+        await new Promise(resolve => setTimeout(resolve, 350))
+      }
+    }
+  } finally {
+    if (stamp === generation && !query && method !== 'GET') pending.clear()
+  }
+}
+
+function send(path, method, data, binary, timeout=15000) {
   return new Promise((resolve, reject) => {
     wx.request({
-      url: origin + '/api/' + path, method, data, timeout: binary ? 60000 : 15000,
+      url: origin + '/api/' + path, method, data, timeout: binary ? 60000 : timeout,
       responseType: binary === true ? "arraybuffer" : "text",
       header: { ...(typeof binary === 'string' ? {'Content-Type':binary} : {}), Origin: origin, ...(session ? { Cookie: session } : {}) },
       success(res) {
@@ -28,9 +65,15 @@ function request(path, method = 'GET', data, binary) {
         reject(Object.assign(new Error(message), { expired, status: code }))
       },
       fail(err) {
-        reject(new Error(/domain list|合法域名/i.test(err.errMsg)
-          ? '请在微信后台配置 request 合法域名 schedule.henubci.cn'
-          : '无法连接 HenuBCI，请检查网络后重试'))
+        const reason = (err && err.errMsg) || ''
+        const domain = /domain list|合法域名/i.test(reason)
+        const timeout = /time[ -]?out/i.test(reason)
+        const message = domain ? '请在微信后台配置 request 合法域名 schedule.henubci.cn'
+          : timeout ? '连接超时，请检查网络后重试'
+          : '无法连接 HenuBCI，请检查网络后重试'
+        reject(Object.assign(new Error(message), {
+          transient: !domain && !timeout && /connection (reset|closed)|ECONNRESET|network changed/i.test(reason)
+        }))
       }
     })
   })
@@ -39,8 +82,10 @@ function request(path, method = 'GET', data, binary) {
 // Only retain the current mini program's session in memory. Never store credentials.
 async function enter(guest, username, password) {
   clear()
+  const stamp = generation
   const res = guest ? await request('guest-session', 'POST')
     : await request('auth/sign-in/username', 'POST', { username, password, rememberMe: false })
+  checkLogin(stamp)
   acceptSession(res,guest)
 }
 function acceptSession(res,guest) {
@@ -56,15 +101,18 @@ async function wechat(action,password) {
   const body={action}
   if(action==='login') clear()
   else if(!owner || owner.guest) throw new Error('请先使用学号登录')
+  const stamp = generation
   if(action==='login'||action==='bind'){
     body.code=await new Promise((resolve,reject)=>{
       const fail=()=>reject(new Error('获取微信凭证失败，请重新尝试'))
       wx.login({timeout:8000,success:r=>r.code?resolve(r.code):fail(),fail})
     })
   }
+  checkLogin(stamp)
   if(action!=='login' && owner!==identity) throw new Error('登录状态已变化，请重新进入')
   if(action==='bind'||action==='unbind') body.password=password
   const res=await request('auth/wechat','POST',body)
+  checkLogin(stamp)
   if(action==='login'){
     if(!res.data || !Number.isSafeInteger(res.data.studentId)) throw new Error('微信登录失败，请使用学号登录')
     acceptSession(res,false)
@@ -72,17 +120,36 @@ async function wechat(action,password) {
   return res.data
 }
 async function exit(guest) {
-  try {
-    if (session) await request(guest ? 'guest-session' : 'auth/sign-out', guest ? 'DELETE' : 'POST', guest ? undefined : {})
-  } finally { clear() }
+  const loggedIn = !!session
+  // Capture the old Cookie synchronously, then detach the local account immediately.
+  const result = loggedIn && send(guest ? 'guest-session' : 'auth/sign-out',
+    guest ? 'DELETE' : 'POST', guest ? undefined : {})
+  clear()
+  if (result) await result
 }
-async function read(path, body) {
+
+async function fetchData(path, body) {
+  const stamp = generation
   const res = await request(path, body ? 'POST' : 'GET', body)
+  checkLogin(stamp)
   if (!res.data || res.data.data == null) throw new Error('数据格式异常，请稍后重试')
   return res.data.data
 }
+
+// Share only identical in-flight reads. Never keep results, credentials or writes.
+function read(path, body) {
+  if (!identity || (body && path !== 'availability/query')) return fetchData(path, body)
+  const key = body ? path + JSON.stringify(body) : path
+  if (pending.has(key)) return pending.get(key)
+  const flight = fetchData(path, body).finally(() => {
+    if (pending.get(key) === flight) pending.delete(key)
+  })
+  pending.set(key, flight)
+  return flight
+}
 module.exports = {
   enter, exit, clear, wechat,
+  generation: () => generation,
   identify(id) {
     if (session) identity = {id, guest: session === 'bci_guest_access=1'}
   },

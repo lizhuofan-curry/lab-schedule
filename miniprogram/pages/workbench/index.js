@@ -24,6 +24,7 @@ Page({
     return this.refresh()
   },
   refresh(){return this.load(false)},
+  retry(){if(!this.data.busy)return this.load(!!this.retryAppend)},
   more(){if(!this.data.busy && this.data.more)return this.load(true)},
   async load(append){
     const owner=this.owner
@@ -32,7 +33,9 @@ Page({
     const active=()=>seq===this.seq && owner===api.viewer()
     const key=this.data.section
     const offset=append?this.data.rows.length:0
-    this.setData({busy:true,error:'',hint:hints[key],...(append?{}:{rows:[],more:false})})
+    const keep=append || this.loadedSection===key
+    if(!keep)this.loadedSection=null
+    this.setData({busy:true,error:'',hint:hints[key],...(keep?{}:{rows:[],more:false})})
     try{
       const data=await api.workbench(key,offset)
       if(!active())return
@@ -44,9 +47,16 @@ Page({
       const patch={metrics:metrics(data),day:data.day,more:rows.length>0 && offset+rows.length<data[key]}
       if(append) rows.forEach((r,i)=>{patch['rows['+(i+offset)+']']=r})
       else patch.rows=rows
+      this.loadedSection=key
       this.setData(patch)
     }catch(e){
-      if(active())this.setData({error:e.status===404?'当前服务尚未开放工作台，其他功能可正常使用':'加载失败，点击重试'})
+      if(!active())return
+      if(e.expired){
+        api.clear()
+        return wx.reLaunch({url:'/pages/index/index'})
+      }
+      this.retryAppend=append
+      this.setData({error:e.status===404?'当前服务尚未开放工作台，其他功能可正常使用':this.data.rows.length?'更新失败，当前为上次结果，点击重试':'加载失败，点击重试'})
     }finally{
       if(active()){this.setData({busy:false});wx.stopPullDownRefresh()}
     }

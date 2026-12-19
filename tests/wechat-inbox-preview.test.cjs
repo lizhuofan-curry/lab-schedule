@@ -9,7 +9,14 @@ function page(path){
   const file=require.resolve('../miniprogram/pages/'+path)
   delete require.cache[file]
   require(file)
-  return {...spec,data:{...spec.data},setData(p,done){Object.assign(this.data,p); if(done) done()}}
+  return {...spec,data:{...spec.data},setData(p,done){
+    for(const [key,value] of Object.entries(p)){
+      const index=/^items\[(\d+)\]$/.exec(key)
+      if(index)this.data.items[Number(index[1])]=value
+      else this.data[key]=value
+    }
+    if(done)done()
+  }}
 }
 const event=id=>({currentTarget:{dataset:{id}}})
 const message=id=>({id,taskId:17,roundId:9,readAt:id===2?'yesterday':null})
@@ -193,7 +200,11 @@ test('200 条消息首屏只传 12 条，触底追加，筛选、翻页和任务
   for(let i=0;i<20 && p.data.hasLocal;i++)await p.more()
   assert.equal(requests.length,1)
   assert.equal(p.data.items.length,199)
+  const start=updates.length
   await p.more()
+  const appended=updates.slice(start)
+  assert.equal(appended.some(patch=>'items' in patch),false)
+  assert.ok(Buffer.byteLength(JSON.stringify(appended))<Buffer.byteLength(JSON.stringify(p.data.items))/10)
   assert.equal(requests.length,2)
   assert.equal(p.data.items.length,200)
   assert.equal(p.data.items.at(-1).id,1)

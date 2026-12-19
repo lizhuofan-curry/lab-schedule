@@ -16,7 +16,10 @@ Page({
   ...taskReminders.methods,
   data:{shortcuts:[],quickBusy:'',busy:false,blocked:false,error:'',d:null,rounds:[],body:'',links:'',reviewId:0,reason:''},
   ...fileMethods,run,
-  onLoad(options){this.id=Number(options.id); this.targetRound=Number(options.roundId)},
+  onLoad(options){
+    this.taskOwner=api.viewer()
+    this.id=Number(options.id); this.targetRound=Number(options.roundId)
+  },
   onShow(){
     // Returning from the file chooser or the background must not reset the draft.
     if (!this.task || this.returningFromEditor) {

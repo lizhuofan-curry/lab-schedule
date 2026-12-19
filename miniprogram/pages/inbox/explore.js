@@ -14,6 +14,7 @@ Page({
   onUnload(){this.closed=true;clearTimeout(this.timer)},
   onPullDownRefresh(){return this.refresh()},
   refresh(){clearTimeout(this.timer);return this.load(false)},
+  retry(){return this.retryAppend ? this.more() : this.refresh()},
   more(){if(!this.data.busy && this.data.next)return this.load(true)},
   search(e){
     clearTimeout(this.timer)
@@ -64,7 +65,13 @@ Page({
       }
       this.setData(patch)
     }catch(e){
-      if(valid())this.setData({error:e.status===404?'当前服务暂未开放检索，可返回查看原消息列表':'查询失败，点此重试'})
+      if(!valid())return
+      if(e.expired){
+        api.clear()
+        return wx.reLaunch({url:'/pages/index/index'})
+      }
+      this.retryAppend=append
+      this.setData({error:e.status===404?'当前服务暂未开放检索，可返回查看原消息列表':'查询失败，点此重试'})
     }finally{
       if(valid()){this.setData({busy:false});wx.stopPullDownRefresh()}
     }

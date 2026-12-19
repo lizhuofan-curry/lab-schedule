@@ -12,7 +12,7 @@
       <view class="title">{{item.title}}</view><text class="{{item.late?'warn':'muted'}}">{{item.time?item.time+' 截止':'无截止时间'}}{{item.late?' · 已逾期':''}}</text>
     </view>
   </block>
-  <view class="error" wx:if="{{error}}" bindtap="refresh">{{error}}</view>
+  <view class="error" wx:if="{{error}}" bindtap="retry">{{error}}</view>
   <view class="hint" wx:elif="{{busy}}">正在加载…</view>
   <view class="card muted" wx:elif="{{!rows.length}}">{{section==='courses'?'今天没有课程':'当前没有待处理事项'}}</view>
   <button wx:elif="{{more}}" bindtap="more" class="light">加载更多</button>

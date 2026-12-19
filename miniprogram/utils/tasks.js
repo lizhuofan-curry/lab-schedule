@@ -2,7 +2,9 @@ const api = require('./api')
 const statuses = {active:'进行中',completed:'已完成',cancelled:'已撤销'}
 const reviews = {pending:'待验收',approved:'已通过',returned:'已退回'}
 function date(value) {
-  return value ? new Date(Date.parse(value)+28800000).toISOString().slice(0,16).replace('T',' ') : ''
+  if(!value)return ''
+  const shifted=new Date(Date.parse(value)+28800000)
+  return Number.isFinite(shifted.getTime()) ? shifted.toISOString().slice(0,16).replace('T',' ') : ''
 }
 function row(t) {
   return { id:t.id, title:t.title, publisher:t.publisher, status:t.status, label:statuses[t.status],
@@ -61,10 +63,12 @@ function key() {
   })
 }
 function confirm(title, content) {
-  return new Promise(resolve=>wx.showModal({title,content,confirmText:'确认',success:r=>resolve(r.confirm),fail:()=>resolve(false)}))
+  const owner=api.viewer()
+  return new Promise(resolve=>wx.showModal({title,content,confirmText:'确认',
+    success:r=>resolve(owner===api.viewer() && r.confirm),fail:()=>resolve(false)}))
 }
 async function run(work) {
-  if (this.data.busy) return
+  if (this.data.busy || this.unloaded || (this.taskOwner && this.taskOwner!==api.viewer())) return
   const owner = api.viewer()
   this.setData({busy:true,error:''})
   try {
@@ -80,7 +84,7 @@ async function run(work) {
     this.setData({error:e.message || '加载失败，请重试'})
     wx.showToast({title:e.message || '加载失败，请重试',icon:'none'})
   } finally {
-    this.setData({busy:false})
+    if(owner===api.viewer()) this.setData({busy:false})
     wx.stopPullDownRefresh()
   }
 }
@@ -92,6 +96,7 @@ async function save(page,id,body) {
     return result
   }
   catch(e) {
+    if(user!==api.viewer()) throw e
     if (!e.status || e.status>=500 || e.status===409) {
       page.setData({blocked:true})
       if (e.status!==409) throw new Error('操作结果未确认，请返回列表核对，勿重复提交')
