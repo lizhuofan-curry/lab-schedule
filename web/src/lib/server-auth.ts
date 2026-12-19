@@ -54,6 +54,11 @@ export function maskStudentNo(studentNo: string | null) {
   return `${studentNo.slice(0, 2)}${"*".repeat(Math.min(6, studentNo.length - 4))}${studentNo.slice(-2)}`;
 }
 
+// Only expose fields used by the public schedule views.
+export function guestMember({ id, name, studentNo, grade }: import("./schedule-service").ScheduleMember) {
+  return { id, name, studentNo: maskStudentNo(studentNo), grade };
+}
+
 export function unauthorized(message = "请先登录。") {
   return Response.json({ code: "UNAUTHORIZED", message }, { status: 401 });
 }

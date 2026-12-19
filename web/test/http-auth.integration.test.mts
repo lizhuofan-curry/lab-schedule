@@ -57,6 +57,7 @@ const { migrate } = await import("drizzle-orm/postgres-js/migrator");
 const { courses, periods, semesters, students, users } = await import("@/db/schema");
 const { eq } = await import("drizzle-orm");
 const { auth } = await import("@/lib/auth");
+const directoryRoute = await import("@/app/api/students/route");
 const scheduleRoute = await import("@/app/api/students/[id]/schedule/route");
 const courseRoute = await import("@/app/api/my/courses/[id]/route");
 const guestRoute = await import("@/app/api/guest-session/route");
@@ -66,6 +67,7 @@ dispatch = async (request) => {
   if (url.pathname.startsWith("/api/auth/")) return auth.handler(request);
   if (url.pathname === "/api/guest-session" && request.method === "POST") return guestRoute.POST();
 
+  if (url.pathname === "/api/students") return directoryRoute.GET(request);
   const scheduleMatch = url.pathname.match(/^\/api\/students\/(\d+)\/schedule$/);
   if (scheduleMatch && request.method === "GET") {
     return scheduleRoute.GET(request, { params: Promise.resolve({ id: scheduleMatch[1] }) });
@@ -209,4 +211,21 @@ test("HTTP：不在预置名册中的成员可直接注册并自动加入目录"
   const [created] = await db.select({ name: students.name, userId: students.userId }).from(students).where(eq(students.studentNo, "20004"));
   assert.equal(created?.name, "丁");
   assert.ok(created?.userId);
+});
+
+test("目录按会话区分可见字段与可检索范围", async () => {
+  const list = (q: string, cookie = "") =>
+    fetch(origin + "/api/students?q=" + encodeURIComponent(q), { headers: { cookie } });
+  assert.equal((await list("")).status, 401);
+  const guest = "bci_guest_access=1";
+  assert.deepEqual((await (await list("20002", guest)).json()).data, []);
+  const result = await list("乙", guest);
+  assert.equal(result.headers.get("cache-control"), "private, no-store");
+  const rows = (await result.json()).data;
+  assert.equal(rows.length, 1);
+  assert.equal(rows[0].studentNo, "20*02");
+  assert.deepEqual(Object.keys(rows[0]).sort(), ["grade", "id", "name", "studentNo"]);
+  const member = (await (await list("20002", cookieA)).json()).data[0];
+  assert.equal(member.registered, true);
+  assert.equal(member.studentNo, "20002");
 });

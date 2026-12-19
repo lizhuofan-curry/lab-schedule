@@ -1,7 +1,7 @@
 import { redirect } from "next/navigation";
 import { DashboardView } from "@/app/dashboard/dashboard-view";
 import { getDashboardData } from "@/lib/schedule-service";
-import { getCurrentViewer, maskStudentNo } from "@/lib/server-auth";
+import { getCurrentViewer, guestMember } from "@/lib/server-auth";
 
 export default async function DashboardPage({ searchParams }: { searchParams: Promise<{ week?: string }> }) {
   const viewer = await getCurrentViewer();
@@ -11,6 +11,6 @@ export default async function DashboardPage({ searchParams }: { searchParams: Pr
   const data = await getDashboardData(currentMember?.studentId ?? null, Number.isInteger(requestedWeek) ? requestedWeek : undefined);
   if (!data) return <main className="auth-page"><p>尚未配置当前学期，请联系项目维护者。</p></main>;
   const guest = viewer.kind === "guest";
-  const visibleData = guest ? { ...data, members: data.members.map((member) => ({ ...member, studentNo: maskStudentNo(member.studentNo) })) } : data;
+  const visibleData = guest ? { ...data, stats: { ...data.stats, registered: undefined }, members: data.members.map(guestMember) } : data;
   return <DashboardView {...visibleData} currentUser={guest ? { name: "游客", studentNo: "只读访问" } : { name: currentMember!.name, studentNo: currentMember!.studentNo }} guest={guest} />;
 }
