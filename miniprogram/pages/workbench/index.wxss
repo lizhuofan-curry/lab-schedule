@@ -1,0 +1,2 @@
+@import "../tasks/common.wxss";
+.tabs .number{font-size:38rpx;font-weight:650;padding:0}

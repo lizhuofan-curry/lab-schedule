@@ -9,7 +9,9 @@
     "pages/schedule/index",
     "pages/free/index",
     "pages/inbox/index",
+    "pages/inbox/explore",
     "pages/reminders/index",
+    "pages/workbench/index",
     "pages/me/index"
   ],
   "window": {

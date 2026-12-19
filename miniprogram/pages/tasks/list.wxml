@@ -1,7 +1,11 @@
 <view class="page">
   <view class="line"><view class="heading">任务协作</view><button wx:if="{{!guest}}" bindtap="create">＋ 发布任务</button></view>
   <view class="muted">分配任务、提交成果，跟进团队验收</view>
-  <input placeholder="搜索任务或发布者" bindinput="search" />
+  <view class="tabs" wx:if="{{!guest}}">
+    <view bindtap="viewMode" data-mode="list" class="{{!calendar?'on':''}}">列表</view>
+    <view bindtap="viewMode" data-mode="calendar" class="{{calendar?'on':''}}">任务日历</view>
+  </view>
+  <input value="{{query}}" placeholder="搜索任务或发布者" bindinput="search" />
   <view class="tabs">
     <view wx:for="{{guest?['全部','进行中']:['全部','进行中','我执行的','我发布的']}}" wx:key="*this"  data-i="{{index}}" bindtap="select" class="{{filter===index?'on':''}}">{{item}}</view>
   </view>
@@ -10,9 +14,25 @@
     <button class="light" data-kind="assignment" bindtap="quickSubscribe" disabled="{{busy || !!quickBusy}}" loading="{{!!quickBusy}}">订阅微信提醒</button>
   </view>
   <view wx:else class="hint assignment">{{guest?'游客仅可浏览列表 · 请登录查看详情':'点击任务查看详情 · 下拉刷新'}}</view>
+  <block wx:if="{{calendar && !guest}}">
+    <view class="card">
+      <view class="line"><text class="tag" bindtap="chooseDate" data-step="-1">‹ 上月</text><text>{{prefix}}</text><text class="tag" bindtap="chooseDate" data-step="1">下月 ›</text></view>
+      <view class="month">
+        <text wx:for="{{['一','二','三','四','五','六','日']}}" wx:key="*this" class="muted">{{item}}</text>
+        <view wx:for="{{days}}" wx:key="key" data-day="{{item.key}}" bindtap="chooseDate" class="cell {{today===item.key?'now':''}} {{day===item.key?'chosen':''}}">
+          {{item.n}}<view class="dot" wx:if="{{item.count}}"></view>
+        </view>
+      </view>
+      <view class="line muted"><text>圆点表示有任务截止</text><text class="tag" data-day="{{today}}" bindtap="chooseDate">回到今天</text></view>
+    </view>
+    <view class="sub">{{day}} · 我的课程</view>
+    <view wx:if="{{courseState}}" class="hint">{{courseState}}</view>
+    <view class="course" wx:for="{{lessons}}" wx:key="id"><text class="green">{{item.time}} – {{item.end}}</text>　{{item.name}}<view class="muted">{{item.room}}</view></view>
+    <view class="sub">当天截止 · {{items.length}} 项</view>
+  </block>
   <view class="error" wx:if="{{error}}" bindtap="refresh">{{error}} · 点击重试</view>
   <view class="hint" wx:elif="{{busy}}">正在加载…</view>
-  <view class="card" wx:elif="{{!items.length}}">暂无符合条件的任务</view>
+  <view class="card" wx:elif="{{!items.length}}">{{calendar?'当天没有符合筛选条件的截止任务':'暂无符合条件的任务'}}</view>
   <view class="card" wx:for="{{items}}" wx:key="id" data-id="{{item.id}}" bindtap="open">
     <view class="line"><text class="tag">{{item.type}}任务</text><text class="{{item.status==='active'?'green':'muted'}}">{{item.label}}</text></view>
     <view class="title">{{item.title}}</view>

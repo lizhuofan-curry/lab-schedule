@@ -3,6 +3,10 @@
     <view class="line"><view class="heading">任务消息</view><view class="pill">{{unread}} 未读</view></view>
     <view class="caption">指派、提交和验收动态 · 下拉刷新</view>
   </view>
+  <view class="line tools">
+    <view class="muted" data-mode="search" bindtap="explore">搜索消息或按类型筛选</view>
+    <text class="action" data-mode="group" bindtap="explore">按任务查看 ›</text>
+  </view>
   <view class="line filters">
     <view class="line">
       <text bindtap="toggle" wx:if="{{onlyUnread}}">全部</text>

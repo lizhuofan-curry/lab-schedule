@@ -12,3 +12,14 @@
 
 .page{padding-bottom:166rpx;padding-bottom:calc(166rpx + env(safe-area-inset-bottom))}
 .count{background:#e84c56;color:white;font-size:22rpx;border-radius:30rpx;padding:4rpx 14rpx}
+.today{background:white;border-radius:26rpx;padding:20rpx 26rpx 26rpx;margin-bottom:28rpx}
+.today .sub{margin:0}
+.more{font-size:25rpx;color:#3158bb;padding:10rpx 0}
+.metrics{display:grid;grid-template-columns:1fr 1fr;gap:14rpx;margin-top:10rpx}
+.metric{background:#f1f5ff;color:#264baa;border-radius:18rpx;padding:18rpx;display:flex;justify-content:space-between;align-items:center}
+.metric:active{opacity:.7}
+.metric .muted{color:#41536c;font-size:26rpx}
+.value{font-weight:650;font-size:38rpx}
+.value text{font-weight:400;font-size:21rpx;margin-left:5rpx}
+.due{background:#fff6ed;color:#ac551a}
+.review{background:#eaf8f5;color:#117466}

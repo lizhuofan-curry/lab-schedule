@@ -1,0 +1,6 @@
+@import "./index.wxss";
+input{margin-top:0;background:white}
+.categories{margin:20rpx 0}
+.categories text,.line.muted text{padding:12rpx 14rpx;font-size:26rpx}
+.card .line.muted text{padding:0;font-size:24rpx}
+.foot{margin-top:20rpx}

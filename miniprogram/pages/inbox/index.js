@@ -44,6 +44,11 @@ Page({
     for(let i=start;i<this.limit;i++) patch['items['+i+']']=this.filtered[i]
     this.setData(patch)
   },
+  explore(e){
+    if(!this.active() || this.data.busy)return
+    const mode=e.currentTarget.dataset.mode
+    wx.navigateTo({url:'/pages/inbox/explore?mode='+mode+'&unread='+(this.data.onlyUnread?1:0)})
+  },
   toggle(){
     this.limit=chunk
     this.setData({onlyUnread:!this.data.onlyUnread})

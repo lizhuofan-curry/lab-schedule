@@ -1,0 +1,25 @@
+<view class="page">
+  <input value="{{keyword}}" placeholder="搜索任务名称、消息或发布者" maxlength="80" confirm-type="search" bindinput="search" bindconfirm="refresh"/>
+  <view class="tabs">
+    <view class="{{grouped?'':'on'}}" bindtap="filter" data-type="mode" data-value="list">按时间</view>
+    <view class="{{grouped?'on':''}}" bindtap="filter" data-type="mode" data-value="group">按任务</view>
+  </view>
+  <view class="line categories">
+    <text wx:for="{{categories}}" wx:key="key" class="{{category===item.key?'selected':''}}" data-type="category" data-value="{{item.key}}" bindtap="filter">{{item.label}}</text>
+  </view>
+  <view class="line muted"><text>查看不会标为已读</text><text class="{{unread?'selected':''}}" data-type="unread" bindtap="filter">{{unread?'✓ ':''}}只看未读</text></view>
+  <view wx:if="{{taskId}}" class="hint" bindtap="backToGroups">‹ 返回任务分组 · {{taskTitle}}</view>
+  <view wx:for="{{rows}}" wx:key="id" class="card" data-id="{{item.id}}" bindtap="open">
+    <view class="line muted"><text>{{item.publisher}}</text><text>{{item.time}}</text></view>
+    <view class="sub">{{item.title}}</view>
+    <view wx:if="{{grouped && !taskId}}" class="line"><text>共 {{item.total}} 条 · {{item.unread}} 未读</text><text class="action">查看消息 ›</text></view>
+    <block wx:else>
+      <view>{{item.message}}</view>
+      <view class="line foot"><text class="muted">{{item.label}} · {{item.readAt?'已读':'未读'}}</text><text class="action">查看任务 ›</text></view>
+    </block>
+  </view>
+  <view wx:if="{{error}}" class="error" bindtap="refresh">{{error}}</view>
+  <view wx:elif="{{busy}}" class="hint">正在查找…</view>
+  <view wx:elif="{{!rows.length}}" class="empty muted">没有匹配的消息</view>
+  <button wx:elif="{{next}}" bindtap="more" class="light">加载更早消息</button>
+</view>
