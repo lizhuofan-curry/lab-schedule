@@ -1,9 +1,9 @@
 const tabs = [
-  { label:'课表', icon:'📅', path:'pages/schedule/index' },
-  { label:'空闲', icon:'🕐', path:'pages/free/index' },
-  { label:'任务', icon:'📋', path:'pages/tasks/list' },
-  { label:'工作', icon:'📝', path:'pages/work/index' },
-  { label:'我的', icon:'👤', path:'pages/me/index' }
+  { label:'课表', icon:'schedule', path:'pages/schedule/index' },
+  { label:'空闲', icon:'free', path:'pages/free/index' },
+  { label:'任务', icon:'tasks', path:'pages/tasks/list' },
+  { label:'工作', icon:'work', path:'pages/work/index' },
+  { label:'我的', icon:'me', path:'pages/me/index' }
 ]
 
 Component({

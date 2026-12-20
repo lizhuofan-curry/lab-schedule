@@ -1,3 +1,4 @@
+const choices = require('../../utils/choices')
 const protect=require('../../utils/drafts')
 const {verify,pending}=require('../../utils/verify')
 const markTab = require('../../utils/mark-tab')
@@ -7,6 +8,8 @@ const labels = { active:'进行中', paused:'暂停', completed:'已完成' }
 const blank = () => ({title:'',description:'',status:'active'})
 
 Page({
+  ...choices,
+  onHide(){this.closeChoices()},
   verify,
   data:{
     guest:false,busy:false,error:'',names:[],member:0,own:false,scope:'recent',items:[],
@@ -29,7 +32,7 @@ Page({
       this.records=[]
       this.stack=[]
       this.next=null
-      this.setData({guest:!user || user.guest,busy:false,error:'',names:[],member:0,own:false,
+      this.setData({choice:null,guest:!user || user.guest,busy:false,error:'',names:[],member:0,own:false,
         scope:'recent',items:[],hasNext:false,page:1,selected:null,draft:null,blocked:false,canCheck:false,checkNote:""})
     }
     if(!user) return wx.reLaunch({url:'/pages/index/index'})
@@ -72,7 +75,7 @@ Page({
     if(this.data.guest || this.data.draft || this.data.selected || this.data.busy) return wx.stopPullDownRefresh()
     this.refresh()
   },
-  choose(e){this.run(()=>this.load(Number(e.detail.value),'recent',[null]))},
+  choose(e){return this.run(()=>this.load(Number(e.detail.value),'recent',[null]))},
   scope(e){this.run(()=>this.load(this.data.member,e.currentTarget.dataset.scope,[null]))},
   nextPage(){if(this.next) this.run(()=>this.load(this.data.member,this.data.scope,this.stack.concat(this.next)))},
   prevPage(){if(this.stack.length>1) this.run(()=>this.load(this.data.member,this.data.scope,this.stack.slice(0,-1)))},

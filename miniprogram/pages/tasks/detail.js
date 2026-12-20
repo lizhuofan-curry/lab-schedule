@@ -54,7 +54,7 @@ Page({
     this.render(target ? target.number : t.currentRound)
   },
   render(number){
-    this.setData({d:detail(this.task,number,api.viewer().id),body:'',links:'',reviewId:0,reason:'',uploaded:0,uploads:[]})
+    this.setData({roundIndex:this.task.rounds.findIndex(r=>r.number===number),d:detail(this.task,number,api.viewer().id),body:'',links:'',reviewId:0,reason:'',uploaded:0,uploads:[]})
     this.loadShortcuts(taskReminders.suggestions(this.task,number,api.viewer().id))
   },
   switchRound(e){

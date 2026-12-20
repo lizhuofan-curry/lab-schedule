@@ -1,1 +1,6 @@
 @import "./common.wxss";
+.deadline{flex-wrap:wrap;justify-content:flex-start}
+.deadline picker{flex:1 0 auto}
+.deadline .tag{padding:18rpx;text-align:center;font-size:27rpx}
+.deadline text{color:#3158bb;padding:14rpx}
+.person>view{padding:6rpx 0}

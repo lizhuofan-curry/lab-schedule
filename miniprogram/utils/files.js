@@ -103,4 +103,4 @@ const fileMethods={
   },
   onUnload(){ this.unloaded=true }
 }
-module.exports={fileMethods,upload,fs}
+module.exports={fileMethods,upload,fs,multipart}

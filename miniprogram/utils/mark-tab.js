@@ -1,13 +1,13 @@
 const api=require('./api')
 module.exports = function markTab(page) {
   const bar = page.getTabBar && page.getTabBar()
-  if (bar && page.route) bar.setData({current:page.route})
+  if (bar && page.route && (!bar.data || bar.data.current!==page.route)) bar.setData({current:page.route})
   const owner = api.viewer()
   function show() {
     if (page.unloaded || page.gone || owner !== api.viewer()) return
     const unread=owner && !owner.guest && owner.unread || 0
-    if (bar) bar.setData({unread})
-    if (page.route === 'pages/me/index') page.setData({unread})
+    if (bar && (!bar.data || bar.data.unread!==unread)) bar.setData({unread})
+    if (page.route === 'pages/me/index' && page.data?.unread!==unread) page.setData({unread})
   }
   show()
   if (!owner || owner.guest) return

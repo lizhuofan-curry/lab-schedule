@@ -36,9 +36,9 @@
     <view class="heading">工作记录</view>
     <view class="muted">记录个人进展，无需领取或验收</view>
     <view class="line selector">
-      <picker range="{{names}}" value="{{member}}" bindchange="choose" disabled="{{busy}}">
-        <view class="member">{{names[member]||'工作记录'}} ⌄</view>
-      </picker>
+      <view class="selectField" bindtap="openMembers" aria-role="button" aria-label="选择工作记录成员">
+        <text class="selectLabel">{{names[member]||'工作记录'}}</text><view class="caret"></view>
+      </view>
       <button wx:if="{{own}}" bindtap="edit" disabled="{{busy || blocked}}">＋ 新增</button>
     </view>
     <view wx:if="{{own}}" class="tabs">
@@ -59,6 +59,7 @@
     </view>
   </block>
   <view class="hint" wx:if="{{busy}}">处理中…</view>
+  <include src="../../utils/choices.wxml"/>
   <include src="../../utils/verify.wxml"/>
   <view class="error" wx:if="{{error}}">{{error}}</view>
   <button class="light" wx:if="{{error && !draft && !selected}}" bindtap="refresh">刷新列表</button>

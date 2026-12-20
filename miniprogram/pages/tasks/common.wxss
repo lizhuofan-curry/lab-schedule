@@ -1,30 +1,34 @@
-.page{padding:32rpx 30rpx calc(72rpx + env(safe-area-inset-bottom));line-height:1.6;word-break:break-all}
-.heading,.title,.sub{font-weight:650}
+.page{padding:32rpx 30rpx 72rpx;padding-bottom:calc(72rpx + env(safe-area-inset-bottom));line-height:1.55;overflow-wrap:anywhere;word-break:break-word}
+.heading,.title,.sub{font-weight:650;line-height:1.4}
 .heading{font-size:42rpx}
 .title{font-size:36rpx;margin:18rpx 0}
 .sub{font-size:31rpx;margin:10rpx 0 18rpx}
 .line,.actions,.tabs{display:flex;align-items:center;justify-content:space-between;gap:14rpx}
+.line>view,.line>text,.line>picker,.tabs>view{min-width:0;max-width:100%}
 .card{margin:22rpx 0;background:white;border-radius:26rpx;padding:28rpx;box-shadow:0 6rpx 24rpx #16356908}
 .tag,.link{color:#3057bd;background:#edf2ff;border-radius:14rpx;padding:8rpx 16rpx;font-size:25rpx}
-.link{margin:16rpx 0}
+.link{display:block;margin:16rpx 0;word-break:break-all}
 .green{color:#08796d}
-.hint,.muted{color:#62728b;font-size:25rpx}
+.hint,.muted{color:#60718a;font-size:26rpx}
 .hint,.error{margin:22rpx 0}
 .warn,.error{color:#ab4139;font-size:26rpx}
-input,textarea{background:#f1f4fb;border:2rpx solid #dce5f5;padding:22rpx;width:100%;box-sizing:border-box;border-radius:18rpx;margin:20rpx 0}
-input{height:92rpx}
-textarea{height:210rpx}
-button{background:#3158bb;color:white;font-size:28rpx;width:100%;border-radius:18rpx;margin:16rpx 0;padding:18rpx;line-height:1.55}
-button.light{color:#3057bd;background:#eaf0ff}
-button.danger{background:#fff1ee;color:#ab4139}
-.line button{width:auto;margin:0;padding:14rpx 25rpx}
+input,textarea{display:block;min-width:0;max-width:100%;width:100%;background:#f1f4fb;border:2rpx solid #dce5f5;padding:20rpx 22rpx;border-radius:18rpx;margin:20rpx 0;font-size:28rpx;color:#192b49}
+input{height:92rpx;padding-top:0;padding-bottom:0;line-height:1.4}
+textarea{height:210rpx;line-height:1.55}
+.page button{background:#3158bb;color:white;font-size:28rpx;width:100%;max-width:100%;min-width:0;border-radius:18rpx;margin:16rpx 0;padding:20rpx 22rpx;line-height:1.5;white-space:normal;word-break:break-word}
+.page button.light{color:#3057bd;background:#eaf0ff}
+.page button.danger{background:#fff1ee;color:#ab4139}
+.page .line button{width:auto;flex:none;margin:0;padding:16rpx 24rpx}
 .actions{flex-wrap:wrap;margin-top:20rpx}
-.actions button{width:47%;margin:0;flex:auto}
+.page .actions button{width:auto;margin:0;flex:1 1 46%}
 .person{border-top:1rpx solid #e8edf6;padding:18rpx 0}
-.body{display:block;white-space:pre-wrap;margin:12rpx 0}
-.tabs{background:#e6edfc;border-radius:20rpx;padding:8rpx;margin:20rpx 0}
-.tabs view{flex:1;border-radius:16rpx;text-align:center;font-size:26rpx;padding:14rpx 0}
+.body{display:block;white-space:pre-wrap;margin:12rpx 0;word-break:break-all}
+.tabs{background:#e6edfc;border-radius:20rpx;padding:8rpx;margin:20rpx 0;gap:6rpx;align-items:stretch}
+.tabs>view{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:15rpx;text-align:center;font-size:26rpx;padding:16rpx 4rpx}
 .on{background:white;color:#3057bd;font-weight:600}
 .shortcut{background:white;border-radius:22rpx;padding:20rpx 24rpx;margin:20rpx 0;font-size:28rpx}
 .shortcut .line{margin-bottom:8rpx}
-.shortcut .line button{flex-shrink:0;font-size:25rpx;width:auto!important}
+.shortcut .line button{font-size:25rpx}
+.selectField{display:flex;align-items:center;justify-content:space-between;flex:1;gap:18rpx;min-width:0;background:white;padding:0 24rpx;min-height:84rpx;border-radius:18rpx;font-weight:600;border:2rpx solid #e1e7f3}
+.selectLabel{min-width:0;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.caret{flex:none;width:13rpx;height:13rpx;border:solid currentColor;border-width:0 3rpx 3rpx 0;transform:rotate(45deg);margin:-6rpx 5rpx 0 2rpx}

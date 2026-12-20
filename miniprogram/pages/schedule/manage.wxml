@@ -1,0 +1,30 @@
+<view class="page" wx:if="{{ready}}">
+  <view class="heading">导入检查</view>
+  <view class="muted hint">按当前学期规则检查新课表内的冲突，不会覆盖已有课程。正式导入请前往网页端。</view>
+  <view class="tabs">
+    <view class="{{mode==='henu'?'on':''}}" bindtap="changeMode" data-mode="henu">教务系统</view>
+    <view class="{{mode==='file'?'on':''}}" bindtap="changeMode" data-mode="file">文件</view>
+    <view class="{{mode==='text'?'on':''}}" bindtap="changeMode" data-mode="text">粘贴</view>
+  </view>
+  <view class="card">
+    <block wx:if="{{mode==='henu'}}">
+      <view class="sub">本人教务课表</view>
+      <view class="muted">使用本人学号查询。密码仅用于本次教务认证，不保存在设备上。</view>
+      <input password disabled="{{busy}}" value="{{password}}" bindinput="change" placeholder="河大统一认证密码" maxlength="128"/>
+    </block>
+    <block wx:elif="{{mode==='file'}}">
+      <view class="muted">从微信聊天选择 XLSX 或 CSV 文件，最大 2 MB。</view>
+      <button bindtap="file" loading="{{busy}}" disabled="{{busy}}">选择文件并检查</button>
+    </block>
+    <textarea wx:else disabled="{{busy}}" value="{{text}}" bindinput="change" placeholder="粘贴带表头的课表" maxlength="100000"/>
+    <button wx:if="{{mode!=='file'}}" bindtap="check" loading="{{busy}}" disabled="{{busy}}">检查课表</button>
+    <view wx:if="{{error}}" class="error">{{error}}</view>
+  </view>
+  <view wx:if="{{checked}}" class="card">
+    <view class="sub">{{issueCount?'请核对以下问题':total?'未发现冲突':'未识别到课程'}}</view>
+    <view class="muted">{{term}} · 有效课程 {{total}} 门</view>
+    <view class="muted" wx:if="{{source}}">教务来源 · {{source}}</view>
+    <view class="person warn" wx:for="{{issues}}" wx:key="index">{{item}}</view>
+    <button class="light" wx:if="{{issueCount > issues.length}}" bindtap="moreIssues">查看更多（{{issues.length}} / {{issueCount}}）</button>
+  </view>
+</view>

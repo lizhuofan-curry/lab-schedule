@@ -9,7 +9,7 @@ function weekView(term, requested, now = Date.now()) {
     const d = new Date(start + ((week - 1) * 7 + index) * dayMs)
     const day = d.getUTCDate()
     const isToday = d.toISOString().slice(0, 10) === today.toISOString().slice(0, 10)
-    return { label: isToday ? '今' : label, day, date: (d.getUTCMonth() + 1) + '月' + day + '日' }
+    return { iso:d.toISOString().slice(0,10), label: isToday ? '今' : label, day, date: (d.getUTCMonth() + 1) + '月' + day + '日' }
   })
   return { week, days, current, selected: week === current ? (today.getUTCDay() + 6) % 7 : 0 }
 }

@@ -14,6 +14,7 @@ Page({
       this.listOwner=api.viewer()
       this.visibleRows=[]
       this.all=[]
+      this.searchIndex=null
       this.termRequest=this.termOwner=this.weekCache=this.reminderOwner=null
       this.calendarStamp=(this.calendarStamp||0)+1
       this.setData({days:[],prefix:'',courseState:'',busy:false,quickBusy:'',error:''})
@@ -27,8 +28,8 @@ Page({
       wx.navigateTo({url,fail:()=>wx.showToast({title:'请从任务列表查看',icon:'none'})})
     }
   },
-  onHide(){this.calendarStamp=(this.calendarStamp||0)+1},
-  onUnload(){this.unloaded=true},
+  onHide(){clearTimeout(this.searchTimer);this.calendarStamp=(this.calendarStamp||0)+1},
+  onUnload(){clearTimeout(this.searchTimer);this.unloaded=true},
   onPullDownRefresh(){ this.refresh() },
   refresh(){
     return this.run(async()=>{
@@ -40,17 +41,21 @@ Page({
       const rows=await api.tasks()
       if(this.unloaded || owner!==api.viewer())return
       this.all=rows.map(row)
+      this.searchIndex=null
       this.setData({guest})
       this.filter()
       this.loadShortcuts(['assignment'])
     })
   },
   filter(){
+    clearTimeout(this.searchTimer)
     const {filter,query}=this.data
     const needle=query.trim().toLowerCase()
-    const items=(this.all||[]).filter(t=>
-      [true,t.status==='active',t.executing,t.mine][filter] &&
-      (t.title+' '+t.publisher).toLowerCase().includes(needle))
+    const all=this.all||[]
+    if(needle && !this.searchIndex)this.searchIndex=all.map(t=>(t.title+' '+t.publisher).toLowerCase())
+    const items=!filter && !needle?all:all.filter((t,i)=>
+      (!filter || (filter===1?t.status==='active':filter===2?t.executing:t.mine)) &&
+      (!needle || this.searchIndex[i].includes(needle)))
     const view=this.data.calendar ? taskCalendar.calendarRows(items,this.data.day) : {items}
     this.visibleRows=view.items
     this.setData({...view,items:view.items.slice(0,24),hasMore:view.items.length>24})
@@ -63,7 +68,15 @@ Page({
     for(let i=start;i<end;i++)patch['items['+i+']']=this.visibleRows[i]
     this.setData(patch)
   },
-  search(e){ this.setData({query:e.detail.value});this.filter() },
+  search(e){
+    clearTimeout(this.searchTimer)
+    const query=e.detail.value
+    this.setData({query})
+    if(!query.trim() || e.type==='confirm')return this.filter()
+    this.searchTimer=setTimeout(()=>{
+      if(!this.unloaded && this.listOwner===api.viewer())this.filter()
+    },180)
+  },
   select(e){ this.setData({filter:Number(e.currentTarget.dataset.i)});this.filter() },
   open(e){
     if(this.data.guest || this.data.busy) return

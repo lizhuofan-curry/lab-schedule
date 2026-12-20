@@ -39,7 +39,7 @@ async function main(){
   assert.equal(t.data.items.length,24)
   for(let i=0;t.data.hasMore && i<250;i++)t.onReachBottom()
   assert.deepEqual(t.data.items.map(r=>r.id),rows.map(r=>r.id))
-  t.search({detail:{value:'模拟任务5000'}})
+  t.search({type:'confirm',detail:{value:'模拟任务5000'}})
   assert.deepEqual(t.data.items.map(r=>r.id),[5000])
   Object.assign(t.data,{query:'',calendar:true,day:'2026-12-20'})
   t.filter()
