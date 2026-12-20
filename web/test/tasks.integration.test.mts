@@ -1624,3 +1624,38 @@ test("附件直达登录、注册成员回读，API 仍然返回 401/403", async
   assert.equal(preview.status,200);
   assert.equal(await preview.text(),"示例内容");
 });
+
+test("只读任务搜索校验成员权限、文字、日期与分页，不同步名单或消息", async () => {
+  const route = await import("@/app/api/tasks/search/route");
+  const prefix = "SEARCH_TEST_" + randomUUID();
+  const { id } = await createTask(input({ title: prefix, description: "资料%说明" }), a);
+  const round = (await detail(id)).rounds[0];
+  await db.update(schema.taskRounds).set({ directIds:[b.studentId,c.studentId] })
+    .where(eq(schema.taskRounds.id,round.id));
+  const state = () => sqlClient`
+    select (select jsonb_agg(t order by id) from collab_tasks t) tasks,
+           (select jsonb_agg(t order by id) from task_participants t) roster,
+           (select jsonb_agg(t order by id) from task_notifications t) notifications`;
+  const before = await state();
+  const get = (q: string, cookie = cookies[b.studentNo]) => route.GET(
+    new Request(origin + "/api/tasks/search?" + q, {headers:{cookie}}));
+  assert.equal((await get("", "")).status,401);
+  assert.equal((await get("", "bci_guest_access=1")).status,403);
+  for (const q of ["before=-1","before=2&before=5","start=2025-02-30","status=no","studentId=1",
+                   "start=2025-01-02&end=2025-01-01"])
+    assert.equal((await get(q)).status,422);
+  const q = new URLSearchParams({keyword:prefix.toLowerCase(), publisher:a.name, status:"active"});
+  const response = await get(q.toString());
+  assert.equal(response.status,200);
+  assert.equal(response.headers.get("cache-control"),"private, no-store");
+  const {data} = await response.json();
+  assert.deepEqual(data.tasks.map((x:{id:number}) => x.id), [id]);
+  assert.doesNotMatch(JSON.stringify(data),/studentId|studentNo|description|personalAssignments/);
+  const lookup = async (q:string) => (await (await get(q)).json()).data;
+  assert.equal((await lookup("keyword="+encodeURIComponent("资料%说明"))).tasks[0].id,id);
+  for (const filter of ["before="+id,"start=2099-01-01","end=2000-01-01"])
+    assert.equal((await lookup(q.toString()+"&"+filter)).tasks.length,0);
+  const date = new Date(Date.parse(data.tasks[0].createdAt)+28800000).toISOString().slice(0,10);
+  assert.equal((await lookup(q.toString()+"&start="+date+"&end="+date)).tasks.length,1);
+  assert.deepEqual(await state(),before);
+});
