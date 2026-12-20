@@ -1659,3 +1659,22 @@ test("只读任务搜索校验成员权限、文字、日期与分页，不同�
   assert.equal((await lookup(q.toString()+"&start="+date+"&end="+date)).tasks.length,1);
   assert.deepEqual(await state(),before);
 });
+
+test("未关联附件分页和按编号复核始终限本人", async () => {
+  const data = Array.from({length: 51}, () => ({
+    creatorId: a.studentId, id: randomUUID(), name: "模拟.txt", size: 1, sha256: "0".repeat(64),
+  }));
+  await db.insert(schema.taskFiles).values(data);
+  try {
+    const first = await unboundFiles(a);
+    const next = await unboundFiles(a, 50);
+    assert.ok(first.hasMore);
+    assert.equal(first.files.length, 50);
+    const id = next.files[0].id;
+    assert.ok(!first.files.some(f => f.id === id));
+    assert.equal((await unboundFiles(a, 0, id)).files[0].id, id);
+    assert.deepEqual((await unboundFiles(b, 0, id)).files, []);
+  } finally {
+    await sqlClient`delete from task_files where id in ${sqlClient(data.map(f => f.id))}`;
+  }
+});
