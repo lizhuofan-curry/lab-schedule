@@ -50,26 +50,35 @@ function decodeText(buffer: ArrayBuffer) {
 }
 
 export class HenuClient {
-  private jar = new CookieJar();
+  private jars = new Map([
+    [new URL(CAS_LOGIN_URL).origin, new CookieJar()],
+    [BASE_URL, new CookieJar()],
+  ]);
 
   // 跟重定向 + 自动维护 Cookie（Node fetch 不会自动管理 Cookie）。
   private async request(url: string, init: RequestInit = {}): Promise<Response> {
     let currentUrl = url;
     let options = init;
     for (let hop = 0; hop < 12; hop += 1) {
+      const target = new URL(currentUrl);
+      const jar = this.jars.get(target.origin);
+      if (!jar || target.username || target.password || target.protocol !== "https:")
+        throw new Error("教务请求离开可信 HTTPS 站点，已停止。");
+      if (options.body && target.origin !== new URL(CAS_LOGIN_URL).origin)
+        throw new Error("统一认证表单地址异常，已停止。");
       const response = await fetch(currentUrl, {
         ...options,
         headers: {
           "user-agent": USER_AGENT,
           ...(options.headers as Record<string, string> | undefined),
-          cookie: this.jar.header(),
+          cookie: jar.header(),
         },
         redirect: "manual",
         signal: init.signal
           ? AbortSignal.any([init.signal, AbortSignal.timeout(REQUEST_TIMEOUT_MS)])
           : AbortSignal.timeout(REQUEST_TIMEOUT_MS),
       });
-      this.jar.store(response.headers.getSetCookie?.() ?? []);
+      jar.store(response.headers.getSetCookie?.() ?? []);
       if (response.status >= 300 && response.status < 400) {
         const location = response.headers.get("location");
         if (!location) return response;
@@ -168,6 +177,8 @@ export class HenuClient {
     const encodedParams = Buffer.from(rawParams, "utf8").toString("base64");
     const gridUrl = new URL(gridPath, entryUrl).toString();
 
+    if (new URL(gridUrl).origin !== BASE_URL)
+      throw new Error("课表数据地址异常，已停止。");
     const grid = await this.request(`${gridUrl}?params=${encodedParams}`, { headers: { referer: entryUrl } });
     const gridHtml = decodeText(await grid.arrayBuffer());
 

@@ -4,7 +4,7 @@ import { and, asc, eq, ilike, inArray, ne } from "drizzle-orm";
 import { db } from "@/db";
 import { auditLogs, groupMembers, groups, students } from "@/db/schema";
 import type { CurrentMember } from "@/lib/server-auth";
-import { lockTaskGraph } from "@/lib/task-lock";
+import { lockTaskGraph, type TaskTx } from "@/lib/task-lock";
 import { syncActiveTasks } from "@/lib/task-service";
 
 export type GroupDirectoryMember = {
@@ -48,7 +48,7 @@ async function assertLeader(groupId: number, studentId: number, executor: Select
   if (!leader) throw new GroupServiceError("FORBIDDEN_GROUP_LEADER", "只有当前组长可以执行此操作。", 403);
 }
 
-async function assertUniqueName(name: string, excludeId?: number, executor: SelectExecutor = db) {
+export async function assertUniqueName(name: string, excludeId?: number, executor: SelectExecutor = db) {
   const where = excludeId
     ? and(ilike(groups.name, name), ne(groups.id, excludeId))
     : ilike(groups.name, name);
@@ -94,11 +94,11 @@ export async function getGroupDirectory(viewerStudentId?: number | null): Promis
   });
 }
 
-export async function createGroup(name: string, actor: CurrentMember) {
+export async function createGroup(name: string, actor: CurrentMember, outer?: TaskTx) {
   const normalizedName = normalizeGroupName(name);
-  await assertUniqueName(normalizedName);
+  if (!outer) await assertUniqueName(normalizedName);
   try {
-    return await db.transaction(async (tx) => {
+    return await (outer ?? db).transaction(async (tx) => {
       await lockTaskGraph(tx);
       await assertUniqueName(normalizedName, undefined, tx);
       const [group] = await tx.insert(groups).values({ name: normalizedName, createdByStudentId: actor.studentId }).returning();
@@ -118,10 +118,10 @@ export async function createGroup(name: string, actor: CurrentMember) {
   }
 }
 
-export async function renameGroup(groupId: number, name: string, actor: CurrentMember) {
+export async function renameGroup(groupId: number, name: string, actor: CurrentMember, outer?: TaskTx) {
   const normalizedName = normalizeGroupName(name);
   try {
-    return await db.transaction(async (tx) => {
+    return await (outer ?? db).transaction(async (tx) => {
       await lockTaskGraph(tx);
       await assertLeader(groupId, actor.studentId, tx);
       await assertUniqueName(normalizedName, groupId, tx);
@@ -137,8 +137,8 @@ export async function renameGroup(groupId: number, name: string, actor: CurrentM
   }
 }
 
-export async function addGroupMember(groupId: number, studentId: number, actor: CurrentMember) {
-  return db.transaction(async (tx) => {
+export async function addGroupMember(groupId: number, studentId: number, actor: CurrentMember, outer?: TaskTx) {
+  return (outer ?? db).transaction(async (tx) => {
     await lockTaskGraph(tx);
     await assertLeader(groupId, actor.studentId, tx);
     const [student] = await tx.select({ id: students.id, name: students.name }).from(students).where(and(eq(students.id, studentId), eq(students.enabled, true))).limit(1);
@@ -153,8 +153,8 @@ export async function addGroupMember(groupId: number, studentId: number, actor: 
   });
 }
 
-export async function removeGroupMember(groupId: number, studentId: number, actor: CurrentMember) {
-  return db.transaction(async (tx) => {
+export async function removeGroupMember(groupId: number, studentId: number, actor: CurrentMember, outer?: TaskTx) {
+  return (outer ?? db).transaction(async (tx) => {
     await lockTaskGraph(tx);
     await assertLeader(groupId, actor.studentId, tx);
     const [membership] = await tx.select().from(groupMembers).where(and(eq(groupMembers.groupId, groupId), eq(groupMembers.studentId, studentId))).limit(1);
@@ -167,8 +167,8 @@ export async function removeGroupMember(groupId: number, studentId: number, acto
   });
 }
 
-export async function transferGroupLeader(groupId: number, studentId: number, actor: CurrentMember) {
-  return db.transaction(async (tx) => {
+export async function transferGroupLeader(groupId: number, studentId: number, actor: CurrentMember, outer?: TaskTx) {
+  return (outer ?? db).transaction(async (tx) => {
     await lockTaskGraph(tx);
     await assertLeader(groupId, actor.studentId, tx);
     if (studentId === actor.studentId) throw new GroupServiceError("ALREADY_GROUP_LEADER", "该成员已经是组长。", 409);
@@ -181,8 +181,8 @@ export async function transferGroupLeader(groupId: number, studentId: number, ac
   });
 }
 
-export async function deleteGroup(groupId: number, actor: CurrentMember) {
-  return db.transaction(async (tx) => {
+export async function deleteGroup(groupId: number, actor: CurrentMember, outer?: TaskTx) {
+  return (outer ?? db).transaction(async (tx) => {
     await lockTaskGraph(tx);
     await assertLeader(groupId, actor.studentId, tx);
     const [before] = await tx.select().from(groups).where(eq(groups.id, groupId)).limit(1);

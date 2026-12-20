@@ -46,7 +46,7 @@ export class TaskError extends Error {
 function fail(code: string, message: string, status = 422): never {
   throw new TaskError(code, message, status);
 }
-async function validActor(tx: TaskTx, actor: CurrentMember) {
+export async function validActor(tx: TaskTx, actor: CurrentMember) {
   const [row] = await tx
     .select({ id: students.id })
     .from(students)
@@ -60,7 +60,7 @@ async function validActor(tx: TaskTx, actor: CurrentMember) {
   if (!row)
     fail("UNAUTHORIZED", "账号不可用，请重新登录或联系项目维护者。", 401);
 }
-async function current(tx: TaskTx, id: number) {
+export async function current(tx: TaskTx, id: number) {
   const [task] = await tx
     .select()
     .from(collabTasks)
@@ -75,7 +75,7 @@ async function current(tx: TaskTx, id: number) {
   if (!round) fail("TASK_NOT_FOUND", "任务轮次不存在，请联系项目维护者。", 404);
   return { task, round };
 }
-async function participants(tx: TaskTx, roundId: number) {
+export async function participants(tx: TaskTx, roundId: number) {
   return tx
     .select()
     .from(taskParticipants)
@@ -152,7 +152,7 @@ async function bump(tx: TaskTx, task: Task) {
     .returning();
   return updated;
 }
-async function resolveTargets(
+export async function resolveTargets(
   tx: TaskTx,
   directIds: number[],
   groupIds: number[],
@@ -561,8 +561,8 @@ async function updateTask(
   }
   return { id: task.id, memberCount: targets.members.length, excluded: targets.excluded };
 }
-export async function createTask(input: TaskCreate, actor: CurrentMember) {
-  return db.transaction(async (tx) => {
+export async function createTask(input: TaskCreate, actor: CurrentMember, existing?: TaskTx) {
+  const run = async (tx: TaskTx) => {
     await lockTaskGraph(tx);
     await validActor(tx, actor);
     const targets = await resolveTargets(
@@ -634,7 +634,8 @@ export async function createTask(input: TaskCreate, actor: CurrentMember) {
       memberCount: targets.members.length,
     });
     return { id: task.id, memberCount: targets.members.length, excluded: targets.excluded };
-  });
+  };
+  return existing ? run(existing) : db.transaction(run);
 }
 async function latestFor(tx: TaskTx, roundId: number, subjectKey: string) {
   const [latest] = await tx
@@ -650,12 +651,35 @@ async function latestFor(tx: TaskTx, roundId: number, subjectKey: string) {
     .limit(1);
   return latest;
 }
+// Preview and execution must use the same live membership and assignment rules.
+export async function reopenTargets(tx: TaskTx, task: Task, round: Round) {
+  const sourceIds = task.kind === "assigned"
+    ? round.directIds
+    : (await participants(tx, round.id)).filter((p) => p.active).map((p) => p.studentId);
+  const valid = await resolveTargets(
+    tx,
+    sourceIds,
+    round.groupIds,
+    false,
+  );
+  const validIds = new Set(valid.members.map((member) => member.id));
+  const assignmentTargets = new Set(sourceIds);
+  const directIds = task.kind === "assigned"
+    ? round.directIds
+    : round.directIds.filter((id) => validIds.has(id));
+  const personalAssignments = round.personalAssignments.filter(({ studentId }) =>
+    validIds.has(studentId) && assignmentTargets.has(studentId),
+  );
+  return { valid, directIds, personalAssignments };
+}
+
 export async function commandTask(
   id: number,
   command: TaskCommand,
   actor: CurrentMember,
+  existing?: TaskTx,
 ) {
-  return db.transaction(async (tx) => {
+  const run = async (tx: TaskTx) => {
     await lockTaskGraph(tx);
     await validActor(tx, actor);
     let targetReport: { memberCount: number; excluded: Awaited<ReturnType<typeof resolveTargets>>["excluded"] } | undefined;
@@ -673,23 +697,7 @@ export async function commandTask(
     if (command.action === "reopen") {
       if (task.status === "active")
         fail("TASK_ACTIVE", "任务正在进行，无需重新开启。", 409);
-      const sourceIds = task.kind === "assigned"
-        ? round.directIds
-        : (await participants(tx, round.id)).filter((p) => p.active).map((p) => p.studentId);
-      const valid = await resolveTargets(
-        tx,
-        sourceIds,
-        round.groupIds,
-        false,
-      );
-      const validIds = new Set(valid.members.map((member) => member.id));
-      const assignmentTargets = new Set(sourceIds);
-      const directIds = task.kind === "assigned"
-        ? round.directIds
-        : round.directIds.filter((id) => validIds.has(id));
-      const personalAssignments = round.personalAssignments.filter(({ studentId }) =>
-        validIds.has(studentId) && assignmentTargets.has(studentId),
-      );
+      const { valid, directIds, personalAssignments } = await reopenTargets(tx, task, round);
       const [next] = await tx
         .insert(taskRounds)
         .values({
@@ -1105,7 +1113,8 @@ export async function commandTask(
     task = await bump(tx, state.task);
     await completeIfReady(tx, task, state.round);
     return { id, ...targetReport };
-  });
+  };
+  return existing ? run(existing) : db.transaction(run);
 }
 
 export async function listTasks(guest: boolean, studentId?: number) {
@@ -1325,8 +1334,8 @@ export async function notifications(actor: CurrentMember, before?: number) {
       messages.length === 200 ? messages[messages.length - 1].id : null,
   };
 }
-export async function readNotifications(ids: number[], actor: CurrentMember) {
-  return db.transaction(async (tx) => {
+export async function readNotifications(ids: number[], actor: CurrentMember, outer?: TaskTx) {
+  return (outer ?? db).transaction(async (tx) => {
     await validActor(tx, actor);
     const rows = await tx
       .select()
@@ -1354,8 +1363,8 @@ export async function readNotifications(ids: number[], actor: CurrentMember) {
   });
 }
 
-export async function deleteNotifications(ids: number[], actor: CurrentMember) {
-  return db.transaction(async (tx) => {
+export async function deleteNotifications(ids: number[], actor: CurrentMember, outer?: TaskTx) {
+  return (outer ?? db).transaction(async (tx) => {
     await validActor(tx, actor);
     // Lock the entire confirmation set in stable order before validating/deleting.
     const rows = await tx
@@ -1393,8 +1402,14 @@ export async function fileRecord(id: string, actor: CurrentMember) {
   return file;
 }
 
-export async function unboundFiles(actor: CurrentMember) {
-  const files = await db.select({ id: taskFiles.id, name: taskFiles.name, size: taskFiles.size, deleting: sql<boolean>`${taskFiles.deletingAt} is not null` }).from(taskFiles).where(and(eq(taskFiles.creatorId, actor.studentId), isNull(taskFiles.taskId))).orderBy(desc(taskFiles.createdAt), desc(taskFiles.id)).limit(51);
+export async function unboundFiles(actor: CurrentMember, offset = 0, fileId?: string) {
+  const files = await db.select({
+    id: taskFiles.id, name: taskFiles.name, size: taskFiles.size,
+    deleting: sql<boolean>`${taskFiles.deletingAt} is not null`,
+  }).from(taskFiles).where(and(
+    eq(taskFiles.creatorId, actor.studentId), isNull(taskFiles.taskId),
+    fileId ? eq(taskFiles.id, fileId) : undefined,
+  )).orderBy(desc(taskFiles.createdAt), desc(taskFiles.id)).offset(offset).limit(51);
   return { files: files.slice(0, 50), hasMore: files.length > 50 };
 }
 

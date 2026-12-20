@@ -1,7 +1,9 @@
 import "server-only";
 
+import { lockCourseOwner } from "./course-service";
+import type { TaskTx } from "./task-lock";
 import ExcelJS from "exceljs";
-import { and, asc, desc, eq, sql } from "drizzle-orm";
+import { and, asc, desc, eq } from "drizzle-orm";
 import { db } from "@/db";
 import { auditLogs, courses, courseSnapshots, periods, scheduleVersions, semesters, students } from "@/db/schema";
 import { courseInputSchema, type CourseInput } from "@/lib/course-schema";
@@ -148,7 +150,7 @@ function validateCourseCandidates(input: unknown[], semesterId: number, weekCoun
     }
     if (result.data.semesterId !== semesterId) errors.push("导入数据的学期已变化，请重新生成预览");
     if (result.data.weeks.some((week) => week > weekCount)) errors.push(`周次必须在 1-${weekCount} 周内`);
-    if (!periodNos.includes(result.data.startPeriod) || !periodNos.includes(result.data.endPeriod)) errors.push("节次不存在");
+    if (!Array.from({length: result.data.endPeriod - result.data.startPeriod + 1}, (_, i) => result.data.startPeriod + i).every(n => periodNos.includes(n))) errors.push("节次不存在");
     return { rowNumber: index + 1, course: result.data, errors: [...new Set(errors)] };
   });
   for (let left = 0; left < rows.length; left += 1) {
@@ -200,16 +202,26 @@ export async function previewParsedScheduleImport({ member, source, fileName, im
   };
 }
 
+export async function checkedImport(tx: TaskTx, member: CurrentMember, imported: unknown[]) {
+  await tx.select({ id: students.id }).from(students).where(eq(students.id, member.studentId)).for("share");
+  await lockCourseOwner(tx, member.studentId);
+  const [semester] = await tx.select().from(semesters).where(eq(semesters.isCurrent,true)).for("share");
+  if (!semester) throw new ScheduleImportError("SEMESTER_NOT_FOUND","请先配置当前学期。");
+  const slots = await tx.select().from(periods).where(eq(periods.semesterId,semester.id)).orderBy(asc(periods.periodNo)).for("share");
+  const normalized = validateConfirmedCourses(imported,semester.id,semester.weekCount,slots.map(s=>s.periodNo));
+  const previous = await tx.select().from(courses).where(and(eq(courses.studentId,member.studentId),eq(courses.semesterId,semester.id))).orderBy(asc(courses.id)).for("update");
+  return {semester, slots, normalized, previous};
+}
+
 export async function confirmScheduleImport({ member, source, fileName, imported }: {
   member: CurrentMember;
   source: ScheduleImportSource;
   fileName: string;
   imported: unknown[];
-}) {
-  const config = await currentConfiguration();
-  const normalized = validateConfirmedCourses(imported, config.semester.id, config.semester.weekCount, config.periodNos);
-  return db.transaction(async (tx) => {
-    await tx.execute(sql`select ${students.id} from ${students} where ${students.id} = ${member.studentId} for update`);
+}, outer?: TaskTx) {
+  return (outer ?? db).transaction(async (tx) => {
+    const config = await checkedImport(tx, member, imported);
+    const { normalized } = config;
     const [latest] = await tx.select({ versionNo: scheduleVersions.versionNo }).from(scheduleVersions)
       .where(and(eq(scheduleVersions.studentId, member.studentId), eq(scheduleVersions.semesterId, config.semester.id)))
       .orderBy(desc(scheduleVersions.versionNo)).limit(1);

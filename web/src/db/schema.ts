@@ -591,3 +591,21 @@ export const wechatReminders = pgTable("wechat_reminders", {
   recipient: text("recipient").notNull(),
   createdAt: timestamp("created_at",{withTimezone:true}).notNull().defaultNow(),
 }, t=>[uniqueIndex("wechat_reminders_user_kind").on(t.userId,t.kind)]);
+
+export const mcpOperations = pgTable("mcp_operations", {
+  id: text("id").primaryKey(),
+  ownerId: bigint("owner_id", {mode:"number"}).notNull().references(() => students.id, {onDelete:"cascade"}),
+  sourceSession: text("source_session").notNull().references(() => sessions.id, {onDelete:"cascade"}),
+  action: text("action").notNull(),
+  requestHash: text("request_hash").notNull(),
+  previewHash: text("preview_hash").notNull(),
+  payload: jsonb("payload"),
+  result: jsonb("result"),
+  expiresAt: timestamp("expires_at", {withTimezone:true}).notNull(),
+  createdAt: timestamp("created_at", {withTimezone:true}).defaultNow().notNull(),
+}, (t) => [
+  index("mcp_owner_idx").on(t.ownerId),
+  index("mcp_source_idx").on(t.sourceSession),
+  index("mcp_expiry_idx").on(t.expiresAt),
+  check("mcp_state_check",sql`(${t.payload} IS NULL) <> (${t.result} IS NULL)`),
+]);

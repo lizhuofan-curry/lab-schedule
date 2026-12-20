@@ -208,3 +208,27 @@ Caddy仅将`/metrics/script.js`和`/metrics/api/send`代理到独立Umami服务�
 `GET /api/task-files/{id}` 下载原件，`?preview=1` 内嵌预览。PDF 支持单段 Range 以及 `?preview=1&page=N` 返回 JPEG 页图和 X-PDF-Pages。每次访问仍校验成员、文件记录及原件完整性。PDF 逐页渲染依赖 Poppler，容器构建文件已包含该依赖。
 
 未登录或游客直接在浏览器打开附件链接时，303 跳转到登录页面。登录成功后回到同一附件，保留预览和合法页码。程序请求继续接收 401/403 JSON。响应不缓存，登录链接中不包含认证凭据。
+
+## 本机 MCP 任务操作
+
+站点需显式配置 `MCP_TASK_WRITES=1`、有效的 `BETTER_AUTH_URL` 和至少 32 字符的 `BETTER_AUTH_SECRET`。外部站点只接受 HTTPS，隔离测试可用回环地址。仅启用且已注册的登录成员可用，所有 POST 均检查站点来源。
+
+| 入口 | 约束与结果 |
+| --- | --- |
+| `POST /api/mcp/tasks` | JSON 限 256 KiB。仅允许 `permissions`、`actions`（taskId）、`prepare`（id 与 input）、`preview`、`status`（id）和 `history`（pending、offset）。历史按发起会话隔离，每页最多 20 项。无执行或确认方法。 |
+| `POST /api/mcp/decision` | 独立登录的确认端传入 id 获取预览和一次性票据，再传 id 和 answer（ticket、choice）提交本人决定。发起会话不能确认。禁止把票据交给模型。 |
+| `GET /mcp/confirm/{id}` | HTML。本人与发起会话相互独立的登录方可核对。展示账号、实际内容、影响和短时表单凭据。读取不会执行。 |
+| `POST /mcp/confirm/{id}` | 只接收本站表单的 ticket 和 choice（accept 或 decline）。绑定浏览器会话、操作、本人、预览和有效期。禁止缓存和嵌入。 |
+| `GET /mcp/files` 和 `POST /mcp/files` | 网站本人选取单个文件，提交 multipart 表单后沿用任务文件校验及配额，返回未关联编号。 |
+
+`prepare` 可用动作及字段见 [mcp-planning.ts](../web/src/lib/mcp-planning.ts)。create 使用网站任务创建结构。assign 由发布者替换完整名单，至少保留一人。submit 由当前执行人提交本人或小组新版本。review 由发布者通过或退回当前最新版，退回必填原因。complete 由发布者手动结束有执行成员的本轮。reopen 由发布者在 actions 返回 canReopen 时重新开启已完成或已撤销的任务。传入 taskId、deadline（带时区或 null）及 claimsOpen（仅公告可为 true）。确认前重新计算执行名单、个人分工、通知人数及下一轮次，已变化的预览失效。任务操作不能指定其他身份、绕过预览或附带确认字段。
+
+关闭返回 404，身份或会话失效返回 401，权限或来源错误返回 403，其他人的草稿不可见。每人最多同时等待 20 项，超额返回 429。冲突返回 409，须重新核对。状态为 pending、declined、expired 或 done，只有 done 表示执行成功。网络异常先用原编号查回执。
+
+## 组合与个人业务预览
+
+[业务模型](../web/src/lib/mcp-business.ts) 描述工作记录、通知、课程和组合草稿。[扩展操作](../web/src/lib/mcp-extended.ts) 描述小组管理和整表导入。权限响应列出确认渠道、组合上限和可用扩展。综合编辑 replaceTask 由发布者明确提供完整名单、分工与要求附件，需核对是否产生新轮次。
+
+一次 workflow 接受 2 至 8 个独立步骤。确认前重新验证所有步骤，提交前再检查发起和确认会话及有效期。业务记录与回执在同一数据库事务中写入，失败整组回滚。文件传输、主动清理和外部通知投递不在组合事务内。
+
+`GET /api/task-files` 可按 offset 获取本人未关联文件，每页最多 50 项，也可按 id 精确复核。删除前重新核对归属和绑定状态。教务同步继续使用本人接口，独立终端拉取后只形成待核对的整表草稿。

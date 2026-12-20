@@ -178,9 +178,8 @@ export async function getOwnWork(id: number, actor: CurrentMember) {
 }
 export async function createWork(
   input: z.infer<typeof workCreateSchema>,
-  actor: CurrentMember,
-) {
-  return db.transaction(async (tx) => {
+  actor: CurrentMember, outer?: TaskTx) {
+  return (outer ?? db).transaction(async (tx) => {
     await actorValid(tx, actor);
     const now = new Date();
     const [record] = await tx
@@ -199,9 +198,8 @@ export async function createWork(
 export async function updateWork(
   id: number,
   input: z.infer<typeof workUpdateSchema>,
-  actor: CurrentMember,
-) {
-  return db.transaction(async (tx) => {
+  actor: CurrentMember, outer?: TaskTx) {
+  return (outer ?? db).transaction(async (tx) => {
     await actorValid(tx, actor);
     const record = await ownRecord(tx, id, actor, true);
     checkRevision(record, input.expectedRevision);
@@ -224,9 +222,8 @@ export async function updateWork(
 export async function deleteWork(
   id: number,
   revision: number,
-  actor: CurrentMember,
-) {
-  return db.transaction(async (tx) => {
+  actor: CurrentMember, outer?: TaskTx) {
+  return (outer ?? db).transaction(async (tx) => {
     await actorValid(tx, actor);
     const record = await ownRecord(tx, id, actor, true);
     checkRevision(record, revision);

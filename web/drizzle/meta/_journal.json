@@ -120,6 +120,13 @@
       "when": 1797607296836,
       "tag": "0016_wechat_reminders",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "7",
+      "when": 1797744000000,
+      "tag": "0017_mcp_operations",
+      "breakpoints": true
     }
   ]
 }
