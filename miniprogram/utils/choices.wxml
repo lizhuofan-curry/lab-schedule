@@ -1,0 +1,18 @@
+<view wx:if="{{choice}}" class="sheetLayer">
+  <view class="sheetShade" bindtap="closeChoices" catchtouchmove="preventScroll"></view>
+  <view class="sheetPanel">
+    <view class="line sheetHead">
+      <text>{{choice.title}}</text>
+      <text class="sheetClose" aria-role="button" bindtap="closeChoices">取消</text>
+    </view>
+    <input wx:if="{{choice.searchable}}" class="sheetSearch" placeholder="搜索成员姓名" bindinput="searchMembers" maxlength="64" confirm-type="search"/>
+    <scroll-view scroll-y class="sheetList" style="height:{{choice.searchable || choice.options.length > 5 ? 500 : choice.options.length * 100}}rpx">
+      <view wx:if="{{!choice.options.length}}" class="sheetNone">没有匹配的成员</view>
+      <view wx:for="{{choice.options}}" wx:key="i" class="sheetRow {{item.selected?'sheetActive':''}}"
+        data-index="{{index}}" data-member-index="{{item.i}}" bindtap="chooseOption" aria-role="button" aria-label="{{item.label}}{{item.selected?'，已选中':''}}">
+        <text class="sheetName">{{item.label}}</text>
+        <text wx:if="{{item.selected}}" class="sheetTick">✓</text>
+      </view>
+    </scroll-view>
+  </view>
+</view>

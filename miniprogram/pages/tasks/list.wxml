@@ -5,7 +5,7 @@
     <view bindtap="viewMode" data-mode="list" class="{{!calendar?'on':''}}">列表</view>
     <view bindtap="viewMode" data-mode="calendar" class="{{calendar?'on':''}}">任务日历</view>
   </view>
-  <input value="{{query}}" placeholder="搜索任务或发布者" bindinput="search" />
+  <input value="{{query}}" placeholder="搜索任务或发布者" bindinput="search" confirm-type="search" bindconfirm="search" />
   <view class="tabs">
     <view wx:for="{{guest?['全部','进行中']:['全部','进行中','我执行的','我发布的']}}" wx:key="*this"  data-i="{{index}}" bindtap="select" class="{{filter===index?'on':''}}">{{item}}</view>
   </view>

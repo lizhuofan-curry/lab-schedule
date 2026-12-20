@@ -1,0 +1,13 @@
+.sheetLayer,.sheetShade{position:fixed;top:0;bottom:0;left:0;right:0}
+.sheetLayer{z-index:2000;display:flex;align-items:flex-end;justify-content:center}
+.sheetShade{background:rgba(17,32,60,.34)}
+.sheetPanel{position:relative;background:#fff;border-radius:36rpx 36rpx 0 0;width:100%;max-width:560px;padding:6rpx 28rpx calc(20rpx + env(safe-area-inset-bottom));box-sizing:border-box}
+.sheetHead{font-weight:600;font-size:32rpx;padding:0 14rpx}
+.sheetClose{padding:26rpx 0 26rpx 28rpx;color:#526687;font-size:28rpx;font-weight:400}
+.sheetList{display:block;max-height:54vh}
+.sheetRow{display:flex;align-items:center;min-height:100rpx;gap:18rpx;padding:18rpx 22rpx;border-radius:18rpx;line-height:1.5}
+.sheetName{flex:1;min-width:0;white-space:normal;word-break:break-all}
+.sheetActive,.sheetRow:active{color:#2957bc;background:#eef3ff;font-weight:600}
+.sheetTick{flex:none}
+.sheetSearch{margin:0 0 14rpx;height:80rpx;background:#f5f7fc}
+.sheetNone{padding:40rpx 16rpx;color:#63748e;text-align:center;font-size:27rpx}

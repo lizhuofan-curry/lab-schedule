@@ -1,41 +1,52 @@
 @import "../pages/tasks/common.wxss";
-.weekTitle,.summary,.days,.lesson{display:flex;align-items:center}
-.weekTitle text,.summary text{margin-left:auto;font-size:24rpx;font-weight:400}
-.week{background:linear-gradient(115deg,#2446a1,#4169d5);color:white;border-radius:36rpx;margin-top:32rpx;padding:36rpx 24rpx}
-.weekTitle{font-size:42rpx;font-weight:600;padding:0 12rpx}
-.days{margin-top:34rpx;justify-content:space-between}
-.day{width:82rpx;text-align:center;padding:16rpx 0;border-radius:24rpx;font-weight:600;font-size:34rpx}
-.day text{display:block;font-size:24rpx;font-weight:400;margin-bottom:14rpx;opacity:.85}
+@import "./choices.wxss";
+.page{padding-bottom:calc(166rpx + env(safe-area-inset-bottom))}
+.plannerHead{min-height:80rpx}
+.plannerHead .muted{max-width:55%;text-align:right}
+.selectTitle,.termSwitch{display:flex;align-items:center;gap:18rpx;min-width:0;min-height:76rpx}
+.selectTitle .caret{color:#365cb5;width:16rpx;height:16rpx;border-width:0 4rpx 4rpx 0}
+.manage{flex:none;color:#3158bb;font-size:29rpx;font-weight:600;padding:15rpx 4rpx 15rpx 26rpx}
+.termSwitch{width:fit-content;max-width:100%;font-size:27rpx;color:#536783;min-height:68rpx;gap:14rpx}
+.termSwitch text{min-width:0}
+.freeMembers{margin:20rpx 0}
+.add,.chip{color:#3054a0;font-size:26rpx}
+.add{font-weight:600;padding:16rpx 4rpx;flex:none}
+.chip{display:inline-block;max-width:calc(100% - 12rpx);background:#e5ecfb;border-radius:24rpx;padding:12rpx 20rpx;margin:0 12rpx 12rpx 0}
+.weekTitle,.summary,.days,.nav,.lesson{display:flex;align-items:center}
+.weekTitle,.summary{gap:18rpx;flex-wrap:wrap;font-size:34rpx;font-weight:600}
+.weekTitle text,.summary text{margin-left:auto;font-size:25rpx;font-weight:400}
+.week{background:linear-gradient(115deg,#2446a1,#4169d5);color:white;border-radius:32rpx;margin:16rpx 0 26rpx;padding:30rpx 24rpx 12rpx;box-shadow:0 12rpx 28rpx #2544961c;font-variant-numeric:tabular-nums}
+.weekTitle{font-size:38rpx;padding:0 12rpx}
+.days{margin-top:24rpx;justify-content:space-between}
+.day{width:12.8%;text-align:center;padding:14rpx 0;border-radius:22rpx;font-weight:600;font-size:34rpx}
+.day text{display:block;font-size:25rpx;font-weight:400;margin-bottom:8rpx;opacity:.9}
 .active{background:white;color:#284fae}
-.summary{font-size:34rpx;font-weight:600;margin:48rpx 4rpx 22rpx}
+.nav{margin-top:14rpx;font-size:27rpx;justify-content:space-between}
+.nav view{padding:18rpx 14rpx}
+.off{opacity:.45;pointer-events:none}
+.summary{margin:34rpx 4rpx 18rpx}
 .summary text,.lesson view view,.empty{color:#63748e;font-weight:400;font-size:26rpx}
-.lesson,.empty{background:white;border-radius:26rpx;padding:34rpx;margin-bottom:20rpx}
+.lesson,.empty{background:white;border-radius:26rpx;padding:30rpx;margin-bottom:18rpx}
 .lesson{font-size:32rpx;font-weight:600}
-.lesson view view{margin-top:10rpx}
-.time{width:136rpx;font-variant-numeric:tabular-nums}
-.info{padding-left:26rpx;border-left:7rpx solid #5275db}
+.lesson view view{margin-top:6rpx}
+.time{flex:none;width:132rpx;font-variant-numeric:tabular-nums}
+.info{flex:1;min-width:0;padding-left:26rpx;border-left:7rpx solid #5275db}
 .teal{border-color:#22a79a}
-.empty{text-align:center;padding:70rpx 0}
-.picker{border-radius:22rpx;padding:26rpx 30rpx}
-.picker text{color:#375abc;font-size:26rpx}
-.nav{margin:24rpx 8rpx -16rpx;font-size:26rpx}
-.nav view{padding:16rpx}
-.off{opacity:.35;pointer-events:none}
-.error{color:#aa3645;text-align:center;margin:30rpx 0}
-.info{flex:1;word-break:break-all}
-.week{margin:22rpx 0;padding-bottom:30rpx}
-.add,.chip{color:#3054a0;font-size:26rpx;padding:20rpx}
-.chip{display:inline-block;background:#e5ecfb;border-radius:24rpx;padding:12rpx 20rpx;margin:0 12rpx 12rpx 0}
-.line{margin-bottom:24rpx}
-.line .muted{max-width:50%;text-align:right}
-.picker{display:flex;align-items:center;justify-content:space-between;font-weight:600;gap:16rpx}
-.picker text{flex:none}
-.nav{display:flex;justify-content:space-between;align-items:center}
-.week{box-shadow:0 14rpx 30rpx #25449620}
-.weekTitle text{font-variant-numeric:tabular-nums}
-.day{font-variant-numeric:tabular-nums}
-.summary{margin-top:38rpx}
-.hint{text-align:center}
-.add{font-weight:600}
-
-.page{padding-bottom:166rpx;padding-bottom:calc(166rpx + env(safe-area-inset-bottom))}
+.empty{text-align:center;padding:60rpx 20rpx}
+.error{text-align:center}
+.lesson .info .lessonName{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:6rpx 14rpx;margin:0;color:#192b49;font-weight:600;font-size:32rpx}
+.lessonName text{min-width:0;max-width:100%}
+.lessonState{font-size:24rpx;font-weight:400;color:#687992}
+.inClass{background:#f0f5ff;box-shadow:inset 0 0 0 2rpx #b6caf5}
+.inClass .info{border-color:#3158bb}
+.lessonState.live,.lessonState.soon{color:#2751b4;font-weight:600}
+.lessonState.live{background:#3158bb;color:white;padding:4rpx 14rpx;border-radius:22rpx}
+.freeTools,.duration,.weekSlot{display:flex;flex-wrap:wrap;gap:10rpx 16rpx;align-items:center;justify-content:space-between}
+.duration,.freeLink,.weekSlot{font-size:27rpx;min-height:76rpx;line-height:1.5}
+.freeLink{display:flex;align-items:center;color:#3158bb;font-weight:600;padding:0 6rpx}
+.duration{padding:0 22rpx;border-radius:18rpx;background:#e7eefc;color:#284e9a}
+.weekResults{margin:14rpx 0 24rpx;background:white;border-radius:26rpx;padding:18rpx 26rpx 24rpx;font-weight:600}
+.weekResults .muted{font-size:24rpx;font-weight:400;margin-top:8rpx}
+.weekSlot{border-top:1rpx solid #e5ebf4;font-weight:500;font-variant-numeric:tabular-nums}
+.weekSlot text:last-child{color:#08796d}
+.freeTools+.summary,.weekResults+.summary{margin-top:16rpx}

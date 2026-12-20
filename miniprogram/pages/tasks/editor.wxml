@@ -7,9 +7,9 @@
       <input disabled="{{busy || blocked}}" placeholder="任务标题" maxlength="120" value="{{title}}" data-field="title" bindinput="input"/>
       <textarea disabled="{{busy || blocked}}" placeholder="任务要求和交付标准" maxlength="20000" value="{{description}}" data-field="description" bindinput="input"/>
       <view class="sub">截止时间 · 北京时间</view>
-      <view class="line">
-        <picker disabled="{{busy || blocked}}" mode="date" value="{{day}}" data-field="day" bindchange="input"><view class="tag">{{day||'选择日期（可选）'}}</view></picker>
-        <picker disabled="{{busy || blocked}}" wx:if="{{day}}" mode="time" value="{{time}}" data-field="time" bindchange="input"><view class="tag">{{time}}</view></picker>
+      <view class="line deadline">
+        <picker disabled="{{busy || blocked}}" mode="date" value="{{day}}" data-field="day" bindchange="input"><view class="tag">{{day||'选择日期（可选）'}} ⌄</view></picker>
+        <picker disabled="{{busy || blocked}}" wx:if="{{day}}" mode="time" value="{{time}}" data-field="time" bindchange="input"><view class="tag">{{time}} ⌄</view></picker>
         <text wx:if="{{day}}" bindtap="clearDay">清除</text>
       </view>
       <view wx:for="{{existing}}" wx:key="id" class="muted">保留附件 · {{item.name}}</view>

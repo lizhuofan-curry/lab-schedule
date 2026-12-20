@@ -16,7 +16,7 @@
   <view wx:if="{{blocked && !canCheck && !confirmedNote}}" class="warn">请返回列表重新打开任务，核对最新结果。</view>
   <block wx:if="{{d}}">
     <view class="line">
-      <picker disabled="{{busy || blocked}}" range="{{rounds}}" bindchange="switchRound"><view class="tag">第 {{d.number}} 轮 ⌄</view></picker>
+      <picker disabled="{{busy || blocked || rounds.length<2}}" range="{{rounds}}" value="{{roundIndex}}" bindchange="switchRound"><view class="tag">第 {{d.number}} 轮{{rounds.length>1?" ⌄":""}}</view></picker>
       <text class="green">{{d.label}}</text>
     </view>
     <view class="title">{{d.title}}</view>
@@ -32,7 +32,7 @@
       <view wx:if="{{d.announcement}}" class="muted">{{d.claimsOpen?'开放领取':'领取已关闭'}} · {{d.capacity?d.capacity+' 人上限':'不限人数'}}</view>
       <view wx:if="{{d.excluded}}" class="warn">已排除 {{d.excluded}}</view>
       <view wx:for="{{d.people}}" wx:key="id" class="person">
-        <view class="line">{{item.name}}<text class="muted">{{item.progress}}</text></view>
+        <view class="line"><text>{{item.name}}</text><text class="muted progress">{{item.progress}}</text></view>
         <text wx:if="{{item.job}}" class="body">{{item.job}}</text>
       </view>
       <button wx:if="{{d.claim && !blocked}}" data-action="claim" bindtap="action" disabled="{{busy}}">领取任务</button>
@@ -47,7 +47,7 @@
     </view>
     <view class="sub">成果记录 · {{d.submissions.length}}</view>
     <view class="card" wx:for="{{d.submissions}}" wx:key="id">
-      <view class="line">{{item.name}} · 第 {{item.version}} 版<text class="tag">{{item.status}}</text></view>
+      <view class="line"><text>{{item.name}} · 第 {{item.version}} 版</text><text class="tag">{{item.status}}</text></view>
       <view class="hint">{{item.date}}</view>
       <text selectable class="body">{{item.body}}</text>
       <view class="link" wx:for="{{item.links}}" wx:for-item="url" wx:key="*this" data-url="{{url}}" bindtap="copy">复制链接 · {{url}}</view>

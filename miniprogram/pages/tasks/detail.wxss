@@ -2,3 +2,6 @@
 .attachment{display:flex;align-items:center;gap:18rpx;background:#f2f6ff;margin-top:16rpx;padding:22rpx 16rpx;border-radius:18rpx;color:#2a52b6;font-size:25rpx}
 .kind{font-weight:700;font-size:21rpx}
 .filename{flex:1;color:#1a3357;font-size:27rpx}
+.attachment .kind{max-width:20%;word-break:break-all}
+.filename{min-width:0;word-break:break-all}
+.attachment>text:last-child,.card .line .tag,.progress{flex:none;max-width:45%}

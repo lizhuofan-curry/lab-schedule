@@ -1,45 +1,70 @@
-<view class="page">
-  <view class="line"><view class="heading">{{tab ? '共同空闲' : '成员课表'}}</view><text class="muted">{{term}}</text></view>
-    <block>
-      <picker range="{{names}}" value="{{member}}" bindchange="choose" disabled="{{busy}}">
-        <view class="picker">{{names[member]}} <text>切换成员 ⌄</text></view>
+<view class="page" bindtouchstart="startSwipe" bindtouchend="endSwipe">
+  <view class="line plannerHead">
+    <view wx:if="{{tab}}" class="heading">共同空闲</view>
+    <view wx:else class="heading selectTitle" aria-role="button" aria-label="切换课表成员，当前{{names[member]}}" bindtap="openMembers">
+      <text class="selectLabel">{{ownTerm?'我的课表':names[member]?names[member]+'的课表':'成员课表'}}</text>
+      <view wx:if="{{names.length}}" class="caret"></view>
+    </view>
+    <text wx:if="{{ownTerm && term}}" class="manage" bindtap="manage">导入检查</text>
+    <text wx:elif="{{tab}}" class="muted">{{term}}</text>
+  </view>
+  <view wx:if="{{!tab}}" class="termSwitch">{{term}}</view>
+  <block wx:if="{{tab === 1}}">
+    <view class="line freeMembers">
+      <view class="selectField" bindtap="openMembers" aria-role="button">
+        <text class="selectLabel">{{names[member] || '选择成员'}}</text><view class="caret"></view>
+      </view>
+      <text class="add" data-mode="extra" bindtap="openMembers">＋ 添加成员 · {{extra.length + 1}} 人</text>
+    </view>
+    <view class="chip" wx:for="{{extra}}" wx:key="*this" data-value="{{item}}" bindtap="removeExtra">{{names[item]}} ×</view>
+  </block>
+  <include src="./choices.wxml"/>
+  <view class="week" wx:if="{{days.length}}">
+    <view class="weekTitle">第 {{week}} 周<text>{{days[0].date}} – {{days[6].date}}</text></view>
+    <view class="days">
+      <view wx:for="{{days}}" wx:key="date" class="day {{selected === index ? 'active' : ''}}" data-index="{{index}}" bindtap="selectDay" aria-role="button" aria-label="{{item.date}}">
+        <text>{{item.label}}</text><view>{{item.day}}</view>
+      </view>
+    </view>
+    <view class="nav">
+      <view data-step="-1" bindtap="move" class="{{week === 1 ? 'off' : ''}}">‹ 上周</view>
+      <view data-step="0" bindtap="move">{{current > total || 1 > current ? '学期外' : '今天'}}</view>
+      <view data-step="1" bindtap="move" class="{{week === total ? 'off' : ''}}">下周 ›</view>
+    </view>
+  </view>
+  <view wx:if="{{busy}}" class="empty">正在同步…</view>
+  <view wx:elif="{{error}}" class="error" bindtap="refresh">{{error}} · 点击重试</view>
+  <block wx:elif="{{tab === 0}}">
+    <view class="summary">{{days[selected].date}}<text>{{lessons.length}} 门课</text></view>
+    <view wx:for="{{lessons}}" wx:key="id" class="lesson {{item.current?'inClass':''}}">
+      <view class="time">{{item.time}}<view>{{item.end}}</view></view>
+      <view class="info {{index % 2 ? 'teal' : ''}}"><view class="lessonName"><text>{{item.name}}</text><text wx:if="{{item.status}}" class="lessonState {{item.current?'live':item.next?'soon':''}}">{{item.status}}</text></view><view>{{item.room}}</view></view>
+    </view>
+    <view wx:if="{{!lessons.length}}" class="empty">当天暂无课程，换一天看看吧</view>
+  </block>
+  <block wx:else>
+    <view class="freeTools">
+      <picker range="{{['不限时长','至少 30 分钟','至少 60 分钟','至少 90 分钟','至少 120 分钟']}}" value="{{minIndex}}" bindchange="setMinimum">
+        <view class="duration">{{minimum?'至少 '+minimum+' 分钟':'不限时长'}}<view class="caret"></view></view>
       </picker>
-      <block wx:if="{{tab === 1}}">
-        <picker range="{{names}}" bindchange="pickExtra" disabled="{{busy}}">
-          <view class="add">＋ 添加成员 · 已选 {{extra.length + 1}} 人</view>
-        </picker>
-        <view class="chip" wx:for="{{extra}}" wx:key="*this" data-value="{{item}}" bindtap="removeExtra">{{names[item]}} ×</view>
+      <view class="freeLink" aria-role="button" bindtap="toggleWeek">{{weekError?'重新查找':weekOpen?'收起推荐':'查找本周最佳时段'}}</view>
+    </view>
+    <view wx:if="{{weekOpen}}" class="weekResults">
+      <view class="muted" wx:if="{{weekLoading}}">正在查找本周空闲时段…</view>
+      <view class="warn" wx:elif="{{weekError}}" bindtap="toggleWeek">{{weekError}}</view>
+      <view class="muted" wx:elif="{{!suggestions.length}}">所选周内没有符合条件的未来时段</view>
+      <block wx:else>
+        <view class="freeTools"><text>第 {{week}} 周 · 推荐时段</text><text class="muted">长按时段复制</text></view>
+        <view class="weekSlot" wx:for="{{suggestions}}" wx:key="iso" bindtap="chooseSlot" data-index="{{item.index}}" catchlongpress="holdSlot" data-weekly="yes" data-slot="{{index}}" aria-role="button">
+          <text>{{item.date}}</text><text>{{item.startTime}} – {{item.endTime}}</text><text>{{item.durationMinutes}} 分钟</text>
+        </view>
+        <view class="muted">每天取最长一段，按净空闲时长排序</view>
       </block>
-      <view class="week" wx:if="{{days.length}}">
-        <view class="weekTitle">第 {{week}} 周<text>{{days[0].date}} – {{days[6].date}}</text></view>
-        <view class="days">
-          <view wx:for="{{days}}" wx:key="date" class="day {{selected === index ? 'active' : ''}}" data-index="{{index}}" bindtap="selectDay" aria-role="button" aria-label="{{item.date}}">
-            <text>{{item.label}}</text><view>{{item.day}}</view>
-          </view>
-        </view>
-        <view class="nav">
-          <view data-step="-1" bindtap="move" class="{{week === 1 ? 'off' : ''}}">‹ 上周</view>
-          <view data-step="0" bindtap="move">{{current > total || 1 > current ? '学期外' : '今天'}}</view>
-          <view data-step="1" bindtap="move" class="{{week === total ? 'off' : ''}}">下周 ›</view>
-        </view>
-      </view>
-    </block>
-    <view wx:if="{{busy}}" class="empty">正在同步…</view>
-    <view wx:elif="{{error}}" class="error" bindtap="refresh">{{error}} · 点击重试</view>
-    <block wx:elif="{{tab === 0}}">
-      <view class="summary">{{days[selected].date}}<text>{{lessons.length}} 门课</text></view>
-      <view wx:for="{{lessons}}" wx:key="id" class="lesson">
-        <view class="time">{{item.time}}<view>{{item.end}}</view></view>
-        <view class="info {{index % 2 ? 'teal' : ''}}">{{item.name}}<view>{{item.room}}</view></view>
-      </view>
-      <view wx:if="{{!lessons.length}}" class="empty">当天暂无课程，换一天看看吧</view>
-    </block>
-    <block wx:else>
-      <view class="summary">{{days[selected].date}}<text>共同空闲 · 按课表计算</text></view>
-      <view wx:for="{{ranges}}" wx:key="startPeriod" class="lesson">
-        <view class="info teal">{{item.startTime}} – {{item.endTime}}<view>第 {{item.startPeriod === item.endPeriod ? item.startPeriod : item.startPeriod + '–' + item.endPeriod}} 节 · 净空闲 {{item.durationMinutes}} 分钟</view></view>
-      </view>
-      <view wx:if="{{!ranges.length}}" class="empty">当天没有共同空闲节次</view>
-    </block>
-    <view class="hint">只读模式 · 下拉刷新</view>
+    </view>
+    <view class="summary">{{days[selected].date}}<text>按课表计算{{ranges.length && !suggestions.length?' · 长按时段复制':''}}</text></view>
+    <view wx:for="{{ranges}}" wx:key="startPeriod" class="lesson" catchlongpress="holdSlot" data-slot="{{index}}">
+      <view class="info teal">{{item.startTime}} – {{item.endTime}}<view>第 {{item.startPeriod === item.endPeriod ? item.startPeriod : item.startPeriod + '–' + item.endPeriod}} 节 · 净空闲 {{item.durationMinutes}} 分钟</view></view>
+    </view>
+    <view wx:if="{{!ranges.length}}" class="empty">{{minimum?'当天没有符合时长的空闲时段':'当天没有共同空闲节次'}}</view>
+  </block>
 </view>
