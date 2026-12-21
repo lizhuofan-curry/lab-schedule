@@ -47,7 +47,7 @@ function detail(t, number, user) {
     }),
     submissions:submissions.map(s=>{
       const newest=latest.get(s.subjectKey)===s
-      const valid=r.delivery==='shared'||active.some(m=>subject(m)===s.subjectKey)
+      const valid=active.some(m=>subject(m)===s.subjectKey)
       return {id:s.id, name:s.authorName, version:s.version, date:date(s.createdAt),
         review:publisher && ongoing && newest && valid && s.status==='pending',
         status:reviews[s.status]+(!newest?' · 历史版':!valid?' · 历史成员':''),

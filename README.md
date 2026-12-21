@@ -11,6 +11,7 @@
   <p>
     <a href="https://schedule.henubci.cn">打开网页版</a> ·
     <a href="https://github.com/lizhuofan-curry/lab-schedule/releases/tag/wechat-v1.0.4-preview.1">微信小程序预览包</a> ·
+    <a href="https://github.com/lizhuofan-curry/HenuBCI-MCP">AI 客户端与终端</a> ·
     <a href="#local">本地运行</a> ·
     <a href="docs/04-DEPLOYMENT.md">自托管部署</a> ·
     <a href="CONTRIBUTING.md">参与贡献</a>

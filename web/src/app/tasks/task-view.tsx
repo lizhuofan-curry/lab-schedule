@@ -23,6 +23,7 @@ import {
   taskDate,
   taskStatusLabels,
   taskSubject,
+  reviewableVersions,
 } from "@/lib/task-rules";
 import { MAX_TASK_FILE_BYTES, TASK_FILE_ACCEPT } from "@/lib/task-file-rules";
 import type { TaskCreate, TaskCommand } from "@/lib/task-schema";
@@ -988,17 +989,12 @@ export function TaskDetailView({
     .sort((a, b) => Number(b.studentId === person.studentId) - Number(a.studentId === person.studentId));
   const publisher = data.publisherId === person.studentId;
   const submissions = data.submissions.filter((s) => s.roundId === r.id);
-  const latest = submissions.filter(
-    (s) =>
-      !submissions.some(
-        (o) => o.subjectKey === s.subjectKey && o.version > s.version,
-      ),
-  );
   const subjects = active.map((p) =>
     taskSubject(delivery, p.studentId, p.generation),
   );
+  const { latest, pending } = reviewableVersions(submissions, subjects, publisher && ongoing);
   const passed =
-    delivery === "shared"
+    delivery === "shared" && subjects.length > 0
       ? latest.some((s) => s.subjectKey === "shared" && s.status === "approved")
         ? 1
         : 0
@@ -1286,14 +1282,8 @@ export function TaskDetailView({
         )}
         {submissions.map((s) => {
           const isLatest = latest.some((v) => v.id === s.id);
-          const currentSubject =
-            delivery === "shared" || subjects.includes(s.subjectKey);
-          const reviewable =
-            publisher &&
-            ongoing &&
-            isLatest &&
-            currentSubject &&
-            s.status === "pending";
+          const currentSubject = subjects.includes(s.subjectKey);
+          const reviewable = pending.includes(s);
           return (
             <article className="task-submission" key={s.id}>
               <header>

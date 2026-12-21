@@ -332,3 +332,33 @@ test('获取本人学号时离开页面，重新显示也不继续教务认证',
   assert.equal(p.password,'')
   assert.equal(calls,0)
 })
+
+test('组会优先使用新版分段，空集合不能退回旧接口，老站保留原数据',()=>{
+  const {readDay}=require('../miniprogram/utils/free-week')
+  const value={semester:term,days:[{ranges:[range],meetingRanges:[]}]}
+  assert.deepEqual(readDay(value,term,1,0,term.startDate),[])
+  delete value.days[0].meetingRanges
+  assert.deepEqual(readDay(value,term,1,0,term.startDate),[range])
+  const current={...range,netMinutes:135,elapsedMinutes:165}
+  const picked=recommend([{iso:'2027-01-01',index:0,ranges:[current]}],periods,90,Date.parse('2027-01-01T00:10:00Z'))
+  assert.equal(picked[0].netMinutes,90)
+  assert.equal(picked[0].elapsedMinutes,110)
+})
+
+test('北京时间刚好开课可用，开课后一秒不再算完整节次',()=>{
+  const days=[{iso:'2027-01-01',index:0,ranges:[range]}]
+  const start=Date.parse('2027-01-01T00:00:00Z')
+  assert.equal(recommend(days,periods,90,start)[0].durationMinutes,135)
+  assert.equal(recommend(days,periods,90,start+1000)[0].durationMinutes,90)
+})
+
+test('老站按原始节次断开午休，缺失节次不能生成错误推荐',()=>{
+  const {readDay,matches}=require('../miniprogram/utils/free-week')
+  const raw={semester:term,periods:[periods[0],{...periods[1],startTime:'13:00',endTime:'13:45'}],
+    days:[{ranges:[{startPeriod:1,endPeriod:2,durationMinutes:90}]}]}
+  const slots=readDay(raw,term,1,0,term.startDate)
+  assert.deepEqual(slots.map(r=>r.durationMinutes),[45,45])
+  assert.deepEqual(matches(slots,90),[])
+  raw.periods.pop()
+  assert.throws(()=>readDay(raw,term,1,0,term.startDate))
+})

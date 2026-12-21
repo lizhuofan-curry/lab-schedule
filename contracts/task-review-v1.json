@@ -1,0 +1,9 @@
+[
+  {"name":"退回后重交只验新版","active":[[2,1]],"rows":[[21,"member:2:1",2,"pending"],[20,"member:2:1",1,"returned"]],"pending":[21],"submit":true},
+  {"name":"过期的待验版本不可验","active":[[2,1]],"rows":[[20,"member:2:1",1,"pending"],[21,"member:2:1",2,"approved"]],"pending":[],"submit":false},
+  {"name":"退出后重入不继承旧成员成果","active":[[2,2]],"rows":[[20,"member:2:1",1,"pending"]],"pending":[],"submit":true},
+  {"name":"共同交付全员退出","shared":true,"active":[],"rows":[[31,"shared",1,"pending"]],"pending":[],"submit":false},
+  {"name":"共同交付有效名单","shared":true,"active":[[2,1],[3,1]],"rows":[[32,"shared",2,"pending"]],"pending":[32],"submit":true},
+  {"name":"历史轮次","history":true,"active":[[2,1]],"rows":[[20,"member:2:1",1,"pending"]],"pending":[],"submit":false},
+  {"name":"已撤销","status":"cancelled","active":[[2,1]],"rows":[[20,"member:2:1",1,"pending"]],"pending":[],"submit":false}
+]

@@ -8,6 +8,7 @@ import { SelectControl } from "@/components/form-controls";
 import { memberGradeLabels, type MemberGrade } from "@/lib/member-grade";
 import type { ScheduleMember } from "@/lib/schedule-service";
 import type { SchedulePeriod, ScheduleSemester } from "@/lib/schedule-types";
+import { compatibleRanges, teachingDay } from "@/lib/availability-types";
 import { weekdays } from "@/lib/schedule-types";
 
 type SearchMode = "person" | "time" | "group";
@@ -17,12 +18,14 @@ type AvailabilityDay = {
   date: string;
   week: number;
   weekday: number;
+  meetingRanges?: AvailabilityDay["ranges"];
   ranges: Array<{
     startPeriod: number;
     endPeriod: number;
     startTime: string;
     endTime: string;
     durationMinutes: number;
+    elapsedMinutes?: number;
   }>;
   freeStudentIdsForWindow: number[];
 };
@@ -58,8 +61,8 @@ export function AvailabilityView({ members, savedGroups, initialGroupId, semeste
   const [personId, setPersonId] = useState<number | null>(members[0]?.id ?? null);
   const [selected, setSelected] = useState<number[]>(initialGroup?.studentIds ?? members.map((member) => member.id));
   const [selectedGroupId, setSelectedGroupId] = useState<number | null>(initialGroup?.id ?? null);
-  const [weekday, setWeekday] = useState(() => getISODay(new Date()));
-  const [week, setWeek] = useState(() => Math.max(1, Math.min(semester.weekCount, Math.floor(differenceInCalendarDays(new Date(), parseISO(semester.startDate)) / 7) + 1)));
+  const [weekday, setWeekday] = useState(() => getISODay(parseISO(teachingDay())));
+  const [week, setWeek] = useState(() => Math.max(1, Math.min(semester.weekCount, Math.floor(differenceInCalendarDays(parseISO(teachingDay()), parseISO(semester.startDate)) / 7) + 1)));
   const [minimumMinutes, setMinimumMinutes] = useState(45);
   const [allDay, setAllDay] = useState(false);
   const [startTime, setStartTime] = useState("14:00");
@@ -96,9 +99,13 @@ export function AvailabilityView({ members, savedGroups, initialGroupId, semeste
     }).then(async (response) => {
       const payload = await response.json();
       if (!response.ok) throw new Error(payload.message ?? "查询失败，请稍后重试。");
-      setResult(payload.data);
+      if (controller.signal.aborted) return;
+      const data: AvailabilityResult = payload.data;
+      setResult({ ...data, days: data.days.map(day => ({
+        ...day, meetingRanges: mode === "time" ? [] : compatibleRanges(day, data.periods, minimumMinutes),
+      })) });
     }).catch((reason: Error) => {
-      if (reason.name !== "AbortError") {
+      if (!controller.signal.aborted && reason.name !== "AbortError") {
         setResult(null);
         setError(reason.message);
       }
@@ -118,7 +125,7 @@ export function AvailabilityView({ members, savedGroups, initialGroupId, semeste
   const freeWindowCount = result?.days.reduce((total, day) => total + day.freeStudentIdsForWindow.length, 0) ?? 0;
 
   return <AppShell currentUser={currentUser} guest={guest}>
-    <PageHeader eyebrow={guest ? "游客只读访问" : "MVP-B · 灵活检索"} title="查找空闲时间" description="按成员、时间段或参与人群检索数据库中的真实课表。空闲时长只计算上课节次，不把课间休息算进去。" />
+    <PageHeader eyebrow={guest ? "游客只读访问" : "MVP-B · 灵活检索"} title="查找空闲时间" description="按成员、时间段或参与人群检索数据库中的真实课表。空闲时长只计算上课节次，不把课间休息算进去，间隔超过 20 分钟分段。" />
 
     <div className="availability-mode-tabs" role="tablist" aria-label="选择检索方式">
       {(Object.keys(modeCopy) as SearchMode[]).map((item) => <button key={item} role="tab" aria-selected={mode === item} className={mode === item ? "active" : ""} onClick={() => { setMode(item); setError(""); setLoading(true); }}>
@@ -162,13 +169,14 @@ export function AvailabilityView({ members, savedGroups, initialGroupId, semeste
         {queryIds.length > 0 && loading && <div className="empty-result"><Clock3 size={28} /><strong>正在读取课表…</strong><p>查询范围较大时可能需要稍等片刻。</p></div>}
         {queryIds.length > 0 && !loading && error && <div className="form-error" role="alert">{error}</div>}
         {queryIds.length > 0 && !loading && result && <>
-          <div className="result-summary"><span className="result-icon"><CalendarDays size={24} /></span><div><span className="eyebrow">{weekdays[weekday - 1]} · 第 {week} 周</span><h2>{mode === "time" ? `找到 ${freeWindowCount} 人次空闲` : `找到 ${result.days.reduce((total, day) => total + day.ranges.length, 0)} 个可用时段`}</h2><p>{mode === "person" ? `正在查看 ${selectedPerson?.name ?? "所选成员"} 的空闲时间。` : mode === "time" ? (allDay ? "要求当天全部节次无课。" : `要求 ${startTime}–${endTime} 全程空闲。`) : `${queryIds.length} 位成员必须同时空闲。`}</p></div></div>
+          <div className="result-summary"><span className="result-icon"><CalendarDays size={24} /></span><div><span className="eyebrow">{weekdays[weekday - 1]} · 第 {week} 周</span><h2>{mode === "time" ? `找到 ${freeWindowCount} 人次空闲` : `找到 ${result.days.reduce((total, day) => total + (day.meetingRanges ?? day.ranges).length, 0)} 个可用时段`}</h2><p>{mode === "person" ? `正在查看 ${selectedPerson?.name ?? "所选成员"} 的空闲时间。` : mode === "time" ? (allDay ? "要求当天全部节次无课。" : `要求 ${startTime}–${endTime} 全程空闲。`) : `${queryIds.length} 位成员必须同时空闲。`}</p></div></div>
 
           <div className="availability-day-list">{result.days.map((day) => {
+            const slots = day.meetingRanges ?? day.ranges;
             const freeMembers = day.freeStudentIdsForWindow.map((id) => memberById.get(id)).filter(Boolean);
             return <article className="availability-day" key={day.date}>
-              <header><div><strong>{formatDate(day.date)} · {weekdays[day.weekday - 1]}</strong><span>第 {day.week} 周</span></div>{mode !== "time" && <span>{day.ranges.length} 段空闲</span>}</header>
-              {mode === "time" ? (freeMembers.length ? <div className="free-member-grid">{freeMembers.map((member) => member && <div key={member.id}><span className="avatar small-avatar">{member.name.slice(-1)}</span><span><strong>{member.name}</strong><small>{memberGradeLabels[member.grade]}</small></span></div>)}</div> : <div className="day-empty">这段时间没有符合条件的成员</div>) : (day.ranges.length ? <div className="timeline compact-timeline">{day.ranges.map((range) => <div className="time-result" key={`${range.startPeriod}-${range.endPeriod}`}><div className="time-range"><strong>{range.startTime}</strong><span>至</span><strong>{range.endTime}</strong></div><div><h3>第 {range.startPeriod}{range.startPeriod === range.endPeriod ? "" : `–${range.endPeriod}`} 节</h3><p><Clock3 size={15} /> 共 {range.durationMinutes} 分钟</p></div><span className="available-chip">可安排</span></div>)}</div> : <div className="day-empty">当天没有满足条件的连续空闲</div>)}
+              <header><div><strong>{formatDate(day.date)} · {weekdays[day.weekday - 1]}</strong><span>第 {day.week} 周</span></div>{mode !== "time" && <span>{slots.length} 段空闲</span>}</header>
+              {mode === "time" ? (freeMembers.length ? <div className="free-member-grid">{freeMembers.map((member) => member && <div key={member.id}><span className="avatar small-avatar">{member.name.slice(-1)}</span><span><strong>{member.name}</strong><small>{memberGradeLabels[member.grade]}</small></span></div>)}</div> : <div className="day-empty">这段时间没有符合条件的成员</div>) : (slots.length ? <div className="timeline compact-timeline">{slots.map((range) => <div className="time-result" key={`${range.startPeriod}-${range.endPeriod}`}><div className="time-range"><strong>{range.startTime}</strong><span>至</span><strong>{range.endTime}</strong></div><div><h3>第 {range.startPeriod}{range.startPeriod === range.endPeriod ? "" : `–${range.endPeriod}`} 节</h3><p><Clock3 size={15} /> 净空闲 {range.durationMinutes} 分钟{range.elapsedMinutes && range.elapsedMinutes !== range.durationMinutes ? ` · 跨度 ${range.elapsedMinutes} 分钟` : ""}</p></div><span className="available-chip">可安排</span></div>)}</div> : <div className="day-empty">当天没有满足条件的连续空闲</div>)}
             </article>;
           })}</div>
         </>}
