@@ -56,14 +56,14 @@
       <block wx:else>
         <view class="freeTools"><text>第 {{week}} 周 · 推荐时段</text><text class="muted">长按时段复制</text></view>
         <view class="weekSlot" wx:for="{{suggestions}}" wx:key="iso" bindtap="chooseSlot" data-index="{{item.index}}" catchlongpress="holdSlot" data-weekly="yes" data-slot="{{index}}" aria-role="button">
-          <text>{{item.date}}</text><text>{{item.startTime}} – {{item.endTime}}</text><text>{{item.durationMinutes}} 分钟</text>
+          <text>{{item.date}}</text><text>{{item.startTime}} – {{item.endTime}}</text><text>净空闲 {{item.durationMinutes}} 分钟<text wx:if="{{item.elapsedMinutes > item.durationMinutes}}"> · 跨度 {{item.elapsedMinutes}} 分钟</text></text>
         </view>
         <view class="muted">每天取最长一段，按净空闲时长排序</view>
       </block>
     </view>
     <view class="summary">{{days[selected].date}}<text>按课表计算{{ranges.length && !suggestions.length?' · 长按时段复制':''}}</text></view>
     <view wx:for="{{ranges}}" wx:key="startPeriod" class="lesson" catchlongpress="holdSlot" data-slot="{{index}}">
-      <view class="info teal">{{item.startTime}} – {{item.endTime}}<view>第 {{item.startPeriod === item.endPeriod ? item.startPeriod : item.startPeriod + '–' + item.endPeriod}} 节 · 净空闲 {{item.durationMinutes}} 分钟</view></view>
+      <view class="info teal">{{item.startTime}} – {{item.endTime}}<view>第 {{item.startPeriod === item.endPeriod ? item.startPeriod : item.startPeriod + '–' + item.endPeriod}} 节 · 净空闲 {{item.durationMinutes}} 分钟<text wx:if="{{item.elapsedMinutes > item.durationMinutes}}"> · 跨度 {{item.elapsedMinutes}} 分钟</text></view></view>
     </view>
     <view wx:if="{{!ranges.length}}" class="empty">{{minimum?'当天没有符合时长的空闲时段':'当天没有共同空闲节次'}}</view>
   </block>

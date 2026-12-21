@@ -37,3 +37,36 @@ test("空闲分钟数按真实课时累加，不把课间计入可用时长", ()
   ]);
   assert.deepEqual(range, { startPeriod: 1, endPeriod: 2, startTime: "08:00", endTime: "09:40", durationMinutes: 90 });
 });
+
+import { readFileSync } from "node:fs";
+import { compatibleRanges, meetingRanges, teachingDay } from "./availability-types.ts";
+
+test("组会按净节次筛选，保留跨度并在长课间切断", () => {
+  const samples = JSON.parse(readFileSync(new URL("../../../contracts/meeting-v1.json", import.meta.url), "utf8"));
+  const time = (n: number) => new Date(n * 60000).toISOString().slice(11, 16);
+  for (const s of samples) {
+    const rows = meetingRanges([{ startPeriod: 1, endPeriod: 2 }], [
+      { periodNo: 1, startTime: "08:00", endTime: "08:45" },
+      { periodNo: 2, startTime: time(525 + s.gap), endTime: time(570 + s.gap) },
+    ], s.minimum);
+    assert.deepEqual(rows.map(r => r.netMinutes), s.net);
+    assert.deepEqual(rows.map(r => r.elapsedMinutes), s.elapsed);
+    assert.ok(rows.every(r => r.timeBasis === "net" && r.durationMinutes === r.netMinutes));
+  }
+});
+
+test("旧站按节次补算长课间，新站空结果不回退", () => {
+  const ranges = [{ startPeriod: 1, endPeriod: 2 }];
+  const periods = [
+    { periodNo: 1, startTime: "11:00", endTime: "11:45" },
+    { periodNo: 2, startTime: "14:00", endTime: "14:45" },
+  ];
+  assert.equal(compatibleRanges({ ranges }, periods, 45).length, 2);
+  assert.deepEqual(compatibleRanges({ ranges }, periods, 90), []);
+  assert.deepEqual(compatibleRanges({ ranges, meetingRanges: [] }, periods, 45), []);
+});
+
+test("教学周边界以北京时间为准", () => {
+  assert.equal(teachingDay(Date.parse("2030-01-06T15:59:59Z")), "2030-01-06");
+  assert.equal(teachingDay(Date.parse("2030-01-06T16:00:00Z")), "2030-01-07");
+});

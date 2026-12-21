@@ -1,0 +1,7 @@
+[
+  {"gap":10, "minimum":90, "net":[90], "elapsed":[100]},
+  {"gap":10, "minimum":95, "net":[], "elapsed":[]},
+  {"gap":20, "minimum":90, "net":[90], "elapsed":[110]},
+  {"gap":21, "minimum":60, "net":[], "elapsed":[]},
+  {"gap":120, "minimum":45, "net":[45,45], "elapsed":[45,45]}
+]

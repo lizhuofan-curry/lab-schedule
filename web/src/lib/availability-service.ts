@@ -4,7 +4,7 @@ import { and, asc, eq, inArray } from "drizzle-orm";
 import { format } from "date-fns";
 import { db } from "@/db";
 import { courses, periods, semesters, students } from "@/db/schema";
-import { addRangeTimes, calculateAvailability, resolveDateForWeek, resolveTeachingDate } from "@/lib/availability-types";
+import { meetingRanges, addRangeTimes, calculateAvailability, resolveDateForWeek, resolveTeachingDate } from "@/lib/availability-types";
 import { resolveMemberGrade } from "@/lib/member-grade";
 
 export class AvailabilityError extends Error {
@@ -80,6 +80,6 @@ export async function queryAvailability(input: AvailabilityQuery) {
     semester,
     members: memberRows.map((member) => ({ ...member, grade: resolveMemberGrade(member.studentNo) })),
     periods: periodRows,
-    days: [{ date: resolveDateForWeek(week, input.weekday, semester), week, weekday: input.weekday, ranges, freeStudentIdsForWindow }],
+    days: [{ date: resolveDateForWeek(week, input.weekday, semester), week, weekday: input.weekday, ranges, meetingRanges: meetingRanges(calculated.ranges, periodRows, minimumMinutes), freeStudentIdsForWindow }],
   };
 }

@@ -73,6 +73,10 @@
 
 当前接口按一个教学周和一个星期查询。`startTime/endTime` 可缩小当天范围，`minimumMinutes` 按实际授课分钟数筛选；返回个人空闲区间、多人共同空闲和满足条件的成员。当前不接受日期范围、节次范围或最少连续节数参数；成员列表去重且限制最大数量。
 
+`days[].ranges` 保留原有连续节次。组会使用 `days[].meetingRanges`，相邻节次间隔大于 20 分钟时拆分，每段独立应用 `minimumMinutes`。`timeBasis` 为 `net`，`netMinutes` 与 `durationMinutes` 均只统计上课节次，`elapsedMinutes` 为首节开始到末节结束的实际跨度。空数组表示没有匹配结果，只有字段缺失时才使用旧接口的 ranges 和 periods 重算，仍按大于 20 分钟拆分。时间窗口的成员匹配单独看 `freeStudentIdsForWindow`。参见[跨端样例](../contracts/meeting-v1.json)。
+
+在仓库根目录用配套 MCP 虚拟环境运行 `../HenuBCI-MCP/.venv/bin/python -B tests/check-meetings.py ../HenuBCI-MCP`，路径替换为本地可信源码目录。该脚本需要支持 TypeScript 类型剥离的 Node，使用合成课表，比较网站分段、小程序推荐和 Python 组会结果。
+
 ## 5. 标准课表导入
 
 | 方法 | 路径 | 权限 | 说明 |

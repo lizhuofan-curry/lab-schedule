@@ -50,3 +50,18 @@ export function beijingInput(value: string | Date | null) {
 }
 export const beijingDeadline = (value: string) =>
   value ? new Date(`${value}:00+08:00`).toISOString() : null;
+
+// A removed membership generation or an empty shared roster cannot be reviewed.
+export function reviewableVersions<T extends { subjectKey: string; version: number; status: string }>(
+  submissions: T[], subjects: string[], enabled: boolean,
+) {
+  const bySubject = new Map<string, T>();
+  for (const row of submissions) {
+    const previous = bySubject.get(row.subjectKey);
+    if (!previous || previous.version < row.version) bySubject.set(row.subjectKey, row);
+  }
+  const latest = Array.from(bySubject.values());
+  const active = new Set(subjects);
+  const pending = enabled ? latest.filter(s => active.has(s.subjectKey) && s.status === "pending") : [];
+  return { latest, pending };
+}

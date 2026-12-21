@@ -102,3 +102,42 @@ export function addRangeTimes(ranges: AvailabilityRange[], periods: Availability
     }];
   });
 }
+
+// Preserve the original period-based ranges for old clients. Meeting suggestions
+// must not cross long breaks, even if both periods are free.
+export function meetingRanges(ranges: AvailabilityRange[], periods: AvailabilityPeriod[], minimum = 0) {
+  const byNo = new Map(periods.map(p => [p.periodNo, p]));
+  const blocks: AvailabilityRange[] = [];
+  for (const range of ranges) {
+    let first = range.startPeriod;
+    for (let n = first + 1; n <= range.endPeriod; n++) {
+      const prev = byNo.get(n - 1);
+      const next = byNo.get(n);
+      if (!prev || !next) continue;
+      if (minutesOfDay(next.startTime) - minutesOfDay(prev.endTime) > 20) {
+        blocks.push({ startPeriod: first, endPeriod: n - 1 });
+        first = n;
+      }
+    }
+    blocks.push({ startPeriod: first, endPeriod: range.endPeriod });
+  }
+  return addRangeTimes(blocks, periods)
+    .filter(r => r.durationMinutes >= minimum)
+    .map(r => ({ ...r, timeBasis: "net" as const, netMinutes: r.durationMinutes,
+      elapsedMinutes: minutesOfDay(r.endTime) - minutesOfDay(r.startTime) }));
+}
+
+// Keep the teaching day stable across device time zones.
+export function teachingDay(now = Date.now()) {
+  return new Date(now + 8 * 3600000).toISOString().slice(0, 10);
+}
+
+export function compatibleRanges<T extends AvailabilityRange>(
+  day: { ranges: T[]; meetingRanges?: T[] }, periods: AvailabilityPeriod[], minimum: number,
+) {
+  if (day.meetingRanges !== undefined) {
+    if (!Array.isArray(day.meetingRanges)) throw new Error("课表时段格式异常，请刷新页面。");
+    return day.meetingRanges;
+  }
+  return meetingRanges(day.ranges, periods, minimum);
+}

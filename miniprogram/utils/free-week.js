@@ -10,26 +10,60 @@ function upcoming(range,periods,minute){
   if(minutes(range.startTime)>=minute)return range
   const rest=periods.filter(p=>p.periodNo>=range.startPeriod && p.periodNo<=range.endPeriod && minutes(p.startTime)>=minute)
   if(!rest.length || rest.length!==range.endPeriod-rest[0].periodNo+1)return
+  const durationMinutes=rest.reduce((sum,p)=>sum+minutes(p.endTime)-minutes(p.startTime),0)
   return {...range,startPeriod:rest[0].periodNo,startTime:rest[0].startTime.slice(0,5),
-    durationMinutes:rest.reduce((sum,p)=>sum+minutes(p.endTime)-minutes(p.startTime),0)}
+    durationMinutes,netMinutes:durationMinutes,elapsedMinutes:minutes(range.endTime)-minutes(rest[0].startTime)}
 }
 function recommend(days,periods,min,now=Date.now()){
   const {day,minute}=clock(now)
+  // Once the first second elapses, this period is no longer fully available.
+  const firstFullMinute=minute+(now%60000===0?0:1)
   const results=[]
   for(const entry of days){
     if(entry.iso<day)continue
-    const ranges=entry.iso===day?entry.ranges.map(r=>upcoming(r,periods,minute)).filter(Boolean):entry.ranges
+    const ranges=entry.iso===day?entry.ranges.map(r=>upcoming(r,periods,firstFullMinute)).filter(Boolean):entry.ranges
     const best=matches(ranges,min).slice().sort((a,b)=>b.durationMinutes-a.durationMinutes || a.startPeriod-b.startPeriod)[0]
     if(best)results.push({...best,date:entry.date,iso:entry.iso,index:entry.index})
   }
   return results.sort((a,b)=>b.durationMinutes-a.durationMinutes || a.index-b.index).slice(0,3)
+}
+// Older servers expose unsplit ranges plus the source periods.
+function fromPeriods(ranges,periods){
+  const byNo=new Map(periods.map(p=>[p.periodNo,p]))
+  const result=[]
+  for(const range of ranges){
+    let block
+    const {startPeriod,endPeriod}=range
+    if(!Number.isInteger(startPeriod)||!Number.isInteger(endPeriod)||startPeriod<1||
+       endPeriod<startPeriod||endPeriod-startPeriod>=periods.length)throw Error('节次不完整，请刷新')
+    for(let n=startPeriod;n<=endPeriod;n++){
+      const p=byNo.get(n)
+      const a=p&&minutes(p.startTime),b=p&&minutes(p.endTime)
+      const gap=block?a-minutes(block.endTime):0
+      if(!p||!(b>a)||gap<0)throw Error('节次时间异常，请刷新')
+      if(!block||gap>20){
+        block={startPeriod:n,startTime:p.startTime.slice(0,5),durationMinutes:0,timeBasis:'net'}
+        result.push(block)
+      }
+      block.endPeriod=n
+      block.endTime=p.endTime.slice(0,5)
+      block.durationMinutes+=b-a
+      block.netMinutes=block.durationMinutes
+      block.elapsedMinutes=b-minutes(block.startTime)
+    }
+  }
+  return result
 }
 function readDay(result,semester,week,index,iso){
   const day=result.days[0]
   if(result.semester.id!==semester.id || !day || !Array.isArray(day.ranges) ||
     (day.date && day.date!==iso) || (day.weekday!=null && day.weekday!==index+1) || (day.week!=null && day.week!==week))
     throw Error('课表日期已变化，请下拉刷新')
-  return day.ranges
+  if(day.meetingRanges!==undefined){
+    if(!Array.isArray(day.meetingRanges))throw Error('时段格式异常，请下拉刷新')
+    return day.meetingRanges
+  }
+  return Array.isArray(result.periods)?fromPeriods(day.ranges,result.periods):day.ranges
 }
 const methods={
   cancelWeek(){
