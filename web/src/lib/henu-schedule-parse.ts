@@ -1,4 +1,4 @@
-import * as cheerio from "cheerio";
+import { parse, serialize, type DefaultTreeAdapterTypes } from "parse5";
 
 // 解析河大选课系统网格课表 HTML（xskcb10319.jsp 返回的片段）。
 
@@ -50,24 +50,40 @@ function parseCourseCell(innerHtml: string, weekday: number): HenuParsedCourse |
   };
 }
 
+function attribute(element: DefaultTreeAdapterTypes.Element, name: string) {
+  return element.attrs.find((attr) => attr.name === name)?.value ?? "";
+}
+
+// 按文档顺序查找后代元素，保留每行末尾七列和单元格内的课程顺序。
+function descendants(root: DefaultTreeAdapterTypes.ParentNode, tag: string) {
+  const matches: DefaultTreeAdapterTypes.Element[] = [];
+  const stack = root.childNodes.slice().reverse();
+  while (stack.length) {
+    const node = stack.pop()!;
+    if (!("tagName" in node)) continue;
+    if (node.tagName === tag) matches.push(node);
+    for (let i = node.childNodes.length - 1; i >= 0; i--) stack.push(node.childNodes[i]);
+  }
+  return matches;
+}
+
 export function parseScheduleGrid(html: string): HenuParsedCourse[] {
-  const $ = cheerio.load(html);
+  const table = descendants(parse(html), "table").find((node) => attribute(node, "id") === "mytable");
+  if (!table) return [];
+
   const courses: HenuParsedCourse[] = [];
-
-  const table = $("table#mytable").first();
-  if (!table.length) return courses;
-
-  table.find("tr").each((_, row) => {
-    if ($(row).hasClass("H")) return; // 表头行
-    const weekdayCells = $(row).find("td").toArray().slice(-7); // 每行最后 7 个 td = 星期一到日
+  for (const row of descendants(table, "tr")) {
+    if (attribute(row, "class").split(/\s+/).includes("H")) continue;
+    const weekdayCells = descendants(row, "td").slice(-7);
     weekdayCells.forEach((cell, index) => {
       const weekday = index + 1;
-      $(cell).find("div[style*='padding-bottom']").each((_, div) => {
-        const course = parseCourseCell($(div).html() ?? "", weekday);
+      for (const div of descendants(cell, "div")) {
+        if (!attribute(div, "style").includes("padding-bottom")) continue;
+        const course = parseCourseCell(serialize(div), weekday);
         if (course && course.weeks.length > 0) courses.push(course);
-      });
+      }
     });
-  });
+  }
 
   return courses;
 }

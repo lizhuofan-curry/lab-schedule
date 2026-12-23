@@ -24,7 +24,6 @@
   "dependencies": {
     "@tesseract.js-data/chi_sim": "^1.0.0",
     "better-auth": "1.7.27",
-    "cheerio": "^1.2.0",
     "date-fns": "latest",
     "drizzle-kit": "0.31.11",
     "drizzle-orm": "latest",
@@ -32,6 +31,7 @@
     "iconv-lite": "^0.7.3",
     "lucide-react": "latest",
     "next": "16.4.6",
+    "parse5": "8.1.1",
     "pdfjs-dist": "6.4.299",
     "postgres": "latest",
     "react": "latest",
@@ -44,7 +44,6 @@
   "devDependencies": {
     "@playwright/test": "^1.64.0",
     "@tailwindcss/postcss": "latest",
-    "@types/cheerio": "^0.22.35",
     "@types/iconv-lite": "^0.0.1",
     "@types/node": "latest",
     "@types/react": "latest",
@@ -66,9 +65,6 @@
     },
     "archiver-utils": {
       "glob": "15.0.8"
-    },
-    "cheerio-select": {
-      "css-what": "8.1.0"
     }
   }
 }
