@@ -1,9 +1,9 @@
 <div align="center">
+  <p><strong>简体中文</strong> · <a href="README_EN.md">English</a></p>
   <img src="assets/repository-icon.svg" width="84" alt="HenuBCI 标志" />
   <h1>HenuBCI</h1>
   <p><strong>高校实验室的自托管协作平台</strong></p>
-  <p>对照课表找出大家都有空的时间，安排组会，跟进每一轮任务与验收。</p>
-  <p>Self-hosted scheduling and task collaboration for university labs.</p>
+  <p>对照成员课表找出大家都有空的时间，安排组会，跟进每一轮任务与验收。</p>
   <p>
     <a href="https://github.com/lizhuofan-curry/lab-schedule/actions/workflows/ci.yml"><img src="https://github.com/lizhuofan-curry/lab-schedule/actions/workflows/ci.yml/badge.svg?branch=main" alt="主分支 CI" /></a>
     <a href="LICENSE"><img src="https://img.shields.io/badge/License-Apache_2.0-28538c" alt="Apache 2.0" /></a>
@@ -11,25 +11,59 @@
   <p>
     <a href="https://schedule.henubci.cn">打开网页版</a> ·
     <a href="https://github.com/lizhuofan-curry/lab-schedule/releases/tag/wechat-v1.0.4-preview.1">微信小程序预览包</a> ·
-    <a href="https://github.com/lizhuofan-curry/HenuBCI-MCP">AI 客户端与终端</a> ·
+    <a href="https://github.com/lizhuofan-curry/HenuBCI-MCP">MCP 与命令行</a> ·
     <a href="#local">本地运行</a> ·
     <a href="docs/04-DEPLOYMENT.md">自托管部署</a> ·
     <a href="CONTRIBUTING.md">参与贡献</a>
   </p>
 </div>
 
-## 🗓️ 下周组会，哪天能凑齐 90 分钟？
+## 下周组会，哪天能凑齐 90 分钟？
 
-假设三名同学都有课，想在组会前交齐报告。先选人和教学周，再筛选「至少 90 分钟」。系统按实际周次处理单双周课程，扣除课间休息，分开的空闲时段不会拼在一起。
+文献检索组的三名同学想在周二开组会。选中小组和第 18 周，把「至少空闲」设为 **90 分钟**。网页版和微信小程序都找到了两个时段。
 
-| 示例时段 | 三人共同空闲 | 筛选结果 |
+<p align="center">
+  <a href="assets/screenshots/availability.png"><img src="assets/screenshots/availability.png" width="74%" alt="网页版选中三名成员，周二上午和下午各有一段共同空闲" /></a>
+  <a href="assets/screenshots/mini-free.png"><img src="assets/screenshots/mini-free.png" width="23%" alt="微信小程序显示相同的两个时段，可长按复制" /></a>
+</p>
+
+**为什么 100 分钟只能算 90 分钟？** 08:00–09:40 横跨两节 45 分钟的课，中间有 10 分钟课间。系统按净空闲时长筛选，超过 20 分钟的间隔会把时段拆开。
+
+| 候选时间 | 三人共同空闲 | 满足 90 分钟？ |
 | --- | --- | --- |
-| 周二 08:00–09:40 | 第 1、2 节，净空闲 90 分钟 | ✅ 可以安排 |
-| 周三 10:00–10:45 | 第 3 节，净空闲 45 分钟 | 时长不足 |
+| 周二 08:00–09:40 | 第 1、2 节，共 90 分钟 | 是 |
+| 周二 14:05–15:45 | 第 6、7 节，共 90 分钟 | 是 |
+| 周三 10:00–10:45 | 只有第 3 节，共 45 分钟 | 否 |
 
-确定时间后，长按小程序里的时段卡片就能复制结果发到群里。发布者可以给三人分别安排任务，逐份验收报告。需要返工时，上一轮的分工、提交和反馈仍可追溯。
+长按小程序里的时段卡片，复制到群里确认其他日程。定好时间后，发布者可以让三人分别交报告，逐份验收。下次组会重开任务时，上轮的分工、提交和反馈仍可查阅。
 
-> 示例使用虚构课表。空闲结果只考虑已录入的课程，安排前请和成员确认其他日程。
+<details>
+<summary><strong>查看个人课表、成果验收和工作关系图</strong></summary>
+
+### 同一份课表，按周或按天查看
+
+林小满周二上午 10:00 才有课。在网页上维护整周课表，出门前用小程序查看当天教室。
+
+<p align="center">
+  <a href="assets/screenshots/schedule.png"><img src="assets/screenshots/schedule.png" width="67%" alt="网页版第 18 周个人课表，周二上午 10 点有概率论" /></a>
+  <a href="assets/screenshots/mini-schedule.png"><img src="assets/screenshots/mini-schedule.png" width="29%" alt="微信小程序按时间列出周二的概率论、计算机网络和科技英语" /></a>
+</p>
+
+### 逐份验收组会报告
+
+程一舟的报告已通过。苏青禾发现了四处标注分歧，发布者正在写反馈，请对方补充对照表。每份报告都有独立的版本和验收状态。
+
+![两份报告分别显示待验收和已通过，发布者可以填写反馈、通过或打回](assets/screenshots/review.png)
+
+### 从成员追溯分工
+
+点选林小满，可以看到她参加的小组、发布的任务、承担的工作和相关记录。图中只展示有记录支持的关系，未开启模型分析。
+
+![工作关系图高亮林小满的关联节点，左侧列出小组、工作记录与任务轮次](assets/screenshots/graph.png)
+
+</details>
+
+> 所有截图均使用虚构成员、课表与任务。网页截图来自本地隔离实例，小程序截图来自微信开发者工具模拟器。空闲结果只考虑已录入的课程。
 
 ## 网页版与微信小程序
 
@@ -47,7 +81,17 @@
 > [!IMPORTANT]
 > 小程序源码默认连接正式站。两端共用业务数据和消息已读状态。开发测试前，请按[小程序配置指南](miniprogram/README.md)切换到隔离环境，使用虚构数据。
 
-### 成员权限与数据
+## 核心技术与实现
+
+| 问题 | 实现方式 | 源码与验证 |
+| --- | --- | --- |
+| 如何找到全员都能参加的时段？ | 按教学周处理单双周课程，合并所有人的占用节次，取剩余的连续区间，再扣除课间。 | [空闲算法](web/src/lib/availability-types.ts) · [跨端样例](contracts/meeting-v1.json) |
+| 课表图片识别错了怎么办？ | Tesseract.js 识别中文课表，先生成可检查的草稿。本人确认后才写入，整表导入保留版本。 | [OCR](web/src/lib/image-ocr-service.ts) · [课表导入](web/src/lib/schedule-import-service.ts) |
+| 如何避免误验旧稿？ | 按轮次和执行人区分成果，验收时核对最新版本。重开任务保留历史，旧成果不计入新一轮。 | [任务服务](web/src/lib/task-service.ts) · [集成测试](web/test/tasks.integration.test.mts) |
+| AI 客户端能直接修改数据吗？ | 可选的 [HenuBCI-MCP](https://github.com/lizhuofan-curry/HenuBCI-MCP) 可生成变更预览。本人须在独立登录会话中确认，服务端执行前重新校验。 | [操作与确认](web/src/lib/mcp-operations.ts) · [权限测试](web/test/mcp-operations.integration.test.mts) |
+| 如何判断两条工作记录是否相关？ | 关系图区分原始记录与可选的 DeepSeek 推断。可以回看关联依据、反馈误判，数据变化后旧推断失效。 | [图谱规则](web/src/lib/graph-rules.ts) · [内容分析](web/src/lib/graph-analysis-service.ts) |
+
+## 成员权限与数据
 
 - **游客**可查看脱敏课表、共同空闲、小组和受限任务列表，无法查看任务详情、附件、个人工作记录或消息。
 - **注册成员**权限平等，没有管理员角色。成员可看其他成员的课表，只能修改本人的课程和工作记录。其他成员的工作页展示进行中、暂停和最近 7 天内完成的记录。
@@ -56,7 +100,7 @@
 <details>
 <summary><strong>查看工作关系图的操作与数据来源</strong></summary>
 
-启用后，已登录的有效成员可以查看成员、小组、任务和工作记录之间的关系。滚轮或双指缩放，拖动画布或节点，点选节点查看来源。右上角可搜索、筛选、调整配色和布局。
+启用后，已登录的有效成员可访问 `/graph`，查看成员、小组、任务和工作记录之间的关系。滚轮或双指缩放，拖动画布或节点，点选节点查看来源。右上角可搜索、筛选、调整配色和布局。
 
 - 实线表示有记录支持的联系。同课关系要求当学期课程名、时间和教室一致且周次相交，无法据此判断实际出勤。
 - 虚线表示可选的 DeepSeek 内容关联。点击可核对理由和两端的文字依据，也可反馈「不准确」。
@@ -66,7 +110,7 @@
 
 <a id="local"></a>
 
-## 🚀 本地运行
+## 本地运行
 
 准备 **Node.js 24** 和 **PostgreSQL 17**，创建独立的空数据库。从仓库根目录进入网页项目。
 
@@ -76,7 +120,7 @@ npm ci
 cp .env.example .env
 ```
 
-在本机 `.env` 配置 `DATABASE_URL`、`BETTER_AUTH_SECRET`、`BETTER_AUTH_URL` 和 `NEXT_PUBLIC_APP_URL`。确认所用数据库是新建的本地库。初始化脚本会设置当前学期和节次，已有实例请先查看[部署与备份指南](docs/04-DEPLOYMENT.md)。
+在 `web/.env` 配置 `DATABASE_URL`、`BETTER_AUTH_SECRET`、`BETTER_AUTH_URL` 和 `NEXT_PUBLIC_APP_URL`。确认所用数据库是新建的本地库。初始化脚本会设置当前学期和节次，已有实例请先查看[部署与备份指南](docs/04-DEPLOYMENT.md)。
 
 ```bash
 node --env-file=.env node_modules/drizzle-kit/bin.cjs migrate
@@ -84,12 +128,13 @@ node --env-file=.env scripts/seed-initial-data.mjs
 npm run dev
 ```
 
-打开 [localhost:3000](http://localhost:3000)。先用表格或手动录入体验课表与空闲查询，无需配置教务系统、模型或统计服务。
+打开 [localhost:3000](http://localhost:3000)。用两个虚构账号分别录入课程，再到「找共同空闲 → 查共同空闲」选中两人。无需配置教务系统、模型或统计服务。
 
 <details>
-<summary><strong>按需启用教务同步、图片识别、微信提醒、关系图与访问统计</strong></summary>
+<summary><strong>可选配置与数据处理说明</strong></summary>
 
 - [河大教务同步](docs/08-河大教务系统接口.md)仅允许本人学号。教务密码、课表图片和 OCR 原文不持久化。图片识别生成临时草稿，需本人确认才会写入。
+- [MCP 变更预览与确认](docs/03-API.md)默认关闭。自托管时按文档配置 `MCP_TASK_WRITES=1` 和独立确认会话。
 - [微信一次性任务提醒](docs/WECHAT-REMINDERS.md)默认关闭，可分别订阅指派、截止、交付和验收提醒。站内消息独立保留。
 - [工作关系图](docs/11-PRD-v3.md)与[内容关联](docs/12-PRD-v3.1.md)的开关彼此独立，默认都关闭。只启用图谱时设置 `V3_GRAPH_ENABLED=1`，保留 `V3_ANALYSIS_ENABLED=0`。启用分析前请使用独立的 `DEEPSEEK_API_KEY` 和 `DEEPSEEK_MODEL` 验证配置，再打开分析开关并重启。
 - [自托管 Umami](docs/04-DEPLOYMENT.md)统计启用后的访问和主要交互，发送前移除 URL 查询参数和业务编号，不采集姓名、学号或业务正文。
@@ -114,10 +159,10 @@ npm run build
 <details>
 <summary><strong>浏览器测试与容器交付</strong></summary>
 
-安装 Playwright Chromium，指定已构建目录。以下示例使用 PowerShell。
+先完成生产构建。浏览器测试需要独立的本地 PostgreSQL 服务（`127.0.0.1:5433`）和 `web/.env` 中的 `POSTGRES_PASSWORD`。任务测试还会在 [Docker Compose](web/compose.yaml) 的 `db` 服务中执行备份与恢复。脚本默认使用 Edge，以下 PowerShell 示例使用已安装的 Chrome。
 
 ```powershell
-npx playwright install chromium
+$env:PLAYWRIGHT_BROWSER_CHANNEL = "chrome"
 $env:NEXT_DIST_DIR = ".next"
 npm run test:tasks-browser
 npm run test:graph-browser
@@ -127,7 +172,7 @@ npm run test:graph-browser
 
 </details>
 
-## 📖 文档导航
+## 文档导航
 
 | 入口 | 相关文档 |
 | --- | --- |
@@ -136,6 +181,6 @@ npm run test:graph-browser
 | 运维与进度 | [部署与恢复](docs/04-DEPLOYMENT.md) · [项目进度与验收记录](docs/07-TASKS.md) · [版本发布](https://github.com/lizhuofan-curry/lab-schedule/releases) |
 | 开发约束 | [协作规则](AGENTS.md) · [任务设计决策](docs/09-v2-grill-decision-packet.yaml) · [关系图设计决策](docs/12-v3.1-grill-decision-packet.yaml) |
 
-Contributions are welcome in English or Chinese. Start with the [contributing guide](CONTRIBUTING.md), [availability tests](web/src/lib/availability-types.test.ts) and [permission tests](web/test/permissions.integration.test.mts).
+欢迎用中文或英文提交 Issue 和 PR。可以从[贡献指南](CONTRIBUTING.md)、[空闲计算测试](web/src/lib/availability-types.test.ts)和[权限测试](web/test/permissions.integration.test.mts)开始。
 
 [Apache License 2.0](LICENSE) · [NOTICE](NOTICE)

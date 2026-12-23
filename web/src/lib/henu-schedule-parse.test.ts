@@ -33,3 +33,21 @@ test("缺少课表或节次信息时不生成错误课程", () => {
   assert.deepEqual(parseScheduleGrid("<p>登录失效</p>"), []);
   assert.deepEqual(parseScheduleGrid(`<table id="mytable"><tr><td></td><td><div style="padding-bottom:1px"><font>实践环节</font><br>教师<br>1-18周<br>地点</div></td>${"<td></td>".repeat(6)}</tr></table>`), []);
 });
+
+test("只读首个目标表，跳过多类名表头并保留同一天多门课的顺序", () => {
+  const course = (name: string, weeks: string) =>
+    `<div style="padding-bottom: 2px"><font>${name}</font><br>教师<br>${weeks}周 [1-2]<br>教室</div>`;
+  const cells = (content: string) =>
+    `<td>上午</td><td>第1节</td>${"<td></td>".repeat(6)}<td>${content}</td>`;
+  const ignored = cells(course("跳过", "1-4"));
+  const html = `<table><tr>${ignored}</tr></table>
+    <table id="mytable"><tbody>
+      <tr class="header H main">${ignored}</tr>
+      <tr>${cells(course("甲课", "1-4 单") + course("乙课", "1-4 双"))}</tr>
+    </tbody></table>
+    <table id="mytable"><tr>${ignored}</tr></table>`;
+  assert.deepEqual(parseScheduleGrid(html).map(({ name, weekday, weeks }) => ({ name, weekday, weeks })), [
+    { name: "甲课", weekday: 7, weeks: [1, 3] },
+    { name: "乙课", weekday: 7, weeks: [2, 4] },
+  ]);
+});
