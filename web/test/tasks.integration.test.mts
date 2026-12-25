@@ -1467,6 +1467,8 @@ test("工作台只读本人当日课程、当前轮次及最新成果，共同�
     where s.is_current and u.id=${b.studentId}`;
   const before = await view(b);
   const pub = await view(a);
+  assert.equal(before.memberId,b.studentId);
+  assert.equal(pub.memberId,a.studentId);
   assert.equal(before.courses,1);
   assert.equal(pub.courses,0);
   assert.deepEqual(before.rows,[]);

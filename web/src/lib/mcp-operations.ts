@@ -14,6 +14,7 @@ import {
   students,
   taskSubmissions,
 } from "@/db/schema";
+import { chatExpiry, chatHeader } from "./mcp-chat-grant";
 import { auth } from "./auth";
 import { memberFor } from "./task-http";
 import { lockTaskGraph, type TaskTx } from "./task-lock";
@@ -77,7 +78,11 @@ export async function identify(request: Request) {
   const session = await auth.api.getSession({ headers: request.headers });
   if (!session || session.user.id !== actor.userId)
     reject("请重新登录。", "UNAUTHORIZED", 401);
-  return { actor, sid: session.session.id };
+  const sid = session.session.id;
+  const expires = chatExpiry(sid, request.headers.get(chatHeader));
+  const client = request.headers.get("x-henubci-chat-client");
+  const chat = expires && client && /^[a-f0-9]{32}$/.test(client) ? { expires, client } : null;
+  return { actor, sid, chat };
 }
 // Stable even after PostgreSQL jsonb normalizes object key order.
 function digest(value: unknown) {
@@ -157,12 +162,17 @@ async function checked(tx: TaskTx, who: Identity, row: Row) {
 export async function operate(who: Identity, q: z.infer<typeof query>) {
   return db.transaction(async (tx) => {
     await authorize(tx, who);
-    if (q.method === "permissions" || q.method === "actions")
-      return capabilities(
-        tx,
-        who.actor,
-        q.method === "actions" ? q.taskId : undefined,
-      );
+    if (q.method === "permissions" || q.method === "actions") {
+      const rights = await capabilities(tx, who.actor, q.method === "actions" ? q.taskId : undefined);
+      if (q.method !== "permissions" || !who.chat || who.chat.expires <= Date.now()) return rights;
+      return {
+        ...rights,
+        confirmationChannels: ["browser", "terminal", "paired-client", "chat"],
+        chatActions: ["create"],
+        chatExpiresAt: new Date(who.chat.expires),
+        chatNotice: "仅本连接新建且返回 chatExecution 的任务或公告可在对话中决定。其他操作仍需独立确认。",
+      };
+    }
     if (q.method === "history") {
       const rows = await tx
         .select({
@@ -229,6 +239,10 @@ export async function operate(who: Identity, q: z.infer<typeof query>) {
         expiresAt: new Date(Date.now() + 600000),
       })
       .returning();
+    // Never upgrade old drafts from a status read, preview or repeated prepare.
+    if (saved.action === "create" && who.chat && who.chat.expires > Date.now())
+      return { ...info(saved), preview, chatTicket: chatTicket(who, saved),
+        chatExpiresAt: new Date(who.chat.expires) };
     return { ...info(saved), preview };
   });
 }
@@ -275,6 +289,41 @@ export async function browser(
     )
       reject("确认凭据无效，请重新打开确认页。", "BAD_TICKET", 403);
     if (info(row).state !== "pending") return info(row);
+    return finish(tx, who, row, answer);
+  });
+}
+
+function chatTicket(who: Identity, row: Row) {
+  return createHmac("sha256", process.env.BETTER_AUTH_SECRET!)
+    .update(JSON.stringify(["henubci.chat.draft.v1", who.sid, who.chat!.client, who.chat!.expires,
+      row.id, row.ownerId, row.requestHash, row.previewHash, row.expiresAt]))
+    .digest("hex");
+}
+
+function requireChat(who: Identity, row: Row) {
+  if (!who.chat || who.chat.expires <= Date.now() || row.sourceSession !== who.sid ||
+      row.ownerId !== who.actor.studentId || row.action !== "create")
+    reject("对话授权未启用、已到期或不适用于此草稿。", "CHAT_NOT_AUTHORIZED", 403);
+}
+
+export async function decideChat(who: Identity, id: string, choice: "accept" | "decline", proof: string) {
+  return db.transaction(async (tx) => {
+    await authorize(tx, who);
+    const [row] = await tx.select().from(ops).where(and(
+      eq(ops.id, id), eq(ops.ownerId, who.actor.studentId), eq(ops.sourceSession, who.sid)
+    )).for("update");
+    if (!row) return unavailable();
+    requireChat(who, row);
+    if (!/^[a-f0-9]{64}$/.test(proof) ||
+        !timingSafeEqual(Buffer.from(proof), Buffer.from(chatTicket(who, row))))
+      reject("这份草稿不属于当前对话授权。", "BAD_CHAT_TICKET", 403);
+    if (info(row).state !== "pending") return info(row);
+    return finish(tx, who, row, { choice }, true);
+  });
+}
+
+async function finish(tx: TaskTx, who: Identity, row: Row,
+    answer?: { choice: "accept" | "decline" }, delegated = false) {
     const save = async (result: object) => {
       await tx
         .update(ops)
@@ -282,17 +331,19 @@ export async function browser(
         .where(eq(ops.id, row.id));
       return info({ ...row, result });
     };
-    if (answer?.choice === "decline") return save({ declined: true });
+    const channel = delegated ? { channel: "chat" } : {};
+    if (answer?.choice === "decline") return save({ declined: true, ...channel });
     const { preview, execute } = await checked(tx, who, row);
-    if (!answer) return { ...info(row), preview, ticket: token };
+    if (!answer) return { ...info(row), preview, ticket: ticket(who, row) };
     if (row.expiresAt.getTime() <= Date.now()) return changed();
+    if (delegated) requireChat(who, row);
     const result = await execute();
     // Fail closed even if a lock wait or a late step outlasts the grant.
     await live(tx, row.sourceSession, who.actor.userId);
     await live(tx, who.sid, who.actor.userId);
     if (row.expiresAt.getTime() <= Date.now()) return changed();
-    return save({ ...result, confirmedAt: new Date().toISOString() });
-  });
+    if (delegated) requireChat(who, row);
+    return save({ ...result, ...channel, confirmedAt: new Date().toISOString() });
 }
 
 async function single(

@@ -18,6 +18,10 @@
   </p>
 </div>
 
+## AI connection preview · 0.13.0.dev4
+
+Pair the [web preview](https://github.com/lizhuofan-curry/lab-schedule/releases/tag/mcp-preview-v0.13.0.dev4) with the [MCP preview](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/tag/preview-v0.13.0.dev4) to test client setup, draft review and receipts in isolation. See the [gateway checklist](https://github.com/lizhuofan-curry/HenuBCI-MCP/blob/preview-v0.13.0.dev4/docs/REMOTE-DEPLOY.md). This source release does not deploy a service. Remote access, task writes and temporary chat permissions are off by default.
+
 ## When can everyone meet for 90 minutes next week?
 
 Three students in a literature search group want to meet on Tuesday. Select their group, choose teaching week 18, and set the minimum free time (至少空闲) to **90 minutes**. Both the web app and the WeChat Mini Program find two times that work.

@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { CalendarDays, Clock3, ClipboardList, LayoutDashboard, LogOut, Menu, Users, UsersRound, X } from "lucide-react";
+import { Plug, CalendarDays, Clock3, ClipboardList, LayoutDashboard, LogOut, Menu, Users, UsersRound, X } from "lucide-react";
 import { useState } from "react";
 import { BciLogo } from "@/components/bci-logo";
 import { ThemeSwitcher } from "@/components/theme-switcher";
@@ -62,6 +62,12 @@ export function AppShell({ children, currentUser, guest = false }: { children: R
           })}
         </nav>
 
+        {!guest && (
+          <Link href="/ai-connect" onClick={() => setOpen(false)}
+            className={pathname === "/ai-connect" ? "nav-item active" : "nav-item"}>
+            <Plug size={19} strokeWidth={1.8} />AI 接入
+          </Link>
+        )}
         {!guest && <TaskNotifications />}
         <ThemeSwitcher />
         <div className="sidebar-footer">

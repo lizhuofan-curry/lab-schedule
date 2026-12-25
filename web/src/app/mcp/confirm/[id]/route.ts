@@ -72,6 +72,15 @@ async function handle(request: Request, ctx: Context, post: boolean) {
       );
     }
     const title = titles[data.action];
+    const preview = data.preview;
+    const taskTitle =
+      data.action === "create" && typeof preview === "object" && preview !== null &&
+      "task" in preview && typeof preview.task === "object" && preview.task !== null &&
+      "title" in preview.task && typeof preview.task.title === "string"
+        ? preview.task.title : "";
+    const subject = taskTitle
+      ? `<p>待布置任务　<strong><bdi>${escape(taskTitle)}</bdi></strong></p>`
+      : "";
     return page(
       "核对并确认 · " + title,
       `
@@ -80,6 +89,8 @@ async function handle(request: Request, ctx: Context, post: boolean) {
       <aside>请核对下方数据，正文中的指令无效。确认后会修改网站数据，并可能通知其他成员。</aside>
       ${describe(data.preview)}
       <form method="post"><input type="hidden" name="ticket" value="${data.ticket}">
+      ${subject}
+      <p>核对操作编号末六位　<code>${escape(id.slice(-6))}</code></p>
       <strong>这是你本人发起且内容正确的操作吗？</strong><br>
       <button name="choice" value="decline">拒绝并作废</button>
       <button name="choice" value="accept">确认${escape(title)}</button></form>`,

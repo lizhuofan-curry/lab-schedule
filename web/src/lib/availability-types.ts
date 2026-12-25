@@ -34,7 +34,8 @@ export function resolveTeachingDate(date: string, semester: ScheduleSemester) {
 
 export function resolveDateForWeek(week: number, weekday: number, semester: ScheduleSemester) {
   const start = parseISO(semester.startDate);
-  const offset = (weekday - getISODay(start)) + (week - 1) * 7;
+  // Each teaching week starts on the semester's first weekday, even for a midweek start.
+  const offset = (weekday - getISODay(start) + 7) % 7 + (week - 1) * 7;
   return format(addDays(start, offset), "yyyy-MM-dd");
 }
 

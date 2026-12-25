@@ -75,7 +75,7 @@ export async function GET(request: Request) {
         ) t) end as rows
       from tasks`;
     return Response.json(
-      { data: { ...data, rows: data.rows ?? [] } },
+      { data: { ...data, memberId: studentId, rows: data.rows ?? [] } },
       { headers: { "cache-control": "private, no-store" } },
     );
   } catch (error) {
