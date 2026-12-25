@@ -20,7 +20,7 @@
 
 ## AI 接入预览 · 0.13.0.dev4
 
-[网站预发布版](https://github.com/lizhuofan-curry/lab-schedule/releases/tag/mcp-preview-v0.13.0.dev4)与 [HenuBCI MCP 预发布版](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/tag/preview-v0.13.0.dev4)配套使用。自托管团队可以在隔离环境测试客户端配置、草稿核对与回执查询。请先阅读[远程部署检查表](https://github.com/lizhuofan-curry/HenuBCI-MCP/blob/preview-v0.13.0.dev4/docs/REMOTE-DEPLOY.md)。
+[网站预发布版](https://github.com/lizhuofan-curry/lab-schedule/releases/tag/mcp-preview-v0.13.0.dev4)与 [HenuBCI MCP 预发布版](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/tag/v0.13.0.dev4)配套使用。自托管团队可以在隔离环境测试客户端配置、草稿核对与回执查询。请先阅读[远程部署检查表](https://github.com/lizhuofan-curry/HenuBCI-MCP/blob/v0.13.0.dev4/docs/REMOTE-DEPLOY.md)。
 
 此次发布未部署线上服务。远程接入、任务写入和临时对话授权均默认关闭。
 
