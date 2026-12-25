@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { addRangeTimes, calculateAvailability, resolveTeachingDate } from "./availability-types.ts";
+import { addRangeTimes, calculateAvailability, resolveDateForWeek, resolveTeachingDate } from "./availability-types.ts";
 
 const semester = { id: 1, name: "测试学期", startDate: "2026-08-31", endDate: "2027-01-03", weekCount: 18 };
 
@@ -69,4 +69,16 @@ test("旧站按节次补算长课间，新站空结果不回退", () => {
 test("教学周边界以北京时间为准", () => {
   assert.equal(teachingDay(Date.parse("2030-01-06T15:59:59Z")), "2030-01-06");
   assert.equal(teachingDay(Date.parse("2030-01-06T16:00:00Z")), "2030-01-07");
+});
+
+test("开学日在周中时，周一仍属于当前七天内，教学日期能双向还原", () => {
+  const term = { ...semester, startDate: "2026-09-01" };
+  assert.equal(resolveDateForWeek(1, 1, term), "2026-09-07");
+  assert.equal(resolveDateForWeek(16, 1, term), "2026-12-21");
+  for (let week = 1; week <= 17; week++) {
+    for (let weekday = 1; weekday <= 7; weekday++) {
+      const day = resolveDateForWeek(week, weekday, term);
+      assert.deepEqual(resolveTeachingDate(day, term), { week, weekday });
+    }
+  }
 });

@@ -1,3 +1,4 @@
+import { chatHeader, issueChatGrant } from "./mcp-chat-grant";
 import { wechatAuth } from "./wechat-auth";
 import { and, eq, isNull } from "drizzle-orm";
 import { betterAuth } from "better-auth";
@@ -52,6 +53,15 @@ export const auth = betterAuth({
     useSecureCookies: authBaseUrl.startsWith("https://"),
   },
   hooks: {
+    after: createAuthMiddleware(async (ctx) => {
+      const session = ctx.context.newSession?.session;
+      if (ctx.path !== "/sign-in/username" || !session) return;
+      const grant = issueChatGrant(session.id, ctx.headers);
+      if (grant) {
+        ctx.setHeader(chatHeader, grant);
+        ctx.setHeader("Cache-Control", "private, no-store");
+      }
+    }),
     before: createAuthMiddleware(async (ctx) => {
       if (ctx.path !== "/sign-up/email") return;
 

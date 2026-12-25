@@ -828,3 +828,95 @@ test("expiry during second step rolls back even if both writes already ran",asyn
   assert.deepEqual(await counts(),before);
   assert.equal((await receipt(0,draft.operationId)).state,"expired");
 });
+
+test("chat delegation requires fresh opt-in, binds one create draft, rechecks and commits once", async () => {
+  const chat = await import("@/app/api/mcp/chat/route");
+  const password = randomUUID();
+  const username = "delegatedemo";
+  const signup = await auth.handler(new Request(origin + "/api/auth/sign-up/email", {
+    method: "POST", headers: { origin, "content-type": "application/json" },
+    body: JSON.stringify({ username, email: username + "@members.local", name: "委托测试", password }),
+  }));
+  assert.equal(signup.status, 200);
+  const grant = "x-henubci-chat-grant";
+  const client = "x-henubci-chat-client";
+  async function login(optIn: boolean) {
+    const r = await auth.handler(new Request(origin + "/api/auth/sign-in/username", {
+      method: "POST", headers: { origin, "content-type": "application/json",
+        ...(optIn ? { "x-henubci-delegate": "create" } : {}) },
+      body: JSON.stringify({ username, password, rememberMe: false }),
+    }));
+    assert.equal(r.status, 200);
+    return { cookie: r.headers.get("set-cookie")!.split(";", 1)[0], proof: r.headers.get(grant) };
+  }
+  const previous = process.env.MCP_CHAT_CREATE;
+  try {
+    process.env.MCP_CHAT_CREATE = "0";
+    assert.equal((await login(true)).proof, null);
+    process.env.MCP_CHAT_CREATE = "1";
+    assert.equal((await login(false)).proof, null);
+    const { cookie, proof } = await login(true);
+    assert.ok(proof);
+    const headers = { origin, cookie, "content-type": "application/json", [grant]: proof, [client]: "c".repeat(32) };
+    async function post(path: "tasks" | "chat", body: object, status = 200, extra = {}) {
+      const response = await (path === "chat" ? chat : api).POST(new Request(origin + "/api/mcp/" + path, {
+        method: "POST", headers: { ...headers, ...extra }, body: JSON.stringify(body),
+      }));
+      const result = await response.json();
+      assert.equal(response.status, status, result.code || "chat request");
+      return result.data;
+    }
+    const draft = (input: object = create) => post("tasks", { method: "prepare", id: randomUUID(), input });
+    const rights = await post("tasks", {method: "permissions"});
+    assert.deepEqual(rights.chatActions, ["create"]);
+    assert.ok(rights.confirmationChannels.includes("chat"));
+    assert.equal((await post("tasks", {method:"permissions"}, 200, { [grant]: "" })).chatActions, undefined);
+    const one = await draft(), two = await draft(), stale = await draft();
+    const answer = { id: one.operationId, choice: "accept", proof: one.chatTicket };
+    assert.ok(answer.proof);
+    const before = await counts();
+    assert.equal((await post("tasks", { method: "preview", id: answer.id })).chatTicket, undefined);
+    assert.equal((await post("tasks", { method: "prepare", id: answer.id, input: create })).chatTicket, undefined);
+    const realNow = Date.now;
+    try {
+      // Advance only wall clock checks. DB session and source login remain intact.
+      Date.now = () => Number(proof.split(".")[0]) + 1;
+      await post("chat", answer, 403);
+    } finally {
+      Date.now = realNow;
+    }
+    await post("chat", answer, 403, { [grant]: "" });
+    await post("chat", answer, 403, { [client]: "b".repeat(32) });
+    await post("chat", answer, 403, { origin: "https://other.invalid" });
+    await post("chat", answer, 401, { cookie: "" });
+    await post("chat", answer, 404, { cookie: agent[1] });
+    await post("chat", answer, 404, { cookie: (await login(true)).cookie });
+    await post("chat", { ...answer, id: two.operationId }, 403);
+    await post("chat", { ...answer, choice: "cancel" }, 422);
+    await post("chat", { ...answer, confirm: true }, 422);
+    const work = await draft({ action: "workCreate", record: { title: "不可直写", description: "测试", status: "active" } });
+    assert.equal(work.chatTicket, undefined);
+    await post("chat", { ...answer, id: work.operationId }, 403);
+    process.env.MCP_CHAT_CREATE = "0";
+    await post("chat", answer, 403);
+    process.env.MCP_CHAT_CREATE = "1";
+    await db.update(mcpOperations).set({ payload: { ...create, task: { ...create.task, title: "已变更" } } })
+      .where(eq(mcpOperations.id, stale.operationId));
+    await post("chat", { ...answer, id: stale.operationId, proof: stale.chatTicket }, 409);
+    const reject = { id: two.operationId, proof: two.chatTicket, choice: "decline" };
+    assert.equal((await post("chat", reject)).state, "declined");
+    assert.equal((await post("chat", { ...reject, choice: "accept" })).state, "declined");
+    assert.deepEqual(await counts(), before);
+    const [first, retry] = await Promise.all([post("chat", answer), post("chat", answer)]);
+    assert.equal(first.state, "done");
+    assert.equal(first.result.channel, "chat");
+    assert.deepEqual(retry, first);
+    assert.deepEqual(await post("tasks", { method: "status", id: answer.id }), first);
+    assert.equal((await counts()).tasks, before.tasks + 1);
+    await auth.handler(new Request(origin + "/api/auth/sign-out", { method: "POST", headers: { origin, cookie } }));
+    await post("chat", answer, 401);
+  } finally {
+    if (previous === undefined) delete process.env.MCP_CHAT_CREATE;
+    else process.env.MCP_CHAT_CREATE = previous;
+  }
+});

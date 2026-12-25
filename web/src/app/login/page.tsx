@@ -45,7 +45,7 @@ export default function LoginPage() {
     }
     const requestedPath = new URLSearchParams(window.location.search).get("next");
     // Files are HTTP responses, not App Router pages.
-    if (requestedPath && isAttachmentReturn(requestedPath)) {
+    if (requestedPath && (isAttachmentReturn(requestedPath) || requestedPath === "/connect/oauth/consent" || requestedPath === "/connect/oauth/manage")) {
       window.location.replace(requestedPath);
       return;
     }
