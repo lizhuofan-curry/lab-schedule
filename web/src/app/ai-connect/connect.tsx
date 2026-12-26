@@ -1,119 +1,114 @@
 "use client";
 
-import { useRef, useState } from "react";
-import { Copy, KeyRound, Plug, ArrowUpRight } from "lucide-react";
-import { cardChannel, clients, configFor, installLink, type Client } from "@/lib/ai-connect";
+import { useEffect, useRef, useState } from "react";
+import { Copy, ArrowUpRight } from "lucide-react";
+import { checkGateway, clients, configFor, dshCredential, installLink, type Client } from "@/lib/ai-connect";
 import styles from "./connect.module.css";
 
-export default function Connect({ endpoint, bundle }: { endpoint: string | null; bundle: string | null }) {
-  const [client, select] = useState<Client>("Codex");
-  const [mode, setMode] = useState(Boolean(endpoint));
+const questions = [
+  ["📅 今日课表", "今天有哪些课？按时间列出课程和教室。"],
+  ["📋 临期任务", "未来 24 小时有哪些任务要交？按截止时间排序。"],
+  ["🔎 待我验收", "哪些成果在等我验收？请列出任务名称。"],
+] as const;
+
+function Remote({ endpoint }: { endpoint: string }) {
+  const [client, select] = useState<Client>("通用 HTTP");
+  const [status, setStatus] = useState<"checking" | "ready" | "unavailable">("checking");
+  const [attempt, retry] = useState(0);
+  const [question, choose] = useState(0);
   const [feedback, show] = useState("");
   const generation = useRef(0);
-  function resetFeedback() {
-    generation.current++;
-    show("");
-  }
-  const url = mode ? endpoint : null;
-  const install = installLink(client, url);
-  const [cards, setCards] = useState(false);
-  const channel = url ? cardChannel(client) : null;
-  const [root, setRoot] = useState("");
-  const [plugin, setPlugin] = useState("");
-  const [existing, setExisting] = useState(false);
-  const config = configFor(client, url, cards, existing ? undefined : {root, plugin});
-  const remote = Boolean(url && !cards);
-  const cli = client === "Claude Code";
-  const http = client === "通用 HTTP";
-  const destination = client === "Codex" ? "Codex 的 config.toml" :
-    client === "DSH" ? "DSH 的插件配置" : client === "VS Code" ? "VS Code 的 mcp.json" :
-    client === "Claude Desktop" ? "claude_desktop_config.json" : client + " 的 MCP 配置";
+  useEffect(() => {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 5000);
+    let active = true;
+    checkGateway(endpoint, window.location.origin, controller.signal)
+      .catch(() => false)
+      .then(ok => { if (active) setStatus(ok ? "ready" : "unavailable"); })
+      .finally(() => clearTimeout(timeout));
+    return () => { active = false; clearTimeout(timeout); controller.abort(); };
+  }, [endpoint, attempt]);
 
-  async function copy() {
-    if (!config) return;
+  if (status === "checking") return <p role="status">正在检查本站连接和授权入口…</p>;
+  if (status === "unavailable") return <>
+    <p role="alert">远程连接或授权入口暂不可用。请稍后重试，仍无法连接时联系站点维护者。</p>
+    <div className={styles.row}><button onClick={() => { setStatus("checking"); retry(attempt + 1); }}>重新检查</button></div>
+  </>;
+
+  const install = installLink(client, endpoint);
+  const dsh = client === "DSH" ? dshCredential(endpoint) : null;
+  const config = dsh?.config ?? configFor(client, endpoint);
+  const native = config === endpoint;
+  const cli = client === "Claude Code";
+  const ask = questions[question][1];
+  async function copy(text: string, label: string) {
     const request = ++generation.current;
     try {
-      await navigator.clipboard.writeText(config);
-      if (generation.current === request) show("已复制。请在客户端添加此连接。");
+      await navigator.clipboard.writeText(text);
+      if (request === generation.current) show(label + "已复制");
     } catch {
-      if (generation.current === request) show("浏览器未允许复制，请选中下方内容手动复制。");
+      if (request === generation.current) show("未能复制" + label + "，请手动选中内容复制。");
     }
   }
 
+  return <>
+    <p className={styles.ready}>🌐 远程连接可用，无需安装本地服务。</p>
+    <h2>1. 选择客户端，添加 HenuBCI</h2>
+    <div className={styles.row}>{clients.map(name => <button key={name} aria-pressed={name === client}
+      onClick={() => { generation.current++; show(""); select(name); }}>{name}</button>)}</div>
+    <p className={styles.hint}>地址和配置请放到客户端设置里。第 3 步的例句才发到聊天框。</p>
+    <p>{client === "Claude Desktop" ? "在设置中添加自定义连接器，粘贴下方地址。" :
+      cli ? "在终端执行下方添加命令，登记远程服务。" :
+      client === "DSH" ? "支持浏览器授权时直接添加地址。仅支持请求头时，复制配置并将其合并到 DSH 插件设置，保留凭据占位符。" :
+      native ? "在客户端的 MCP 设置中添加远程服务，选择 Streamable HTTP，粘贴下方地址。" :
+      "在客户端的 MCP 设置中添加远程服务。如果需要配置文件，请合并下方片段并保留其他连接。不要把配置发给聊天助手。"}</p>
+    <code className={styles.address}>{endpoint}</code>
+    <div className={styles.row}>
+      {install && <a style={{marginTop:0}} href={install}>在 {client} 中添加 <ArrowUpRight size={16}/></a>}
+      <button className={styles.primary} onClick={() => copy(endpoint, "地址")}><Copy size={16}/>复制地址</button>
+      {!native && <button onClick={() => copy(config, cli ? "命令" : "配置")}>{cli ? "复制命令" : "复制配置"}</button>}
+      <span role="status">{!feedback.includes("例句") && feedback}</span>
+    </div>
+    {!native && <details key={client}><summary>查看{client}{cli ? " 命令" : " 配置"}</summary><pre tabIndex={0}>{config}</pre></details>}
+    <h2>2. {dsh ? "选择授权方式" : "在浏览器中授权"}</h2>
+    {dsh && <p>若未弹出授权页，请到<a href="/connect/oauth/manage">管理授权 → 创建个人访问令牌</a>选择「仅查询」。把令牌保存在 DSH 凭据管理器中，名称为 <code>{dsh.name}</code>。不要写入配置或聊天。若无凭据管理器，请换用支持浏览器授权的客户端。</p>}
+    <p>{cli ? "在 Claude Code 输入 /mcp 发起连接。" : "保存后重新加载连接。"}浏览器授权时核对本站地址和本人账号，首次建议选择「仅允许查询」。</p>
+    <p>仅查询可查今日课表和任务摘要。需要查其他日期或找组会时间时，选择「业务查询」。两种权限都不会发布任务。</p>
+    <h2>3. 复制一句话，在对话里试试</h2>
+    <div className={styles.row}>{questions.map(([label], i) => <button key={label} aria-pressed={question === i}
+      onClick={() => { generation.current++; show(""); choose(i); }}>{label}</button>)}</div>
+    <p className={styles.example} aria-live="polite">{ask}</p>
+    <div className={styles.row}>
+      <button className={styles.primary} onClick={() => copy(ask, "例句")}><Copy size={16}/>复制例句</button>
+      <span role="status">{feedback.includes("例句") ? feedback : ""}</span>
+    </div>
+    <p>看到本人课表或任务就接通了。如果回答标注「模拟数据」，请切换到刚添加的远程连接。</p>
+    <details>
+      <summary>没有出现授权页或查询失败？</summary>
+      <p>先检查客户端是否保存了地址并重新加载连接。授权已过期时请重新登录。若仍失败，请确认客户端支持远程 HTTP 和浏览器授权，或用支持凭据管理的 DSH 连接。</p>
+    </details>
+  </>;
+}
+
+export default function Connect({ endpoint, bundle }: { endpoint: string | null; bundle: string | null }) {
+  const [demo, select] = useState<Client>("Codex");
   return <div className={styles.layout}>
-    <section className={styles.card}>
-      <h2><Plug size={20} /> 选择连接方式</h2>
-      <div className={styles.row}>
-        <button disabled={!endpoint} aria-pressed={mode} onClick={() => { setMode(true); resetFeedback(); }}>浏览器授权</button>
-        <button aria-pressed={!mode} onClick={() => { setMode(false); setCards(false); setExisting(false); if (http) select("Codex"); resetFeedback(); }}>离线演示</button>
-      </div>
-      {!endpoint && <p>本站尚未开放远程授权。离线演示只使用模拟数据。</p>}
-      {endpoint && !cards && <p role="status"><strong>🌐 远程免安装模式</strong>　配置只包含本站地址。客户端通过 Streamable HTTP 连接，首次使用在浏览器完成 OAuth 授权，不需要安装 Python、uv 或 henubci-mcp。</p>}
-      {endpoint && cards && <p role="status"><strong>🧩 本机兼容通道</strong>　对话内卡片需要本机进程和插件，仅用于兼容验收。普通远程接入请关闭此选项。</p>}
-      {endpoint && client === "DSH" && !cards && <p role="note">DSH 版本需要支持 OAuth。若只支持固定请求头，请从客户端密钥管理器注入令牌，不要把令牌写进配置或聊天。</p>}
-      <h3>选择你的客户端</h3>
-      <div className={styles.row}>{clients.map(name => <button key={name}
-        disabled={!url && name === "通用 HTTP"} aria-pressed={name === client}
-        onClick={() => { if (client === name) return; select(name); setCards(false); setExisting(false); resetFeedback(); }}>{name}</button>)}</div>
-      {url && client === "反重力" && <p role="note">
-        反重力桌面端请先新建会话触发加载。授权完成后，等工具就绪再开新会话查询课表。
-        Mac 版 2.35.2 直连时未显示任务决定卡。允许调用工具不会发布任务，未确认的草稿仍需本人核对。
-      </p>}
-      {channel && <div className={styles.cards}>
-        <label><input type="checkbox" checked={cards}
-          onChange={event => {setCards(event.target.checked); setExisting(false); resetFeedback();}} /> {client === "反重力" ? "在支持表单的 ACP 编辑器中启用本人确认" : "启用对话内本人确认（Mac 本地测试）"}</label>
-        {cards && <>
-          <p>仅用于可信且不会自动回答的客户端。首次授权选「业务查询和草稿」，在新版控制中心点「对话配对」，通道名填 <strong>{channel}</strong>。请本人独立登录并核对两处配对字符。</p>
-          <p>{client === "Codex" ? "配置含业务和卡片两项服务。在当前对话用 get_confirmation_status 检查表单支持，再用 pair_confirmation_client 配对。" :
-             client === "DSH" ? "先安装同版本 DSH 卡片插件及依赖。填入两个可信目录即可生成完整配置，路径只在此页处理。" :
-             "还需支持 ACP 表单的编辑器，用安装目录的 .venv/bin/python antigravity_acp.py --cards agy 启动。登录反重力后，在同一对话输入 /henubci-pair，核对时输入 /henubci-review 加空格和操作编号。此配置需要 ACP 编辑器。"}</p>
-          {client === "DSH" && <>
-            <label><input type="checkbox" checked={existing} onChange={event => {
-              setExisting(event.target.checked); resetFeedback();
-            }} /> 已配置 dsh 通道的卡片插件，只复制业务配置</label>
-            {!existing && <>
-              <label>MCP 安装目录（含 .venv）
-                <input type="text" autoComplete="off" spellCheck={false} placeholder="/…/HenuBCI-MCP" value={root}
-                  onChange={event => { setRoot(event.target.value); resetFeedback(); }} />
-              </label>
-              <label>插件目录（含 index.mjs）
-                <input type="text" autoComplete="off" spellCheck={false} placeholder="/…/henubci-dsh" value={plugin}
-                  onChange={event => { setPlugin(event.target.value); resetFeedback(); }} />
-              </label>
-              {!config && <p>请填写以 / 开头的完整目录，不能使用 ~、. 或 .. 代替目录。</p>}
-            </>}
-          </>}
-          <p>仅支持布置、分工、提交、验收。每份都要本人选择。取消或未显示卡片时保留原草稿，请查原回执。</p>
-        </>}
-      </div>}
-      <ol>
-        <li>{cli ? (url ? "运行下面的 Claude Code 添加命令。它只登记远程地址，不安装本地服务。" : "先安装 Claude Code 和本地 henubci-mcp 命令。") : http ? "在支持 Streamable HTTP 和 OAuth 的客户端中添加远程服务。" :
-          remote ? "将下方远程片段合并到 " + destination + "，保留其他服务，再重新加载。" : "先安装 HenuBCI MCP 新版工具，再合并本地配置。"}</li>
-        <li>{cli ? "在 Claude Code 中输入 /mcp 查看连接并按提示授权。" : http ? "粘贴地址并连接，按浏览器提示登录和选择权限。" :
-          remote ? "客户端首次调用时会打开浏览器授权。核对站点、账号和权限后继续。" : "将下方片段合并到 " + destination + "，保留其他服务，再重新加载。"}</li>
-        <li>{url ? "只在自己发起的连接中核对站点和回调地址，选择权限。授权不等于发布任务。" : "试着问「今天有哪些待办？」并核对模拟数据标记。"}</li>
-      </ol>
-      <div className={styles.row}><button className={styles.primary} disabled={!config} onClick={copy}>
-        <Copy size={16} />{cli ? "复制命令" : http ? "复制地址" : "复制配置"}</button>
-        {install && <a style={{marginTop:0}} href={install}>在 {client} 中添加 <ArrowUpRight size={16}/></a>}
-        <span role="status">{feedback}</span></div>
-      {config && <pre tabIndex={0}>{config}</pre>}
-      {client === "Claude Desktop" && <>
-        <h3>本机扩展 · macOS / Linux</h3>
-        <p>扩展使用 uv 与本机独立登录。与上方远程配置二选一，安装前核对版本与 SHA-256。</p>
-        {bundle ? <a href={bundle}>下载已发布的 .mcpb 扩展 ↓</a> :
-          <a href="https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/latest">在稳定版附件中查看 .mcpb</a>}
-      </>}
-    </section>
-    <aside className={styles.card}>
-      <h2><KeyRound size={19} /> 授权范围</h2>
-      <h3>仅查询</h3><p>共享本人今日课程、地点、待交、临期及待验收任务摘要。建议首次使用时选择。</p>
-      <h3>查询和生成草稿</h3><p>另可按姓名匹配成员、生成任务草稿并查看回执。须本人在另一会话登录确认才能发布。</p>
-      <h3>业务查询</h3><p>可以读取你有权查看的任务详情、分工和附件清单，也可查询小组、成员、课表与空闲、个人工作记录和消息。请只向可信客户端开放。</p>
-      <h3>业务查询和草稿</h3><p>另可准备分工、成果提交、验收、小组管理、课表导入、工作记录与消息等操作。核对整份预览后由你独立确认或拒绝。只有回执为 done 才算执行。</p>
-      <h3>安全退出</h3><p>可选 15 至 480 分钟。退出网站后授权失效。请勿在 AI 对话或配置中填写密码、Cookie 或令牌。</p>
-      {endpoint && <p>仅当客户端不支持 OAuth 时创建个人令牌。只显示一次，请存入客户端密钥管理器。</p>}
-      {endpoint && <a href="/connect/oauth/manage">管理授权与个人访问令牌 <ArrowUpRight size={16}/></a>}
-    </aside>
+    <div>
+      {endpoint ? <Remote key={endpoint} endpoint={endpoint}/> :
+        <p role="status">本站暂未开放远程连接。请等待站点开放，离线演示只能查看模拟数据。</p>}
+      {endpoint && <details>
+        <summary>管理授权与隐私</summary>
+        <p>授权有效期为 15 至 480 分钟，退出网站后失效。请勿将密码或令牌发到聊天中。</p>
+        <a href="/connect/oauth/manage">查看或撤销授权 <ArrowUpRight size={16}/></a>
+      </details>}
+      <details>
+        <summary>开发者选项 · 离线演示</summary>
+        <p>仅供本机测试，需另行安装 henubci-mcp。请使用独立测试配置，避免覆盖本人连接。</p>
+        <div className={styles.row}>{clients.filter(name => name !== "通用 HTTP").map(name =>
+          <button key={name} aria-pressed={name === demo} onClick={() => select(name)}>{name}</button>)}</div>
+        <pre>{configFor(demo, null)}</pre>
+        {demo === "Claude Desktop" && bundle && <a href={bundle}>下载本机扩展</a>}
+      </details>
+    </div>
   </div>;
 }

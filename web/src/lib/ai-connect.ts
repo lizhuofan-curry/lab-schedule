@@ -27,9 +27,10 @@ function localDirectory(input: string) {
 }
 
 export function configFor(client: Client, endpoint: string | null, cards = false, paths?: DshPaths) {
+  if (endpoint !== null && remoteEndpoint("1", endpoint.replace(/\/connect\/mcp$/, "")) !== endpoint)
+    throw new Error("地址异常");
   if (client === "Claude Code") {
     if (!endpoint) return "claude mcp add --transport stdio henubci -- henubci-mcp --demo";
-    if (remoteEndpoint("1", endpoint.replace(/\/connect\/mcp$/, "")) !== endpoint) throw new Error("地址异常");
     return "claude mcp add --transport http henubci " + endpoint;
   }
   // The normal path is remote Streamable HTTP. The legacy card channel is
@@ -39,7 +40,7 @@ export function configFor(client: Client, endpoint: string | null, cards = false
   const stdio = { command: "henubci-mcp", args: endpoint ? ["--remote", endpoint] : ["--demo"] };
   if (channel) stdio.args.push("--card-channel", channel);
   const json = (value: unknown) => JSON.stringify(value, null, 2);
-  if (client === "通用 HTTP") return endpoint ?? "";
+  if (client === "通用 HTTP" || (client === "Claude Desktop" && remote)) return endpoint ?? "";
   if (client === "Codex") return remote
     ? "[mcp_servers.henubci]\nurl = " + JSON.stringify(endpoint) + "\nstartup_timeout_sec = 200"
     : "[mcp_servers.henubci]\ncommand = " + JSON.stringify(stdio.command)
@@ -82,4 +83,36 @@ export function installLink(client: Client, endpoint: string | null) {
 export function bundleLink(version?: string) {
   if (!version || !/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)$/.test(version)) return null;
   return `https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/download/v${version}/HenuBCI-MCP-v${version}.mcpb`;
+}
+
+// The browser checks only this origin, without cookies, redirects or user data.
+export async function checkGateway(endpoint: string, origin: string, signal: AbortSignal) {
+  if (remoteEndpoint("1", origin) !== endpoint) return false;
+  const options = { credentials: "omit", cache: "no-store", redirect: "error", signal } as const;
+  const issuer = origin + "/connect/oauth";
+  const resourceDoc = origin + "/.well-known/oauth-protected-resource/connect/mcp";
+  const [probe, resource, server] = await Promise.all([
+    fetch(endpoint, options),
+    fetch(resourceDoc, options),
+    fetch(origin + "/.well-known/oauth-authorization-server/connect/oauth", options),
+  ]);
+  if (probe.status !== 401 || !probe.headers.get("www-authenticate")?.includes('resource_metadata="' + resourceDoc + '"')
+      || !resource.ok || !server.ok) return false;
+  const [r, s] = await Promise.all([resource.json(), server.json()]);
+  return r?.resource === endpoint && Array.isArray(r.authorization_servers)
+    && r.authorization_servers.length === 1 && r.authorization_servers[0] === issuer
+    && s?.issuer === issuer && s.authorization_endpoint === issuer + "/authorize"
+    && s.token_endpoint === issuer + "/token" && s.registration_endpoint === issuer + "/register"
+    && Array.isArray(s.code_challenge_methods_supported) && s.code_challenge_methods_supported.includes("S256");
+}
+
+// Names are unique per HTTPS host and port. Never accept credential values here.
+export function dshCredential(endpoint: string) {
+  const entries = JSON.parse(configFor("DSH", endpoint));
+  const name = "HENUBCI_" + new URL(endpoint).host.toUpperCase().replace(/[^A-Z0-9]/g,
+    ch => ch === "." ? "_DOT_" : ch === "-" ? "_DASH_" : "_PORT_");
+  Object.assign(entries[0].insert[0].config, {
+    expandTemplates: true, headers: { Authorization: "Bearer ${credential:" + name + "}" },
+  });
+  return { name, config: JSON.stringify(entries, null, 2) };
 }

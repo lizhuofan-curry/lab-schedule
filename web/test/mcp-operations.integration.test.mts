@@ -179,6 +179,33 @@ test("expired and disabled member cannot execute", async () => {
   assert.equal((await receipt(0, id)).state, "expired");
   assert.deepEqual(await counts(), before);
 });
+test("remote query mode permits only member and task permissions without writes", async () => {
+  const { taskId } = await accept(0, create);
+  const before = await counts();
+  const previous = process.env.MCP_CONNECT_ENABLED;
+  process.env.MCP_CONNECT_ENABLED = "1";
+  process.env.MCP_TASK_WRITES = "0";
+  try {
+    const rights = await call(0, { method: "permissions" });
+    assert.equal(rights.canPrepare, false);
+    assert.equal(rights.canCreate, false);
+    assert.deepEqual(rights.confirmationChannels, []);
+    assert.equal((await call(1, { method: "actions", taskId })).taskId, taskId);
+    await call(-1, { method: "permissions" }, 401);
+    await call(-2, { method: "permissions" }, 403);
+    await call(0, { method: "actions", taskId }, 403, "https://other.invalid");
+    await prep(0, create, 404);
+    await call(0, { method: "history", pending: true, offset: 0 }, 404);
+    for (const method of ["preview", "status"]) await call(0, { method, id: randomUUID() }, 404);
+    await page(0, randomUUID(), 404);
+    assert.deepEqual(await counts(), before);
+  } finally {
+    if (previous === undefined) delete process.env.MCP_CONNECT_ENABLED;
+    else process.env.MCP_CONNECT_ENABLED = previous;
+    process.env.MCP_TASK_WRITES = "1";
+  }
+});
+
 test("concurrent confirmation commits once; stale review, role checks and automatic completion", async () => {
   const { operationId: id } = await prep(0, create);
   const token = (await page(0, id))!;

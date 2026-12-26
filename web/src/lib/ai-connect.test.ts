@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import test from "node:test";
-import { bundleLink, clients, configFor, installLink, remoteEndpoint } from "./ai-connect.ts";
+import { bundleLink, checkGateway, clients, configFor, dshCredential, installLink, remoteEndpoint } from "./ai-connect.ts";
 
 test("远程地址默认关闭，拒绝拼入凭据、路径和非 HTTPS 服务", () => {
   assert.equal(remoteEndpoint(undefined, "https://lab.test"), null);
@@ -15,6 +15,7 @@ for (const name of clients) test(name + " 连接方式与授权边界", () => {
   assert.doesNotMatch(config, /cookie|password|token|bearer/i);
   if (name === "通用 HTTP") return assert.equal(config, url);
   assert.match(configFor(name, null), /--demo/);
+  if (name === "Claude Desktop") return assert.equal(config, url);
   if (name === "Codex") return assert.match(config, /^\[mcp_servers.henubci\]\nurl =/);
   if (name === "Claude Code") return assert.equal(config, "claude mcp add --transport http henubci " + url);
   const json = JSON.parse(config);
@@ -89,4 +90,55 @@ test("DSH 同时配置业务和本地卡片，路径只用作数据", () => {
   }
   assert.equal(configFor("DSH", null, true, paths), configFor("DSH", null));
   assert.equal(configFor("DSH", url, false, paths), configFor("DSH", url));
+});
+
+test("所有客户端拒绝夹带敏感参数和非本站路径", () => {
+  for (const client of clients) {
+    for (const endpoint of ["http://lab.test/connect/mcp", "https://lab.test/connect/mcp?token=secret",
+      "https://other@lab.test/connect/mcp", "https://lab.test/mcp", "https://lab.test/ai/mcp"])
+      assert.throws(() => configFor(client, endpoint));
+  }
+});
+
+test("授权发现仅限同源，网关缺失或授权地址不一致时不提供配置", async t => {
+  const origin = "https://lab.test";
+  const endpoint = origin + "/connect/mcp";
+  const issuer = origin + "/connect/oauth";
+  const meta = origin + "/.well-known/oauth-protected-resource/connect/mcp";
+  const auth = { issuer, authorization_endpoint: issuer + "/authorize", token_endpoint: issuer + "/token",
+    registration_endpoint: issuer + "/register", code_challenge_methods_supported: ["S256"] };
+  let status = 401;
+  const stub = t.mock.method(globalThis, "fetch", async (url: string, options: RequestInit) => {
+    assert.equal(options.credentials, "omit");
+    assert.equal(options.redirect, "error");
+    if (url === endpoint) return new Response(null, { status, headers: { "www-authenticate": 'Bearer resource_metadata="' + meta + '"' } });
+    if (url === meta) return Response.json({ resource: endpoint, authorization_servers: [issuer] });
+    assert.equal(url, origin + "/.well-known/oauth-authorization-server/connect/oauth");
+    return Response.json(auth);
+  });
+  const { signal } = new AbortController();
+  assert.equal(await checkGateway(endpoint, "https://other.test", signal), false);
+  assert.equal(stub.mock.callCount(), 0);
+  assert.equal(await checkGateway(endpoint, origin, signal), true);
+  status = 404;
+  assert.equal(await checkGateway(endpoint, origin, signal), false);
+  status = 401;
+  auth.token_endpoint = "https://other.test/token";
+  assert.equal(await checkGateway(endpoint, origin, signal), false);
+  auth.token_endpoint = issuer + "/token";
+  auth.code_challenge_methods_supported = ["plain"];
+  assert.equal(await checkGateway(endpoint, origin, signal), false);
+});
+
+test("DSH 兼容模式仅生成按站点区分的凭据引用", () => {
+  const url = "https://lab.test:8443/connect/mcp";
+  const {name, config} = dshCredential(url);
+  assert.match(name, /^[A-Z_][A-Z0-9_]+$/);
+  assert.notEqual(name, dshCredential("https://lab-test:8443/connect/mcp").name);
+  assert.notEqual(name, dshCredential("https://lab.test/connect/mcp").name);
+  const entry = JSON.parse(config)[0].insert[0].config;
+  assert.equal(entry.expandTemplates, true);
+  assert.deepEqual(entry.headers, {Authorization: "Bearer ${credential:" + name + "}"});
+  assert.equal(entry.url, url);
+  assert.throws(() => dshCredential(url + "?token=bad"));
 });

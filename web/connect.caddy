@@ -1,0 +1,13 @@
+# Included only by the opt-in Compose overlay. No root discovery or Claude routes.
+@connect path /connect/mcp /connect/oauth/authorize /connect/oauth/consent /connect/oauth/manage /connect/oauth/register /connect/oauth/token /connect/oauth/revoke /.well-known/oauth-protected-resource/connect/mcp /.well-known/oauth-authorization-server/connect/oauth
+handle @connect {
+    request_body {
+        max_size 1MB
+    }
+    reverse_proxy gateway:8080 {
+        transport http {
+            dial_timeout 3s
+            response_header_timeout 35s
+        }
+    }
+}

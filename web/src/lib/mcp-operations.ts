@@ -54,10 +54,11 @@ export const query = z.discriminatedUnion("method", [
   z.object({ method: z.literal("preview"), id: key }).strict(),
 ]);
 type Identity = Awaited<ReturnType<typeof identify>>;
-export async function identify(request: Request) {
+export async function identify(request: Request, entry: "tasks" | "write" = "write") {
+  const readOnly = process.env.MCP_TASK_WRITES !== "1";
   const origin = process.env.BETTER_AUTH_URL;
   if (
-    process.env.MCP_TASK_WRITES !== "1" ||
+    (readOnly && (entry !== "tasks" || process.env.MCP_CONNECT_ENABLED !== "1")) ||
     !origin ||
     !process.env.BETTER_AUTH_SECRET ||
     process.env.BETTER_AUTH_SECRET.length < 32
@@ -82,7 +83,7 @@ export async function identify(request: Request) {
   const expires = chatExpiry(sid, request.headers.get(chatHeader));
   const client = request.headers.get("x-henubci-chat-client");
   const chat = expires && client && /^[a-f0-9]{32}$/.test(client) ? { expires, client } : null;
-  return { actor, sid, chat };
+  return { actor, sid, chat: readOnly ? null : chat, readOnly };
 }
 // Stable even after PostgreSQL jsonb normalizes object key order.
 function digest(value: unknown) {
@@ -160,9 +161,19 @@ async function checked(tx: TaskTx, who: Identity, row: Row) {
   return next;
 }
 export async function operate(who: Identity, q: z.infer<typeof query>) {
+  // Only the two read methods may run with the remote query switch alone.
+  if (who.readOnly && q.method !== "permissions" && q.method !== "actions")
+    reject("站点未启用 MCP 任务操作。", "DISABLED", 404);
   return db.transaction(async (tx) => {
     await authorize(tx, who);
     if (q.method === "permissions" || q.method === "actions") {
+      if (who.readOnly && q.method === "permissions") {
+        return {
+          memberId: who.actor.studentId, canCreate: false, canUpload: false, canPrepare: false,
+          confirmationChannels: [], personalWrites: [], extendedWrites: [], workflowLimit: 0,
+          taskPermissions: "当前连接只读。单项任务权限仅说明本人在网站可做的操作。",
+        };
+      }
       const rights = await capabilities(tx, who.actor, q.method === "actions" ? q.taskId : undefined);
       if (q.method !== "permissions" || !who.chat || who.chat.expires <= Date.now()) return rights;
       return {
