@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { after, before, test } from "node:test";
+import { after, before, test, type TestContext } from "node:test";
 import { loadEnvFile } from "node:process";
 import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
@@ -919,7 +919,7 @@ test("chat delegation requires fresh opt-in, binds one create draft, rechecks an
     await post("chat", answer, 404, { cookie: agent[1] });
     await post("chat", answer, 404, { cookie: (await login(true)).cookie });
     await post("chat", { ...answer, id: two.operationId }, 403);
-    await post("chat", { ...answer, choice: "cancel" }, 422);
+    assert.equal((await post("chat", { ...answer, choice: "cancel" }, 200)).state, "pending");
     await post("chat", { ...answer, confirm: true }, 422);
     const work = await draft({ action: "workCreate", record: { title: "不可直写", description: "测试", status: "active" } });
     assert.equal(work.chatTicket, undefined);
@@ -946,4 +946,242 @@ test("chat delegation requires fresh opt-in, binds one create draft, rechecks an
     if (previous === undefined) delete process.env.MCP_CHAT_CREATE;
     else process.env.MCP_CHAT_CREATE = previous;
   }
+});
+
+async function remoteFixture(t: TestContext) {
+  const issue = await import("@/app/api/mcp/remote-grant/route");
+  const chat = await import("@/app/api/mcp/chat/route");
+  const token = () => (randomUUID() + randomUUID()).replaceAll("-", "");
+  const key = token();
+  const gate = "x-henubci-gateway-key";
+  const client = "x-henubci-chat-client";
+  const grant = "x-henubci-chat-grant";
+  const binding = { memberId: 1, client: token().slice(0, 32), expires: Date.now() + 895_000 };
+  async function post(path: "remote-grant" | "tasks" | "chat", body: object,
+    headers: Record<string, string>, status: number) {
+    const route = path === "remote-grant" ? issue : path === "tasks" ? api : chat;
+    const response = await route.POST(new Request(origin + "/api/mcp/" + path, {
+      method: "POST", headers: { origin, cookie: browser[0], "content-type": "application/json", ...headers },
+      body: JSON.stringify(body),
+    }));
+    const result = await response.json();
+    assert.equal(response.status, status, result.code || path);
+    assert.match(response.headers.get("cache-control") ?? "", /no-store/);
+    assert.ok(!JSON.stringify(result).includes(key));
+    if (status !== 200) assert.ok(!result.data);
+    if (status === 500) {
+      assert.equal(result.code, "TASK_FAILED");
+      assert.match(result.message, /按原操作编号查询/);
+    }
+    return result.data;
+  }
+  const exchange = (status: number, changes = {}, headers = {}) =>
+    post("remote-grant", { ...binding, ...changes }, { [gate]: key, ...headers }, status);
+  const flags = ["MCP_TASK_WRITES", "MCP_CONNECT_ENABLED", "MCP_CHAT_CREATE"];
+  const original = [...flags, "MCP_REMOTE_CHAT_SECRET"].map(name => [name, process.env[name]] as const);
+  t.after(() => {
+    for (const [name, value] of original) {
+      if (value === undefined) delete process.env[name];
+      else process.env[name] = value;
+    }
+  });
+  for (const name of flags) process.env[name] = "1";
+  process.env.MCP_REMOTE_CHAT_SECRET = key;
+  const connect = async () => ({ [client]: binding.client, [grant]: (await exchange(200)).grant });
+  return { flags, key, binding, gate, client, grant, token, post, exchange, connect };
+}
+
+test("remote exchange needs a gateway, matching session and short explicit creation scope", async (t) => {
+    const { flags, key, binding, gate, client, grant, token, post, exchange } = await remoteFixture(t);
+    for (const bad of ["", "a".repeat(63), "Z".repeat(64)]) {
+      process.env.MCP_REMOTE_CHAT_SECRET = bad;
+      await exchange(404);
+    }
+    const previousSecret = process.env.BETTER_AUTH_SECRET;
+    process.env.MCP_REMOTE_CHAT_SECRET = key;
+    try {
+      process.env.BETTER_AUTH_SECRET = key;
+      await exchange(404);
+    } finally {
+      process.env.BETTER_AUTH_SECRET = previousSecret;
+    }
+    for (const name of flags) {
+      process.env[name] = "0";
+      await exchange(404);
+      process.env[name] = "1";
+    }
+    for (const bad of ["", token()]) await exchange(403, {}, { [gate]: bad });
+    await exchange(403, {}, { origin: "https://other.invalid" });
+    await exchange(401, {}, { cookie: "" });
+    await exchange(403, {}, { cookie: "bci_guest_access=1" });
+    await exchange(403, {}, { cookie: agent[1] });
+    await exchange(403, { memberId: 2 });
+    await exchange(403, { expires: Date.now() + 901_000 });
+    await exchange(403, { expires: Date.now() });
+    for (const invalid of [{ client: "test" }, { expires: "tomorrow" }, { memberId: 0 }, { choice: "accept" }])
+      await exchange(422, invalid);
+    await db.update(students).set({ enabled: false }).where(eq(students.id, 1));
+    try {
+      await exchange(401);
+    } finally {
+      await db.update(students).set({ enabled: true }).where(eq(students.id, 1));
+    }
+    const issued = await exchange(200);
+    assert.deepEqual(Object.keys(issued).sort(), ["grant", "memberId"]);
+    assert.equal(issued.memberId, 1);
+    assert.match(issued.grant, /^\d{13}\.[a-f0-9]{64}$/);
+    assert.equal(Number(issued.grant.split(".")[0]), binding.expires);
+    const headers = { [client]: binding.client, [grant]: issued.grant };
+    await exchange(403, {}, headers);
+    const decisionRoute = await import("@/app/api/mcp/decision/route");
+    const independent = await decisionRoute.POST(new Request(origin + "/api/mcp/decision", {
+      method: "POST", headers: { origin, cookie: browser[0], ...headers }, body: JSON.stringify({ id: randomUUID() }),
+    }));
+    assert.equal(independent.status, 403);
+    assert.equal((await independent.json()).code, "CHAT_NOT_AUTHORIZED");
+    const rights = await post("tasks", { method: "permissions" }, headers, 200);
+    assert.deepEqual(rights.chatActions, ["create"]);
+    assert.deepEqual(rights.confirmationChannels, ["chat"]);
+    assert.equal(rights.canUpload, false);
+    assert.equal(rights.requiresIndependentConfirmation, false);
+    const before = await counts();
+    const draft = { method: "prepare", id: randomUUID(), input: create };
+    const wrongClient = { ...headers, [client]: "c".repeat(32) };
+    await post("tasks", draft, wrongClient, 403);
+    await post("tasks", draft, { ...headers, cookie: agent[0] }, 403);
+    await post("tasks", { ...draft, input: { action: "workflow", steps: [create, create] } }, headers, 403);
+    const preview = await post("tasks", draft, headers, 200);
+    assert.equal(preview.state, "pending");
+    assert.ok(preview.chatTicket);
+    assert.equal((await post("tasks", draft, headers, 200)).chatTicket, undefined);
+    const decision = { id: draft.id, proof: preview.chatTicket, choice: "accept" };
+    const paused = await post("chat", { ...decision, choice: "cancel" }, headers, 200);
+    assert.equal(paused.state, "pending");
+    assert.equal(paused.chatDecision, "cancel");
+    assert.equal((await post("tasks", { method: "status", id: draft.id }, headers, 200)).state, "pending");
+    await post("chat", decision, wrongClient, 403);
+    const other = await exchange(200, { client: wrongClient[client] });
+    await post("chat", decision, { ...wrongClient, [grant]: other.grant }, 403);
+    process.env.MCP_REMOTE_CHAT_SECRET = token();
+    await post("chat", decision, headers, 403);
+    process.env.MCP_REMOTE_CHAT_SECRET = key;
+    process.env.MCP_CONNECT_ENABLED = "0";
+    await post("chat", decision, headers, 403);
+    process.env.MCP_CONNECT_ENABLED = "1";
+    const now = Date.now;
+    try {
+      Date.now = () => binding.expires;
+      await post("chat", decision, headers, 403);
+    } finally {
+      Date.now = now;
+    }
+    assert.deepEqual(await counts(), before);
+    const [finished, repeat] = await Promise.all([
+      post("chat", decision, headers, 200),
+      post("chat", decision, headers, 200),
+    ]);
+    assert.equal(finished.state, "done");
+    assert.equal(finished.result.channel, "chat");
+    assert.deepEqual(repeat, finished);
+    assert.deepEqual(await post("tasks", { method: "status", id: draft.id }, headers, 200), finished);
+    assert.equal((await counts()).tasks, before.tasks + 1);
+});
+
+test("invalid or expired chat scope never falls back to independent writes or history", async (t) => {
+  const { binding, grant, post, connect } = await remoteFixture(t);
+  const headers = await connect();
+  const rights = await post("tasks", { method: "permissions" }, headers, 200);
+  assert.equal(rights.mcpContractVersion, "1.0");
+  const history = { method: "history", pending: true, offset: 0 };
+  await post("tasks", history, headers, 403);
+  const now = Date.now;
+  try {
+    for (const invalid of [{ ...headers, [grant]: "" }, headers]) {
+      if (invalid === headers) Date.now = () => binding.expires;
+      const denied = await post("tasks", { method: "permissions" }, invalid, 200);
+      assert.equal(denied.canCreate, false);
+      assert.equal(denied.canPrepare, false);
+      assert.equal(denied.canUpload, false);
+      assert.deepEqual(denied.confirmationChannels, []);
+      await post("tasks", history, invalid, 403);
+      await post("tasks", { method: "prepare", id: randomUUID(), input: create }, invalid, 403);
+    }
+  } finally {
+    Date.now = now;
+  }
+});
+
+test("remote announcement races resolve to one receipt and no surplus notifications", async (t) => {
+  const { post, connect } = await remoteFixture(t);
+  const headers = await connect();
+  const input = {
+    ...create, task: { ...create.task, title: "模拟开放领取", kind: "announcement", directIds: [], capacity: 2 },
+  };
+  const before = await counts();
+  const id = randomUUID();
+  const pending = await post("tasks", { method: "prepare", id, input }, headers, 200);
+  assert.equal(pending.preview.notifyCount, 0);
+  const decide = (choice: string) => post("chat", { choice, id, proof: pending.chatTicket }, headers, 200);
+  const [published, replay] = await Promise.all([decide("accept"), decide("accept")]);
+  assert.equal(published.state, "done");
+  assert.deepEqual(replay, published);
+  assert.deepEqual(await decide("decline"), published);
+  assert.deepEqual(await post("tasks", { method: "status", id }, {}, 200), published);
+  const rounds = await sqlClient`select kind, claims_open, capacity from task_rounds
+    where task_id = ${published.result.taskId}`;
+  assert.deepEqual([...rounds], [{ kind: "announcement", claims_open: true, capacity: 2 }]);
+  assert.deepEqual(await counts(), { ...before, tasks: before.tasks + 1, events: before.events + 1 });
+
+  const next = await post("tasks", { method: "prepare", id: randomUUID(), input }, headers, 200);
+  const choice = (value: string) => post("chat", {
+    choice: value, id: next.operationId, proof: next.chatTicket,
+  }, headers, 200);
+  const baseline = await counts();
+  const [accept, reject] = await Promise.all([choice("accept"), choice("decline")]);
+  assert.deepEqual(reject, accept);
+  assert.ok(["declined", "done"].includes(accept.state));
+  const additions = Number(accept.state === "done");
+  assert.deepEqual(await counts(), {
+    ...baseline, tasks: baseline.tasks + additions, events: baseline.events + additions,
+  });
+  assert.deepEqual(await post("tasks", { method: "status", id: next.operationId }, {}, 200), accept);
+});
+
+test("remote receipt failure returns a read-only recovery instruction and rolls back business rows", async (t) => {
+  const { post, connect } = await remoteFixture(t);
+  const headers = await connect();
+  const id = randomUUID();
+  const pending = await post("tasks", { method: "prepare", id, input: create }, headers, 200);
+  const before = await counts();
+  await sqlClient`ALTER TABLE mcp_operations ADD CONSTRAINT fail_chat_receipt CHECK(result IS NULL) NOT VALID`;
+  try {
+    await post("chat", { id, proof: pending.chatTicket, choice: "accept" }, headers, 500);
+  } finally {
+    await sqlClient`ALTER TABLE mcp_operations DROP CONSTRAINT fail_chat_receipt`;
+  }
+  const status = await post("tasks", { method: "status", id }, {}, 200);
+  assert.equal(status.state, "pending");
+  assert.equal(status.result, null);
+  assert.deepEqual(await counts(), before);
+});
+
+test("remote grant expiring during the receipt write rolls back tasks, notices and events", async (t) => {
+  const { binding, post, connect } = await remoteFixture(t);
+  const before = await counts();
+  const id = randomUUID();
+  await sqlClient`CREATE FUNCTION slow_chat_rcpt() RETURNS trigger AS $$
+    BEGIN PERFORM pg_sleep(1.2); RETURN NEW; END $$ LANGUAGE plpgsql`;
+  await sqlClient`CREATE TRIGGER delay_chat_receipt BEFORE UPDATE OF result ON mcp_operations
+    FOR EACH ROW WHEN (NEW.result->>'channel' = 'chat') EXECUTE FUNCTION slow_chat_rcpt()`;
+  try {
+    binding.expires = Date.now() + 900;
+    const headers = await connect();
+    const pending = await post("tasks", { method: "prepare", id, input: create }, headers, 200);
+    await post("chat", { id, proof: pending.chatTicket, choice: "accept" }, headers, 403);
+  } finally {
+    await sqlClient`DROP TRIGGER delay_chat_receipt ON mcp_operations`;
+    await sqlClient`DROP FUNCTION slow_chat_rcpt()`;
+  }
+  assert.deepEqual(await counts(), before);
+  assert.equal((await post("tasks", { method: "status", id }, {}, 200)).state, "pending");
 });

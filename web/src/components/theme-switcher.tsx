@@ -4,6 +4,7 @@ import { Palette } from "lucide-react";
 import { useSyncExternalStore } from "react";
 
 const themes = [
+  { id: "warm", label: "暖纸金", colors: ["#ffe49b", "#312817"] },
   { id: "neural", label: "神经信号", colors: ["#e87078", "#4c78b5"] },
   { id: "ocean", label: "深海脑电", colors: ["#12a1ad", "#164e75"] },
   { id: "green", label: "脑电绿", colors: ["#d46b47", "#245c4d"] },
@@ -27,17 +28,17 @@ function subscribe(callback: () => void) {
 
 function getThemeSnapshot(): ThemeId {
   const current = document.documentElement.getAttribute("data-theme");
-  return isTheme(current) ? current : "neural";
+  return isTheme(current) ? current : "warm";
 }
 
 function selectStoredTheme(next: ThemeId) {
   document.documentElement.setAttribute("data-theme", next);
-  window.localStorage.setItem("bci-schedule-theme", next);
+  try { window.localStorage.setItem("bci-schedule-theme", next); } catch { /* 隐私模式仅在当前页生效 */ }
   window.dispatchEvent(new Event("bci-theme-change"));
 }
 
 export function ThemeSwitcher({ compact = false }: { compact?: boolean }) {
-  const theme = useSyncExternalStore(subscribe, getThemeSnapshot, () => "neural");
+  const theme = useSyncExternalStore(subscribe, getThemeSnapshot, () => "warm");
 
   return (
     <section className={compact ? "theme-switcher compact-theme-switcher" : "theme-switcher"} aria-label="界面主题">

@@ -3,16 +3,20 @@ services:
   app:
     environment:
       MCP_CONNECT_ENABLED: "1"
+      MCP_CONNECT_TRIAL: ${MCP_CONNECT_TRIAL:-0}
+      MCP_DSH_INDEX_REPOSITORY: ${MCP_DSH_INDEX_REPOSITORY:-}
       MCP_TASK_WRITES: "0"
       MCP_CHAT_CREATE: "0"
   gateway:
-    image: henubci-gateway:0.13.0.dev6
+    image: henubci-gateway:local-ai-connect
     platform: linux/amd64
     pull_policy: never
     command: ["python", "-m", "uvicorn", "mobile.gateway:factory", "--factory", "--workers", "1", "--host", "0.0.0.0", "--port", "8080", "--no-access-log", "--no-proxy-headers", "--limit-concurrency", "32", "--log-level", "warning"]
     environment:
       PUBLIC_HOST: ${APP_DOMAIN:?请设置与网站相同的 HTTPS 域名}
       MCP_GATEWAY_DRAFTS: "0"
+      MCP_GATEWAY_CHAT: "0"
+      HENUBCI_PUBLIC_CLIENTS: ${HENUBCI_PUBLIC_CLIENTS:-}
     read_only: true
     cap_drop: [ALL]
     security_opt: ["no-new-privileges:true"]

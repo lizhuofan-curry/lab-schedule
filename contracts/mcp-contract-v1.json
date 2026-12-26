@@ -121,7 +121,7 @@
     "response": {
       "status": "ok",
       "service": "henubci-mcp-gateway",
-      "mode": "read_only | drafts",
+      "mode": "read_only | drafts | chat",
       "resource": "/connect/mcp"
     },
     "probeConstraints": {

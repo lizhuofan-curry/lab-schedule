@@ -14,11 +14,11 @@ import {
   students,
   taskSubmissions,
 } from "@/db/schema";
-import { chatExpiry, chatHeader } from "./mcp-chat-grant";
+import { verifiedChat, chatHeader } from "./mcp-chat-grant";
 import { auth } from "./auth";
-import { memberFor } from "./task-http";
+import { memberFor, taskError } from "./task-http";
 import { lockTaskGraph, type TaskTx } from "./task-lock";
-import { createTask, commandTask, current, validActor } from "./task-service";
+import { createTask, commandTask, current, TaskError, validActor } from "./task-service";
 import { capabilities, MCP_CONTRACT_VERSION, plan, reject } from "./mcp-planning";
 
 import {
@@ -54,7 +54,13 @@ export const query = z.discriminatedUnion("method", [
   z.object({ method: z.literal("preview"), id: key }).strict(),
 ]);
 type Identity = Awaited<ReturnType<typeof identify>>;
-export async function identify(request: Request, entry: "tasks" | "write" = "write") {
+export function operationError(error: unknown) {
+  return taskError(error instanceof TaskError ? error : new TaskError(
+    "TASK_FAILED", "暂时无法核实结果。请按原操作编号查询回执，不要重发决定或新建草稿。", 500,
+  ));
+}
+
+export async function identify(request: Request, entry: "tasks" | "chat" | "write" = "write") {
   const readOnly = process.env.MCP_TASK_WRITES !== "1";
   const origin = process.env.BETTER_AUTH_URL;
   if (
@@ -75,15 +81,15 @@ export async function identify(request: Request, entry: "tasks" | "write" = "wri
     request.headers.get("origin") !== trusted.origin
   )
     reject("请回到本站重新操作。", "FORBIDDEN_ORIGIN", 403);
+  if (entry === "write" && request.headers.has(chatHeader))
+    reject("对话授权不能用于独立确认、上传或续期。", "CHAT_NOT_AUTHORIZED", 403);
   const actor = await memberFor(request, request.method === "POST");
   const session = await auth.api.getSession({ headers: request.headers });
   if (!session || session.user.id !== actor.userId)
     reject("请重新登录。", "UNAUTHORIZED", 401);
   const sid = session.session.id;
-  const expires = chatExpiry(sid, request.headers.get(chatHeader));
-  const client = request.headers.get("x-henubci-chat-client");
-  const chat = expires && client && /^[a-f0-9]{32}$/.test(client) ? { expires, client } : null;
-  return { actor, sid, chat: readOnly ? null : chat, readOnly };
+  const chat = verifiedChat(sid, actor.studentId, request.headers);
+  return { actor, sid, chat, requestedChat: request.headers.has(chatHeader), readOnly };
 }
 // Stable even after PostgreSQL jsonb normalizes object key order.
 function digest(value: unknown) {
@@ -166,8 +172,15 @@ export async function operate(who: Identity, q: z.infer<typeof query>) {
     reject("站点未启用 MCP 任务操作。", "DISABLED", 404);
   return db.transaction(async (tx) => {
     await authorize(tx, who);
+    // An invalid delegation must not fall back to independent login rights.
+    const invalidChat = who.requestedChat && (!who.chat || who.chat.expires <= Date.now());
+    if (invalidChat && q.method !== "permissions" && q.method !== "actions")
+      reject("对话授权已失效，请重新授权后再准备草稿。", "CHAT_NOT_AUTHORIZED", 403);
+    if (who.chat?.remote && (q.method === "history" ||
+        (q.method === "prepare" && q.input.action !== "create")))
+      reject("当前连接只允许对话布置新任务或公告。", "CHAT_NOT_AUTHORIZED", 403);
     if (q.method === "permissions" || q.method === "actions") {
-      if (who.readOnly && q.method === "permissions") {
+      if ((who.readOnly || invalidChat) && q.method === "permissions") {
         return {
           mcpContractVersion: MCP_CONTRACT_VERSION,
           memberId: who.actor.studentId, canCreate: false, canUpload: false, canPrepare: false,
@@ -176,7 +189,18 @@ export async function operate(who: Identity, q: z.infer<typeof query>) {
         };
       }
       const rights = await capabilities(tx, who.actor, q.method === "actions" ? q.taskId : undefined);
-      if (q.method !== "permissions" || !who.chat || who.chat.expires <= Date.now()) return rights;
+      if (q.method !== "permissions" || !who.chat || !("canCreate" in rights)) return rights;
+      if (who.chat.remote) {
+        return {
+          mcpContractVersion: rights.mcpContractVersion,
+          memberId: rights.memberId, canCreate: rights.canCreate, canUpload: false, canPrepare: rights.canCreate,
+          personalWrites: [], extendedWrites: [], workflowLimit: 0,
+          requiresBrowserConfirmation: false, requiresIndependentConfirmation: false,
+          confirmationChannels: ["chat"], chatActions: ["create"],
+          chatExpiresAt: new Date(who.chat.expires),
+          chatNotice: "仅本次授权新建且返回 chatExecution 的任务或公告可在对话中决定。",
+        };
+      }
       return {
         ...rights,
         confirmationChannels: ["browser", "terminal", "paired-client", "chat"],
@@ -252,6 +276,8 @@ export async function operate(who: Identity, q: z.infer<typeof query>) {
       })
       .returning();
     // Never upgrade old drafts from a status read, preview or repeated prepare.
+    if (who.chat?.remote && who.chat.expires <= Date.now())
+      reject("授权已到期，请重新连接。", "CHAT_NOT_AUTHORIZED", 403);
     if (saved.action === "create" && who.chat && who.chat.expires > Date.now())
       return { ...info(saved), preview, chatTicket: chatTicket(who, saved),
         chatExpiresAt: new Date(who.chat.expires) };
@@ -306,8 +332,10 @@ export async function browser(
 }
 
 function chatTicket(who: Identity, row: Row) {
+  const chat = who.chat!;
+  const domain = chat.remote ? "henubci.remote.draft.v1" : "henubci.chat.draft.v1";
   return createHmac("sha256", process.env.BETTER_AUTH_SECRET!)
-    .update(JSON.stringify(["henubci.chat.draft.v1", who.sid, who.chat!.client, who.chat!.expires,
+    .update(JSON.stringify([domain, who.sid, chat.client, chat.expires,
       row.id, row.ownerId, row.requestHash, row.previewHash, row.expiresAt]))
     .digest("hex");
 }
@@ -318,7 +346,7 @@ function requireChat(who: Identity, row: Row) {
     reject("对话授权未启用、已到期或不适用于此草稿。", "CHAT_NOT_AUTHORIZED", 403);
 }
 
-export async function decideChat(who: Identity, id: string, choice: "accept" | "decline", proof: string) {
+export async function decideChat(who: Identity, id: string, choice: "accept" | "decline" | "cancel", proof: string) {
   return db.transaction(async (tx) => {
     await authorize(tx, who);
     const [row] = await tx.select().from(ops).where(and(
@@ -330,6 +358,8 @@ export async function decideChat(who: Identity, id: string, choice: "accept" | "
         !timingSafeEqual(Buffer.from(proof), Buffer.from(chatTicket(who, row))))
       reject("这份草稿不属于当前对话授权。", "BAD_CHAT_TICKET", 403);
     if (info(row).state !== "pending") return info(row);
+    if (choice === "cancel")
+      return { ...info(row), chatDecision: "cancel", notice: "⏸️ 已暂缓，草稿保留至到期。" };
     return finish(tx, who, row, { choice }, true);
   });
 }
@@ -341,6 +371,12 @@ async function finish(tx: TaskTx, who: Identity, row: Row,
         .update(ops)
         .set({ payload: null, result })
         .where(eq(ops.id, row.id));
+      // Receipt persistence itself may block. Recheck inside the transaction
+      // so a late receipt rolls back the task, notifications and decision too.
+      await live(tx, row.sourceSession, who.actor.userId);
+      if (row.sourceSession !== who.sid) await live(tx, who.sid, who.actor.userId);
+      if (row.expiresAt.getTime() <= Date.now()) return changed();
+      if (delegated) requireChat(who, row);
       return info({ ...row, result });
     };
     const channel = delegated ? { channel: "chat" } : {};
@@ -350,11 +386,6 @@ async function finish(tx: TaskTx, who: Identity, row: Row,
     if (row.expiresAt.getTime() <= Date.now()) return changed();
     if (delegated) requireChat(who, row);
     const result = await execute();
-    // Fail closed even if a lock wait or a late step outlasts the grant.
-    await live(tx, row.sourceSession, who.actor.userId);
-    await live(tx, who.sid, who.actor.userId);
-    if (row.expiresAt.getTime() <= Date.now()) return changed();
-    if (delegated) requireChat(who, row);
     return save({ ...result, ...channel, confirmedAt: new Date().toISOString() });
 }
 

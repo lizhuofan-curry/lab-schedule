@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { Plug, CalendarDays, Clock3, ClipboardList, LayoutDashboard, LogOut, Menu, Users, UsersRound, X } from "lucide-react";
+import { KeyRound, Plug, CalendarDays, Clock3, ClipboardList, LayoutDashboard, LogOut, Menu, Users, UsersRound, X } from "lucide-react";
 import { useState } from "react";
 import { BciLogo } from "@/components/bci-logo";
 import { ThemeSwitcher } from "@/components/theme-switcher";
@@ -18,7 +18,7 @@ const navigation = [
   { href: "/tasks", label: "任务协作", icon: ClipboardList },
 ];
 
-export function AppShell({ children, currentUser, guest = false }: { children: React.ReactNode; currentUser: { name: string; studentNo: string }; guest?: boolean }) {
+export function AppShell({ children, currentUser, guest = false, connectEnabled }: { children: React.ReactNode; currentUser: { name: string; studentNo: string }; guest?: boolean; connectEnabled?: boolean }) {
   const pathname = usePathname();
   const router = useRouter();
   const [open, setOpen] = useState(false);
@@ -31,30 +31,45 @@ export function AppShell({ children, currentUser, guest = false }: { children: R
     router.refresh();
   }
 
+  if (!guest && connectEnabled !== undefined) {
+    return (
+      <div className="connect-shell">
+        <header className="connect-bar">
+          <Link href="/dashboard" aria-label="返回 HenuBCI 课表总览">
+            <span className="brand-mark"><BciLogo /></span>HenuBCI
+          </Link>
+          <span className="connect-title">AI 接入中心</span>
+          {connectEnabled && <a href="/connect/oauth/manage"><KeyRound size={16} />管理授权</a>}
+        </header>
+        <main>{children}</main>
+      </div>
+    );
+  }
+
   return (
     <div className="app-frame">
       <header className="mobile-header">
         <Link href="/dashboard" className="brand-mark" aria-label="HenuBCI首页"><BciLogo /></Link>
         <span className="mobile-brand-title">HenuBCI</span>
-        <button className="icon-button" onClick={() => setOpen((value) => !value)} aria-label={open ? "关闭账户菜单" : "打开账户菜单"}>
+        <button className="icon-button" onClick={() => setOpen((value) => !value)} aria-expanded={open} aria-controls="account-navigation" aria-label={open ? "关闭账户菜单" : "打开账户菜单"}>
           {open ? <X size={21} /> : <Menu size={21} />}
         </button>
       </header>
 
-      <aside className={`sidebar ${open ? "sidebar-open" : ""}`}>
+      <aside id="account-navigation" className={`sidebar ${open ? "sidebar-open" : ""}`}>
         <div className="brand">
           <div className="brand-mark"><BciLogo /></div>
           <div>
             <strong>HenuBCI</strong>
-            <small>BCI实验室时间协作</small>
+            <small>实验室协作</small>
           </div>
         </div>
 
         <nav className="nav-list" aria-label="主要导航">
           {visibleNavigation.map(({ href, label, icon: Icon }) => {
-            const active = pathname === href || (href === "/tasks" && pathname.startsWith("/tasks/"));
+            const active = pathname === href || pathname.startsWith(href + "/");
             return (
-              <Link key={href} href={href} data-analytics-event={`nav_${href.slice(1)}`} className={active ? "nav-item active" : "nav-item"} onClick={() => setOpen(false)}>
+              <Link key={href} href={href} data-analytics-event={`nav_${href.slice(1)}`} aria-current={active ? "page" : undefined} className={active ? "nav-item active" : "nav-item"} onClick={() => setOpen(false)}>
                 <Icon size={19} strokeWidth={1.8} />
                 <span>{label}</span>
               </Link>
@@ -83,7 +98,7 @@ export function AppShell({ children, currentUser, guest = false }: { children: R
       <main className="main-content">{children}</main>
       <nav className={`mobile-bottom-nav ${guest ? "guest-nav" : ""}`} aria-label="手机端主要导航">
         {visibleNavigation.map(({ href, label, icon: Icon }) => {
-          const active = pathname === href || (href === "/tasks" && pathname.startsWith("/tasks/"));
+          const active = pathname === href || pathname.startsWith(href + "/");
           return (
             <Link key={href} href={href} data-analytics-event={`nav_${href.slice(1)}`} className={active ? "active" : ""} aria-current={active ? "page" : undefined}>
               <Icon size={20} strokeWidth={active ? 2.2 : 1.8} />

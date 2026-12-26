@@ -7,8 +7,8 @@
   "start_url": "/dashboard",
   "scope": "/",
   "display": "standalone",
-  "background_color": "#ffffff",
-  "theme_color": "#30527c",
+  "background_color": "#f6f4ed",
+  "theme_color": "#f6f4ed",
   "icons": [
     { "src": "/pwa/henubci-192.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
     { "src": "/pwa/henubci-512.png", "sizes": "512x512", "type": "image/png", "purpose": "any" },

@@ -18,7 +18,9 @@
   </p>
 </div>
 
-## AI connections · v0.13.0
+## AI connections · v0.14.0-rc.2
+
+> **Read-only pilot** Remote queries require user consent and are limited to designated test networks. Remote task writes and the public plugin index remain disabled. Store DSH tokens only in the credential manager.
 
 On a site with remote queries enabled, sign in, open the AI connection center (AI 接入中心), and choose your client. Add the address or configuration in the client's MCP settings and authorize access. Try “What classes do I have today?” or “Which tasks are due in the next 24 hours?” Members do not need to install HenuBCI on their computers.
 

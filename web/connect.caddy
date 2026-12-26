@@ -1,4 +1,11 @@
 # Included only by the opt-in Compose overlay. No root discovery or Claude routes.
+handle /api/mcp/remote-grant* {
+    respond 404
+}
+# Container probes go directly to the gateway. Never route them through the site.
+handle /healthz* {
+    respond 404
+}
 @connect path /connect/mcp /connect/oauth/authorize /connect/oauth/consent /connect/oauth/manage /connect/oauth/register /connect/oauth/token /connect/oauth/revoke /.well-known/oauth-protected-resource/connect/mcp /.well-known/oauth-authorization-server/connect/oauth
 handle @connect {
     request_body {
