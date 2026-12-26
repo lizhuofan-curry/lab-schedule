@@ -288,3 +288,19 @@ test("结构化卡片：任务、小组、通知与周报卡片及运行时类�
   assert.equal(isAssistantCard({ kind: "unknown", title: "x" }), false);
   assert.equal(isAssistantCard({ kind: "schedule", title: "缺 days" }), false);
 });
+
+test("写意图本地 0-token 拦截覆盖新建/创建/发起/发布，且不误拦只读追问", () => {
+  for (const writeQ of [
+    "帮我新建一个明天截止的任务",
+    "创建一个新小组",
+    "帮我发起一个组会公告",
+    "发布任务",
+  ]) {
+    assert.equal(plan(writeQ, []).kind, "write", `应拦截写意图: ${writeQ}`);
+  }
+  assert.equal(plan("谁发布的任务", []).kind, "tasks");
+  assert.equal(plan("任务发布人是谁", []).kind, "tasks");
+  assert.equal(plan("谁发起的任务", []).kind, "tasks");
+  assert.equal(plan("任务创建人是谁", []).kind, "tasks");
+  assert.equal(plan("谁新建的小组", []).kind, "groups");
+});

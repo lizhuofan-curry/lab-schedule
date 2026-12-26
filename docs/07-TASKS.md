@@ -12,8 +12,9 @@
 - 助手交互补充用户气泡原地编辑重发、三点等待动画、生成中禁用侧栏工具并切换停止方块按钮、长对话居中回底按钮、白底圆角快捷胶囊与移动端顶栏快捷入口，以及底部「仅查实验室 / 智能选工具 / 通用问答（快速/专业）」模式选择优化。
 - RC5 新增 Drizzle 迁移 `0018_assistant_persistence.sql`（`assistant_conversations`、`assistant_messages`、`assistant_daily_usage`，详见 docs/02-DATABASE.md）与会话 REST 接口（`/api/assistant/conversations` 及 `[id]`，详见 docs/03-API.md）：支持跨设备同步最多 50 个会话（置顶优先、每会话按需加载最近 40 轮含三段式卡片）、临时对话开关（`ephemeral: true` 不落库）、PostgreSQL 持久每日模型配额（60 次 / 120,000 tokens，设置弹窗展示进度条）与长对话上下文自动压缩。
 - 完成外部模型防反代与防薅额度服务端加固：全站每日总预算熔断（默认 300 次 / 600,000 tokens，PG 事务原子校验，触顶不阻断站内只读查询）、IP + 账号双维度速率限制与连续超限 10 分钟临时冷却、`Sec-Fetch-Site`/`Sec-Fetch-Mode` 同源特征校验与 `OPTIONS` 403 拒绝预检、`X-Robots-Tag: noindex, nofollow` 响应头，以及可选 `ASSISTANT_MODEL_ALLOWLIST` 灰度白名单。
-- 本地 `npm run lint`（0 错误 0 警告）、`npx tsc --noEmit`（0 错误）、`npm run build`（44/44 静态页）、174/174 单测（含新增 `assistant-store.test.ts` 11 项持久化与防反代/熔断/限流/白名单测试）全部通过。隔离实机复验 `rc4qa/run.py`、`rc4qa/run.py --mock`、RC5 专项契约及全站 4 主题 × 2 视口 × 8 页面（64 组合）回归全部通过（临时 PostgreSQL 17 tmpfs + Next standalone + Chrome，零触碰线上与真实数据）。
-- 仍未接入真实外部模型或生产数据，未验证 Windows 真机、三端无辅助 30 秒及 24 小时稳定性。仅本地开发，未发布或上线。
+- 本地 `npm run lint`（0 错误 0 警告）、`npx tsc --noEmit`（0 错误）、`npm run build`（44/44 静态页）、175/175 单测（含 `assistant-store.test.ts` 11 项持久化与防反代/熔断/限流/白名单测试，以及写意图 0-token 拦截正反例测试）全部通过。隔离实机复验 `rc4qa/run.py`、`rc4qa/run.py --mock`、RC5 专项契约及全站 4 主题 × 2 视口 × 8 页面（64 组合）回归全部通过（临时 PostgreSQL 17 tmpfs + Next standalone + Chrome，零触碰线上与真实数据）。
+- 完成真实 DeepSeek（`deepseek-chat`）本地隔离联调（临时 PostgreSQL 17 tmpfs + 合成账号 + `ASSISTANT_MODEL_ALLOWLIST=demo102`，零触碰线上与真实数据）：6 类只读工具 + 多轮追问智能选择 7/7 命中（100%）；流式通用问答（快速 3 次 + 专业 2 次）TTFT `P50 = 556 ms` / `P95 = 1621 ms`，SSE 流式输出与 `usage.total_tokens` 捕获 100% 兼容；实测中止（Abort）干净回收，PG `assistant_daily_usage` 准确累计 `14` 次调用 / `4,379` tokens（估算约 ¥0.0175），非白名单账号、`OPTIONS` 预检与 `Sec-Fetch-Site: cross-site` 均返回 `403` 拦截；同步补全 `assistant-plan.ts` 对 `新建`/`创建`/`发起`/`发布` 写意图的本地 0-token 拦截（且不误拦“谁发布的任务”“发布人”等只读查询）。
+- 仍未在线上正式环境启用真实外部模型或连接生产数据，未验证 Windows 真机、三端无辅助 30 秒及 24 小时稳定性；本轮仅限本地开发与隔离验收，未发布或上线。
 
 ### v0.14.0-rc.1 · 远程任务、对话确认和断线恢复
 
