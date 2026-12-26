@@ -735,7 +735,7 @@ export function AssistantCardView({
         <footer className={s.cardFoot}>
           {effectiveSourceNote ? (
             <span className={s.sourceNote}>
-              <code>&gt;_</code>
+
               {effectiveSourceNote}
             </span>
           ) : (

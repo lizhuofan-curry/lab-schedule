@@ -17,6 +17,7 @@ import {
 } from "./availability-types";
 import {
   getPersonalSchedule,
+  getMemberDirectory,
   getCurrentScheduleConfig,
 } from "./schedule-service";
 import {
@@ -217,9 +218,21 @@ export async function queryAssistant(
     return prepareWriteActionDraft(studentId, q, today);
   }
   if (!dates.length) return { text: "日期无效，请检查月份和日期。" };
+  if (q === "已注册的实验室成员有哪些？") {
+    const members = (await getMemberDirectory()).filter(m => m.registered)
+      .map(m => ({name: m.name, isLeader: false}));
+    return link(members.map(m => m.name).join("、"), "/members", "查看成员课表", {
+      lead: "这里列出了已注册且账号有效的实验室成员。",
+      card: {
+        kind: "groups", title: "实验室成员", badge: members.length + " 人",
+        groups: [{ name: "已注册成员", memberCount: members.length, members }],
+      },
+      followUps: ["我的小组有哪些成员？", "今天小组有什么共同空闲时间？"],
+    });
+  }
   if (kind === "connect")
     return link(
-      "选择常用客户端并按提示完成只读授权。",
+      "在客户端中添加 HenuBCI，连接方式选 Streamable HTTP。打开下方的 AI 接入中心，复制适合该客户端的配置。\n\n登录时核对站点域名，只授权需要的权限。连接后可以问「今天有哪些课？」。请勿在对话里发送口令或令牌。",
       "/ai-connect",
       "AI 接入中心",
     );
