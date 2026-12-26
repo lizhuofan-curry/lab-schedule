@@ -169,3 +169,11 @@ Umami使用独立PostgreSQL服务、数据库`umami`及`umami_data`数据卷，�
 - `assistant_daily_usage`：`(student_id, usage_date)` 复合主键（`student_id` 外键 `students.id` 级联删除，`usage_date` 为北京时间 `date`），`model_calls` 与 `total_tokens`（非负整数默认 0）、`updated_at`。用于替代仅内存的每日模型次数与 Token 限额计数，进程重启不丢失。
 
 边界约束：临时对话（`ephemeral: true`）绝不写入 `assistant_conversations` 或 `assistant_messages`；所有会话读写与删除均在服务端按会话成员 `student_id` 过滤，跨成员访问统一返回 `404`。
+
+## AI 助手受控写操作草稿（v0.15.0）
+
+迁移 `0019_assistant_action_drafts.sql` 新增 `assistant_action_drafts` 表，用于两阶段人机确认闭环（默认由环境变量 `ASSISTANT_WRITES_ENABLED=0` 关闭，不修改既有业务表）：
+
+- 字段：`id`（`serial` 主键）、`student_id`（外键 `students.id`，`ON DELETE CASCADE`）、`kind`（`varchar(32)`，CHECK 仅允许 `create_task`/`create_work`/`mark_notifications_read`）、`status`（`varchar(16)` 默认 `'pending'`，CHECK 仅允许 `pending`/`confirmed`/`cancelled`/`expired`）、`payload`（`jsonb` 非空，保存待执行参数）、`summary`（`jsonb` 非空，保存前端预览字段）、`result_meta`（`jsonb` 可空，确认后保存回执摘要与跳转链接）、`expires_at`（`timestamptz` 非空，默认 15 分钟有效）、`confirmed_at`（`timestamptz` 可空）、`created_at`（`timestamptz` 非空）。
+- 索引：`(student_id, status, created_at)` 与 `(expires_at)`。
+- 事务与防重放边界：确认执行在单次 PostgreSQL 事务内对目标草稿行加 `FOR UPDATE` 行锁，核对归属 `student_id`、未过期且状态仍为 `pending`，校验可选微调字段后复用现有业务服务（`createTask`/`createWork`/通知已读事务）写入业务表，并将草稿原子更新为 `confirmed`，防止并发双击重复写入。取消仅更新草稿为 `cancelled`，不触碰任何业务表。

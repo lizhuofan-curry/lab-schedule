@@ -4,6 +4,14 @@
 
 ## 1. 当前进度
 
+### v0.15.0 第一期 · AI 助手受控写操作（本地开发）
+
+- 新增两阶段人机确认写操作闭环，默认由 `ASSISTANT_WRITES_ENABLED=0` 关闭（关闭时保持原有 0-token 写拦截行为零破坏）。开启后支持 `create_task`（布置任务）、`create_work`（记录个人工作进展）与 `mark_notifications_read`（批量标记本人未读通知已读，单次最多 50 条），绝不绕过本人确认直接改库；其他危险写操作仍直接拒绝。
+- 新增 Drizzle 迁移 `0019_assistant_action_drafts.sql`（`assistant_action_drafts` 表，15 分钟有效期，`FOR UPDATE` 行锁防并发双击重放，详见 docs/02-DATABASE.md）与确认/取消接口（`/api/assistant/actions/:id/confirm`、`/api/assistant/actions/:id/cancel`，详见 docs/03-API.md），复用现有 `createTask`/`createWork`/通知已读事务与权限校验。
+- 前端新增 `kind: "action_draft"` 交互式确认卡片，支持待确认态预览、原地修改（任务标题/截止日期/说明、工作标题/状态/说明）、确认执行切换绿色回执态与直达链接、以及取消/过期灰态，适配四套主题与 390px 移动端；欢迎态仅在 `writesEnabled` 为真时提示受控写操作能力。
+- 本地 `npm run lint`（0 错误 0 警告）、`npx tsc --noEmit`（0 错误）、`npm run build`（44/44 静态页）、182/182 单测（原 175 项 + 新增 `assistant-actions.test.ts` 7 组）全部通过。临时 PostgreSQL 17 tmpfs + standalone Next 端到端闭环实测通过：`0019` 迁移顺利执行；`ASSISTANT_WRITES_ENABLED=0` 保持 0-token 拦截与确认 `403`；`ASSISTANT_WRITES_ENABLED=1` 实测 `create_task`（草稿 → 跨账号 `404` → 本人原地改名确认 → `collab_tasks` +1 → 重复确认 `409`）、`create_work`（确认写入 `member_work_records` +1）、取消草稿不落库、`mark_notifications_read`（未读通知 `3 -> 0`）。
+- `ASSISTANT_WRITES_ENABLED` 默认关闭（`0`），本轮仅限本地开发与隔离验收，尚未上线或向线上开放写操作。
+
 ### v0.14.0 RC3–RC5 本地开发
 
 - RC3 在成员导航增加 AI 助手，保留 AI 接入。四主题（素白灰、纸面黄、夜墨黄、极夜蓝）、导航折叠、移动端抽屉及对话搜索、改名、置顶、删除、停止、重试、复制均已实现。

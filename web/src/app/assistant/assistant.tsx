@@ -97,7 +97,13 @@ const DEFAULT_USAGE: AssistantUsage = {
 
 type QueryMode = "local" | "smart" | "model";
 
-export default function Assistant({ modelEnabled }: { modelEnabled: boolean }) {
+export default function Assistant({
+  modelEnabled,
+  writesEnabled = false,
+}: {
+  modelEnabled: boolean;
+  writesEnabled?: boolean;
+}) {
   const [chats, setChats] = useState<Chat[]>([]),
     [active, setActive] = useState(0),
     [ephemeral, setEphemeral] = useState(false),
@@ -908,7 +914,11 @@ export default function Assistant({ modelEnabled }: { modelEnabled: boolean }) {
               </span>
               <strong>HenuBCI 实验室助手</strong>
               <h1>今天想查点什么？</h1>
-              <p>查课表、看任务，或找个大家都有空的时间开组会。</p>
+              <p>
+                {writesEnabled
+                  ? "查课表、看任务、找共同空闲，也可直接说「布置任务」或「记录工作进展」（均需本人确认后执行）。"
+                  : "查课表、看任务，或找个大家都有空的时间开组会。"}
+              </p>
               <div className={s.prompts}>
                 {prompts.map(([text, Icon]) => (
                   <button
@@ -983,6 +993,35 @@ export default function Assistant({ modelEnabled }: { modelEnabled: boolean }) {
                         }
                       : undefined
                   }
+                  onCardUpdate={(nextCard) => {
+                    if (ephemeral) {
+                      setEphemeralTurns((old) =>
+                        old.map((t, idx) =>
+                          idx === i
+                            ? { ...t, reply: { ...t.reply, card: nextCard } }
+                            : t,
+                        ),
+                      );
+                    } else {
+                      setChats((old) =>
+                        old.map((c) =>
+                          c.id === active
+                            ? {
+                                ...c,
+                                turns: c.turns.map((t, idx) =>
+                                  idx === i
+                                    ? {
+                                        ...t,
+                                        reply: { ...t.reply, card: nextCard },
+                                      }
+                                    : t,
+                                ),
+                              }
+                            : c,
+                        ),
+                      );
+                    }
+                  }}
                 />
               ))}
             </div>

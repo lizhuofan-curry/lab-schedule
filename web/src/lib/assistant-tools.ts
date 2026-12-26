@@ -35,6 +35,10 @@ import type {
   AvailabilityCardDay,
 } from "./assistant-card-types";
 import { plan, dateKeys, windowFor, minutesRequested } from "./assistant-plan";
+import {
+  isAssistantWritesEnabled,
+  prepareWriteActionDraft,
+} from "./assistant-actions";
 
 type Reply = AssistantReply;
 function link(
@@ -206,7 +210,12 @@ export async function queryAssistant(
   const now = new Date(),
     today = shanghaiDate(now, false);
   const dates = dateKeys(q, today);
-  if (kind === "write") return { text: "助手目前只支持查询，未修改任何记录。" };
+  if (kind === "write") {
+    if (!isAssistantWritesEnabled(process.env)) {
+      return { text: "助手目前只支持查询，未修改任何记录。" };
+    }
+    return prepareWriteActionDraft(studentId, q, today);
+  }
   if (!dates.length) return { text: "日期无效，请检查月份和日期。" };
   if (kind === "connect")
     return link(

@@ -1,5 +1,8 @@
 import {
   isAssistantCard,
+  type ActionDraftCard,
+  type ActionDraftEditable,
+  type ActionDraftResult,
   type AssistantReply,
 } from "../../lib/assistant-card-types.ts";
 
@@ -186,6 +189,76 @@ export async function deleteConversation(id: number): Promise<void> {
     redirect: "error",
   });
   if (!res.ok) throw new Error("删除会话失败。");
+}
+
+export class ActionDraftApiError extends Error {
+  status: number;
+  constructor(status: number, message: string) {
+    super(message);
+    this.status = status;
+  }
+}
+
+export async function confirmActionDraft(
+  draftId: number,
+  edits?: ActionDraftEditable & { deadlineDate?: string | null },
+): Promise<{
+  status: "confirmed";
+  card: ActionDraftCard;
+  result: ActionDraftResult;
+}> {
+  const res = await fetch(`/api/assistant/actions/${draftId}/confirm`, {
+    method: "POST",
+    cache: "no-store",
+    redirect: "error",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(edits ? { edits } : {}),
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    status?: "confirmed";
+    card?: ActionDraftCard;
+    result?: ActionDraftResult;
+    error?: string;
+  };
+  if (!res.ok || !data.card || !data.result) {
+    const fallback =
+      res.status === 410
+        ? "操作草稿已超过 15 分钟有效期，请重新发起。"
+        : res.status === 409
+          ? "该操作草稿已被处理，请勿重复执行。"
+          : res.status === 403
+            ? "当前站点未开启受控写操作或请求来源受限。"
+            : res.status === 401
+              ? "登录已失效，请刷新页面后重试。"
+              : "执行失败，请检查内容后重试。";
+    throw new ActionDraftApiError(res.status, data.error || fallback);
+  }
+  return { status: "confirmed", card: data.card, result: data.result };
+}
+
+export async function cancelActionDraft(
+  draftId: number,
+): Promise<{ status: "cancelled"; card: ActionDraftCard }> {
+  const res = await fetch(`/api/assistant/actions/${draftId}/cancel`, {
+    method: "POST",
+    cache: "no-store",
+    redirect: "error",
+  });
+  const data = (await res.json().catch(() => ({}))) as {
+    status?: "cancelled";
+    card?: ActionDraftCard;
+    error?: string;
+  };
+  if (!res.ok || !data.card) {
+    const fallback =
+      res.status === 409
+        ? "该操作草稿已处理。"
+        : res.status === 401
+          ? "登录已失效，请刷新页面后重试。"
+          : "取消失败，请稍后重试。";
+    throw new ActionDraftApiError(res.status, data.error || fallback);
+  }
+  return { status: "cancelled", card: data.card };
 }
 
 export async function streamAnswer(

@@ -258,3 +258,12 @@ Caddy仅将`/metrics/script.js`和`/metrics/api/send`代理到独立Umami服务�
 | GET | `/api/assistant/conversations/:id` | 本人 | 返回该会话信息与最近 40 轮消息（含三段式卡片元信息），跨账号或不存在返回 `404` |
 | PATCH | `/api/assistant/conversations/:id` | 本人 + 同源 | 更新 `title`（去空白 1～80 字）或 `pinned`，跨账号或不存在返回 `404` |
 | DELETE | `/api/assistant/conversations/:id` | 本人 + 同源 | 删除本人会话并级联删除消息，跨账号或不存在返回 `404` |
+
+### 受控写操作确认闭环（v0.15.0，默认关闭）
+
+仅当服务端显式配置 `ASSISTANT_WRITES_ENABLED=1` 时启用（默认 `0` 关闭，关闭时保持 0-token 写意图拦截，确认接口返回 `403`）。支持三类受控写操作：`create_task`（布置任务）、`create_work`（记录个人工作进展）、`mark_notifications_read`（批量标记本人未读通知已读，单次上限 50 条）；其他危险写操作（如删课、改他人记录）仍直接拒绝。命中受控写意图时，`POST /api/assistant` 不直接写业务表，而是创建 15 分钟有效的 `pending` 草稿并返回 `kind: "action_draft"` 交互式确认卡片。
+
+| 方法 | 路径 | 权限 | 说明 |
+|---|---|---|---|
+| POST | `/api/assistant/actions/:id/confirm` | 本人 + 同源 + 开关开启 | 校验 `Origin`、`Sec-Fetch-Site`、`OPTIONS` 403、`student_id` 归属与 15 分钟有效期；支持可选 `edits`（标题/说明/截止日期/工作状态，经 Zod 严格校验）；事务 `FOR UPDATE` 行锁防并发双击重放并执行业务写入，返回 `{ status: "confirmed", card, result }`。跨账号/不存在返回 `404`，已处理返回 `409`，已过期返回 `410`，未开启或跨源返回 `403` |
+| POST | `/api/assistant/actions/:id/cancel` | 本人 + 同源 | 将本人 `pending` 草稿置为 `cancelled`（不写入业务表），返回 `{ status: "cancelled", card }`；已确认返回 `409`，跨账号/不存在返回 `404` |

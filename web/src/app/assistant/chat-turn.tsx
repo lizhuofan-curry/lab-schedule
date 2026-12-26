@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import { BciLogo } from "@/components/bci-logo";
 import { TaskMarkdown } from "@/components/task-markdown";
+import type { AssistantCard } from "@/lib/assistant-card-types";
 import type { Turn } from "./chat-client";
 import { AssistantCardView } from "./chat-cards";
 import s from "./assistant.module.css";
@@ -22,12 +23,14 @@ export function ChatTurn({
   retry,
   onEdit,
   onFollowUp,
+  onCardUpdate,
 }: {
   turn: Turn;
   busy?: boolean;
   retry?: () => void;
   onEdit?: (nextQuestion: string) => void;
   onFollowUp?: (question: string) => void;
+  onCardUpdate?: (nextCard: AssistantCard) => void;
 }) {
   const [copied, setCopied] = useState("");
   const [editing, setEditing] = useState(false);
@@ -146,6 +149,7 @@ export function ChatTurn({
           label={reply.label}
           disabled={busy}
           onFollowUp={onFollowUp}
+          onCardUpdate={onCardUpdate}
         />
       )}
 
