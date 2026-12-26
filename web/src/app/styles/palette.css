@@ -158,6 +158,11 @@ html[data-theme] :is(.button.primary, .schedule-day.today) {
   color: var(--on-accent);
   border-color: transparent;
 }
+html[data-theme] .schedule-day.today small,
+html[data-theme][data-theme="warm"] .schedule-day.today small {
+  color: var(--on-accent);
+  opacity: 0.84;
+}
 html[data-theme] .button.primary:hover {
   background: color-mix(in srgb, var(--accent) 92%, black);
 }
@@ -167,6 +172,115 @@ html[data-theme][data-theme="warm"] .avatar.avatar {
   color: var(--accent-text);
   border: 1px solid color-mix(in srgb, var(--accent-text) 22%, var(--line));
   box-shadow: none;
+}
+html[data-theme] .avatar[style*="background"],
+html[data-theme][data-theme="warm"] .avatar.avatar[style*="background"] {
+  color: #ffffff;
+  border-color: transparent;
+}
+html:is([data-theme="ink"], [data-theme="night"]) .button.secondary,
+html:is([data-theme="ink"], [data-theme="night"]) .button.light {
+  background: var(--surface-soft);
+  color: var(--ink);
+  border-color: var(--line-dark);
+}
+html:is([data-theme="ink"], [data-theme="night"]) .button.secondary:hover,
+html:is([data-theme="ink"], [data-theme="night"]) .button.light:hover {
+  background: color-mix(in srgb, var(--surface-soft) 84%, var(--ink) 8%);
+  border-color: var(--accent-border);
+}
+html:is([data-theme="ink"], [data-theme="night"]) .grade-filter,
+html:is([data-theme="ink"], [data-theme="night"]) .segmented {
+  background: var(--surface-soft);
+  border: 1px solid var(--line);
+}
+html:is([data-theme="ink"], [data-theme="night"]) .grade-filter button,
+html:is([data-theme="ink"], [data-theme="night"]) .segmented button {
+  color: var(--ink-soft);
+}
+html:is([data-theme="ink"], [data-theme="night"]) .grade-filter button.active,
+html:is([data-theme="ink"], [data-theme="night"]) .segmented button.active {
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line-dark);
+  box-shadow: var(--card-shadow);
+}
+html:is([data-theme="ink"], [data-theme="night"]) .member-row {
+  color: var(--ink);
+}
+html:is([data-theme="ink"], [data-theme="night"]) .member-row:hover {
+  background: var(--surface-soft);
+  color: var(--ink);
+}
+html:is([data-theme="ink"], [data-theme="night"]) .member-row.selected {
+  background: var(--accent-soft);
+  color: var(--ink);
+}
+html:is([data-theme="ink"], [data-theme="night"]) .live-clock {
+  background: var(--panel);
+  color: var(--accent-text);
+  border-color: var(--line);
+}
+html:is([data-theme="ink"], [data-theme="night"]) .live-clock small,
+html:is([data-theme="ink"], [data-theme="night"]) .member-copy small,
+html:is([data-theme="ink"], [data-theme="night"]) .select-person small,
+html:is([data-theme="ink"], [data-theme="night"]) .week-switcher small,
+html:is([data-theme="ink"], [data-theme="night"]) .schedule-day small,
+html:is([data-theme="ink"], [data-theme="night"]) .period-label small,
+html:is([data-theme="ink"], [data-theme="night"]) .availability-day > header span {
+  color: var(--ink-soft);
+}
+html:is([data-theme="ink"], [data-theme="night"]) .live-clock strong {
+  color: var(--ink);
+}
+html:is([data-theme="ink"], [data-theme="night"]) .count-badge {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+html:is([data-theme="ink"], [data-theme="night"]) .availability-mode-tabs button {
+  background: var(--panel);
+  color: var(--ink-soft);
+  border-color: var(--line);
+}
+html:is([data-theme="ink"], [data-theme="night"]) .availability-mode-tabs button.active {
+  background: var(--accent);
+  color: var(--on-accent);
+  border-color: transparent;
+}
+html:is([data-theme="ink"], [data-theme="night"]) .select-person {
+  background: var(--surface-soft);
+  color: var(--ink);
+  border-color: var(--line);
+}
+html:is([data-theme="ink"], [data-theme="night"]) .select-person.selected {
+  background: var(--accent-soft);
+  color: var(--ink);
+  border-color: var(--accent-border);
+}
+html:is([data-theme="ink"], [data-theme="night"]) .availability-day > header {
+  background: var(--surface-soft);
+  color: var(--accent-text);
+}
+html:is([data-theme="ink"], [data-theme="night"]) .availability-check,
+html:is([data-theme="ink"], [data-theme="night"]) .free-member-grid > div {
+  background: var(--surface-soft);
+  color: var(--ink);
+}
+html:is([data-theme="ink"], [data-theme="night"]) .filter-note {
+  background: var(--accent-soft);
+  color: var(--accent-text);
+}
+@media (max-width: 780px) {
+  html:is([data-theme="ink"], [data-theme="night"]) .member-panel .member-row {
+    background: var(--surface-soft);
+    color: var(--ink);
+    border-color: var(--line);
+  }
+  html:is([data-theme="ink"], [data-theme="night"]) .member-panel .member-row.selected {
+    background: var(--accent-soft);
+    color: var(--ink);
+    border-color: var(--accent-border);
+  }
 }
 html[data-theme] .status-dot.free,
 html[data-theme] .available-chip {

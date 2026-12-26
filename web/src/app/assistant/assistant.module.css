@@ -82,8 +82,14 @@
 .send {
   margin-left: auto;
 }
-.create {
+.sideActions {
+  display: flex;
+  align-items: center;
+  gap: 8px;
   margin: 20px 0 12px;
+}
+.create {
+  flex: 1;
   padding: 10px 12px;
   min-height: 42px;
   border: 1px solid var(--line-dark);
@@ -93,6 +99,28 @@
   box-shadow: var(--card-shadow, 0 1px 3px #00000008);
 }
 .create:disabled {
+  opacity: 0.45;
+}
+.ephemeralBtn {
+  min-height: 42px;
+  padding: 0 11px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink-soft);
+  font-size: 12.5px;
+  font-weight: 600;
+  gap: 5px;
+}
+.ephemeralBtn svg {
+  width: 15px !important;
+  height: 15px !important;
+}
+.ephemeralBtn[aria-pressed="true"] {
+  background: var(--accent-soft, var(--green-pale));
+  border-color: var(--accent-border, var(--accent));
+  color: var(--accent-text);
+}
+.ephemeralBtn:disabled {
   opacity: 0.45;
 }
 .tabs,
@@ -256,6 +284,28 @@
 .mobileQuick:disabled {
   opacity: 0.45;
 }
+.barEphemeral {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 6px 10px !important;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink-soft);
+  border-radius: 999px !important;
+  gap: 5px;
+}
+.barEphemeral svg {
+  width: 14px !important;
+  height: 14px !important;
+}
+.barEphemeral[aria-pressed="true"] {
+  background: var(--accent-soft, var(--green-pale));
+  border-color: var(--accent-border, var(--accent));
+  color: var(--accent-text);
+}
+.barEphemeral:disabled {
+  opacity: 0.45;
+}
 .shell [data-popup] {
   position: relative;
 }
@@ -311,6 +361,49 @@
 .clearBtn:disabled {
   opacity: 0.4;
 }
+.usageBox {
+  margin: 12px 0 4px;
+  padding: 10px 11px;
+  border-radius: 11px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface-soft) 60%, var(--panel));
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.usageTitle {
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--ink);
+}
+.usageRow {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 11.5px;
+  color: var(--ink-soft);
+}
+.usageBar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--line);
+  overflow: hidden;
+}
+.usageFill {
+  display: block;
+  height: 100%;
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width 220ms var(--ease-micro, ease);
+}
+.usageWarn {
+  background: var(--ember, #ef4444);
+}
+.usageBox small {
+  font-size: 11px;
+  color: var(--ink-soft);
+  line-height: 1.4;
+}
 
 /* ---------------- 滚动对话区与欢迎页 ---------------- */
 .body {
@@ -320,6 +413,46 @@
   display: flex;
   flex-direction: column;
   padding: 24px 20px 28px;
+}
+.ephemeralBanner {
+  width: min(100%, 780px);
+  margin: 0 auto 14px;
+  padding: 9px 13px;
+  border-radius: 12px;
+  border: 1px dashed var(--accent-border, var(--line-dark));
+  background: color-mix(in srgb, var(--accent-soft, var(--surface-soft)) 55%, var(--panel));
+  color: var(--ink-soft);
+  font-size: 12.5px;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+.ephemeralBanner svg {
+  width: 15px !important;
+  height: 15px !important;
+  color: var(--accent-text);
+}
+.ephemeralBanner span {
+  flex: 1;
+  min-width: 180px;
+}
+.ephemeralBanner button {
+  font-size: 12px;
+  font-weight: 600;
+  padding: 4px 9px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--panel);
+  color: var(--ink);
+}
+.loadingTurns {
+  margin: auto;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink-soft);
+  font-size: 13.5px;
 }
 .welcome {
   width: min(100%, 580px);
@@ -1391,6 +1524,12 @@
   }
   .mobileQuick {
     display: inline-flex;
+  }
+  .barEphemeral span {
+    display: none;
+  }
+  .barEphemeral {
+    padding: 7px !important;
   }
   .body {
     padding: 16px 14px 24px;

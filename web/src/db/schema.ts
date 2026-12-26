@@ -8,11 +8,14 @@ import {
   integer,
   jsonb,
   pgTable,
+  primaryKey,
+  serial,
   smallint,
   text,
   time,
   timestamp,
   uniqueIndex,
+  varchar,
 } from "drizzle-orm/pg-core";
 
 export const users = pgTable("user", {
@@ -609,3 +612,97 @@ export const mcpOperations = pgTable("mcp_operations", {
   index("mcp_expiry_idx").on(t.expiresAt),
   check("mcp_state_check",sql`(${t.payload} IS NULL) <> (${t.result} IS NULL)`),
 ]);
+
+export type AssistantMessageMeta = {
+  href?: string;
+  label?: string;
+  lead?: string;
+  card?: import("@/lib/assistant-card-types").AssistantCard;
+  followUps?: string[];
+  sourceNote?: string;
+};
+
+export const assistantConversations = pgTable(
+  "assistant_conversations",
+  {
+    id: serial("id").primaryKey(),
+    studentId: bigint("student_id", { mode: "number" })
+      .notNull()
+      .references(() => students.id, { onDelete: "cascade" }),
+    title: varchar("title", { length: 80 }).notNull(),
+    pinned: boolean("pinned").default(false).notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    index("assistant_conv_student_pin_updated_idx").on(
+      t.studentId,
+      t.pinned,
+      t.updatedAt,
+    ),
+    check(
+      "assistant_conv_title_not_blank",
+      sql`char_length(trim(${t.title})) between 1 and 80`,
+    ),
+  ],
+);
+
+export const assistantMessages = pgTable(
+  "assistant_messages",
+  {
+    id: serial("id").primaryKey(),
+    conversationId: integer("conversation_id")
+      .notNull()
+      .references(() => assistantConversations.id, { onDelete: "cascade" }),
+    studentId: bigint("student_id", { mode: "number" })
+      .notNull()
+      .references(() => students.id, { onDelete: "cascade" }),
+    question: text("question").notNull(),
+    model: boolean("model").default(false).notNull(),
+    replyText: text("reply_text").notNull(),
+    replyMeta: jsonb("reply_meta").$type<AssistantMessageMeta | null>(),
+    status: varchar("status", { length: 16 }).default("ok").notNull(),
+    error: text("error"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    index("assistant_msg_conv_created_idx").on(
+      t.conversationId,
+      t.createdAt,
+      t.id,
+    ),
+    index("assistant_msg_student_idx").on(t.studentId),
+    check(
+      "assistant_msg_status_check",
+      sql`${t.status} in ('pending', 'ok', 'failed')`,
+    ),
+  ],
+);
+
+export const assistantDailyUsage = pgTable(
+  "assistant_daily_usage",
+  {
+    studentId: bigint("student_id", { mode: "number" })
+      .notNull()
+      .references(() => students.id, { onDelete: "cascade" }),
+    usageDate: date("usage_date", { mode: "string" }).notNull(),
+    modelCalls: integer("model_calls").default(0).notNull(),
+    totalTokens: integer("total_tokens").default(0).notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    primaryKey({ columns: [t.studentId, t.usageDate] }),
+    check(
+      "assistant_usage_nonneg_check",
+      sql`${t.modelCalls} >= 0 and ${t.totalTokens} >= 0`,
+    ),
+  ],
+);

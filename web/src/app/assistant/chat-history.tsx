@@ -2,10 +2,12 @@ import { useState } from "react";
 import { Check, Pencil, Pin, PinOff, Search, Trash2, X } from "lucide-react";
 import type { Chat } from "./chat-client";
 import s from "./assistant.module.css";
+
 export function ChatHistory({
   chats,
   active,
   disabled,
+  loading,
   select,
   change,
   remove,
@@ -13,6 +15,7 @@ export function ChatHistory({
   chats: Chat[];
   active: number;
   disabled: boolean;
+  loading?: boolean;
   select: (id: number) => void;
   change: (chat: Chat) => void;
   remove: (id: number) => void;
@@ -34,6 +37,7 @@ export function ChatHistory({
         ),
     )
     .sort((a, b) => Number(!!b.pinned) - Number(!!a.pinned));
+
   return (
     <>
       <h2>最近的对话</h2>
@@ -49,9 +53,10 @@ export function ChatHistory({
           />
         </label>
       )}
+      {loading && chats.length === 0 && <p>正在同步历史对话…</p>}
       {needle && !visible.length && <p>没有匹配的对话，换个关键词试试。</p>}
       {visible.map((c) => {
-        const name = c.title || c.turns[0].q;
+        const name = c.title || c.turns[0]?.q || "新对话";
         if (editor?.id === c.id)
           return (
             <form
@@ -67,7 +72,7 @@ export function ChatHistory({
             >
               <input
                 autoFocus
-                maxLength={60}
+                maxLength={80}
                 aria-label="对话标题"
                 value={editor.title}
                 onChange={(e) =>
@@ -81,6 +86,7 @@ export function ChatHistory({
                 }}
               />
               <button
+                type="submit"
                 title="保存标题"
                 disabled={!editor.title.trim() || disabled}
               >
@@ -98,6 +104,7 @@ export function ChatHistory({
         return (
           <div className={s.row} key={c.id} data-active={active === c.id}>
             <button
+              type="button"
               title={name.slice(0, 80)}
               disabled={disabled}
               onClick={() => select(c.id)}
@@ -105,6 +112,7 @@ export function ChatHistory({
               <span>{name}</span>
             </button>
             <button
+              type="button"
               title={c.pinned ? "取消置顶" : "置顶对话"}
               aria-pressed={!!c.pinned}
               disabled={disabled}
@@ -113,13 +121,15 @@ export function ChatHistory({
               {c.pinned ? <PinOff /> : <Pin />}
             </button>
             <button
+              type="button"
               title="重命名对话"
               disabled={disabled}
-              onClick={() => setEditor({ id: c.id, title: name.slice(0, 60) })}
+              onClick={() => setEditor({ id: c.id, title: name.slice(0, 80) })}
             >
               <Pencil />
             </button>
             <button
+              type="button"
               title="删除对话"
               disabled={disabled}
               onClick={() => remove(c.id)}
@@ -129,10 +139,7 @@ export function ChatHistory({
           </div>
         );
       })}
-      <p>
-        对话仅在当前页面保留，最多 20 个对话，每个保留最近 40
-        轮。刷新或离开后清空。
-      </p>
+      <p>对话自动同步到当前账号，开启临时对话则不保存历史。</p>
     </>
   );
 }

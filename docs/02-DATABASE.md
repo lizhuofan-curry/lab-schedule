@@ -159,3 +159,13 @@ Umami使用独立PostgreSQL服务、数据库`umami`及`umami_data`数据卷，�
 - `request_hash` 绑定规范化请求，`preview_hash` 绑定服务端解析出的当前权限范围内的预览。过期时间有独立索引。未处理时仅存草稿，处理后仅存回执，由互斥约束保证。
 - 有效期为 10 分钟，过期后立即禁止执行。下次成功创建预览时清除过期草稿正文并保留过期标记。没有独立清扫进程。删除原登录会话会清除相关草稿和回执，不删除任务、成果、通知或已上传文件。
 - 确认事务沿用任务全局锁，复核两份会话和当前成员，锁定操作记录，重新计算预览，调用已有任务业务函数。任务、成果、事件、通知及回执共同提交或回滚。拒绝仅写入拒绝回执。
+
+## AI 助手对话持久化与每日配额（RC5）
+
+迁移 `0018_assistant_persistence.sql` 新增三张表，支持成员跨设备同步对话历史与持久每日模型配额，不修改既有业务表：
+
+- `assistant_conversations`：`id`（`serial` 主键）、`student_id`（外键 `students.id`，`ON DELETE CASCADE`）、`title`（`varchar(80)`，CHECK 去空白后 1～80 字）、`pinned`（`boolean` 默认 `false`）、`created_at`、`updated_at`（`timestamptz`）。建立 `(student_id, pinned, updated_at)` 索引覆盖置顶优先与时间倒序查询。
+- `assistant_messages`：`id`（`serial` 主键）、`conversation_id`（外键 `assistant_conversations.id`，`ON DELETE CASCADE`）、`student_id`（冗余外键 `students.id`，`ON DELETE CASCADE`，辅助防越权）、`question`（`text`）、`model`（`boolean` 默认 `false`）、`reply_text`（`text`）、`reply_meta`（`jsonb`，保存 `lead`/`card`/`followUps`/`sourceNote`/`href`/`label`）、`status`（`varchar(16)`，CHECK 仅允许 `pending`/`ok`/`failed`）、`error`（可空 `text`）、`created_at`。建立 `(conversation_id, created_at, id)` 与 `(student_id)` 索引。
+- `assistant_daily_usage`：`(student_id, usage_date)` 复合主键（`student_id` 外键 `students.id` 级联删除，`usage_date` 为北京时间 `date`），`model_calls` 与 `total_tokens`（非负整数默认 0）、`updated_at`。用于替代仅内存的每日模型次数与 Token 限额计数，进程重启不丢失。
+
+边界约束：临时对话（`ephemeral: true`）绝不写入 `assistant_conversations` 或 `assistant_messages`；所有会话读写与删除均在服务端按会话成员 `student_id` 过滤，跨成员访问统一返回 `404`。

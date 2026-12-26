@@ -30,10 +30,21 @@ import {
   Database,
   Sparkles,
   Bot,
+  EyeOff,
 } from "lucide-react";
 import { ThemeSwitcher } from "@/components/theme-switcher";
 import { BciLogo } from "@/components/bci-logo";
-import { streamAnswer, historyFor, type Turn, type Chat } from "./chat-client";
+import {
+  streamAnswer,
+  historyFor,
+  fetchConversations,
+  fetchConversationTurns,
+  updateConversation,
+  deleteConversation,
+  type AssistantUsage,
+  type Turn,
+  type Chat,
+} from "./chat-client";
 import { ChatHistory } from "./chat-history";
 import { ChatTurn } from "./chat-turn";
 import s from "./assistant.module.css";
@@ -77,11 +88,23 @@ const chips = [
   ["共同空闲", Clock3],
 ] as const;
 
+const DEFAULT_USAGE: AssistantUsage = {
+  calls: 0,
+  callsLimit: 60,
+  tokens: 0,
+  tokensLimit: 120000,
+};
+
 type QueryMode = "local" | "smart" | "model";
 
 export default function Assistant({ modelEnabled }: { modelEnabled: boolean }) {
   const [chats, setChats] = useState<Chat[]>([]),
     [active, setActive] = useState(0),
+    [ephemeral, setEphemeral] = useState(false),
+    [ephemeralTurns, setEphemeralTurns] = useState<Turn[]>([]),
+    [usage, setUsage] = useState<AssistantUsage>(DEFAULT_USAGE),
+    [loadingHistory, setLoadingHistory] = useState(true),
+    [loadingChat, setLoadingChat] = useState(false),
     [q, setQ] = useState(""),
     [busy, setBusy] = useState(false),
     [panel, setPanel] = useState(""),
@@ -96,11 +119,19 @@ export default function Assistant({ modelEnabled }: { modelEnabled: boolean }) {
   const input = useRef<HTMLTextAreaElement>(null),
     scroll = useRef<HTMLDivElement>(null),
     file = useRef<HTMLInputElement>(null);
-  const chat = chats.find((c) => c.id === active);
-  const turns = chat?.turns;
+  const chat = ephemeral ? undefined : chats.find((c) => c.id === active);
+  const turns = ephemeral
+    ? ephemeralTurns.length > 0
+      ? ephemeralTurns
+      : undefined
+    : chat && chat.turns.length > 0
+      ? chat.turns
+      : undefined;
   const controller = useRef<AbortController | null>(null);
   const follow = useRef(true);
   const sideRef = useRef<HTMLDivElement>(null);
+  const loadSeq = useRef(0);
+  const tempSeq = useRef(0);
 
   const currentMode: QueryMode = model ? "model" : smart ? "smart" : "local";
 
@@ -110,7 +141,46 @@ export default function Assistant({ modelEnabled }: { modelEnabled: boolean }) {
         sideRef.current?.setAttribute("data-folded", "true");
       }
     } catch {}
-    return () => controller.current?.abort();
+    let cancelled = false;
+    fetchConversations()
+      .then((data) => {
+        if (cancelled) return;
+        setUsage(data.usage);
+        setChats((old) => {
+          const existingById = new Map(old.map((c) => [c.id, c]));
+          const remote: Chat[] = data.conversations.map((item) => {
+            const prev = existingById.get(item.id);
+            return prev
+              ? {
+                  ...prev,
+                  title: item.title,
+                  pinned: item.pinned,
+                  persisted: true,
+                }
+              : {
+                  id: item.id,
+                  title: item.title,
+                  pinned: item.pinned,
+                  turns: [],
+                  loaded: false,
+                  persisted: true,
+                };
+          });
+          const remoteIds = new Set(remote.map((c) => c.id));
+          const localOnly = old.filter((c) => !remoteIds.has(c.id));
+          return [...localOnly, ...remote];
+        });
+      })
+      .catch(() => {
+        if (!cancelled) setNotice("历史对话同步失败，可继续发起新对话。");
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingHistory(false);
+      });
+    return () => {
+      cancelled = true;
+      controller.current?.abort();
+    };
   }, []);
 
   function switchSide(open: boolean) {
@@ -153,7 +223,7 @@ export default function Assistant({ modelEnabled }: { modelEnabled: boolean }) {
       scroll.current.scrollTop = scroll.current.scrollHeight;
       setShowScrollDown(false);
     }
-  }, [turns, busy, active]);
+  }, [turns, busy, active, ephemeral]);
 
   useEffect(() => {
     function close(e: PointerEvent) {
@@ -167,10 +237,28 @@ export default function Assistant({ modelEnabled }: { modelEnabled: boolean }) {
     setPanel(panel === value ? "" : value);
   }
 
-  function select(id: number) {
+  function toggleEphemeral(next?: boolean) {
     if (busy) return;
+    const enabled = next ?? !ephemeral;
+    loadSeq.current += 1;
+    setLoadingChat(false);
     follow.current = true;
     setShowScrollDown(false);
+    setEphemeral(enabled);
+    setEphemeralTurns([]);
+    setActive(0);
+    setNotice("");
+    setPanel("");
+    if (matchMedia("(max-width: 760px)").matches) setSidebar("closed");
+    input.current?.focus();
+  }
+
+  function select(id: number) {
+    if (busy) return;
+    const seq = ++loadSeq.current;
+    follow.current = true;
+    setShowScrollDown(false);
+    setEphemeral(false);
     setActive(id);
     setQ("");
     setNotice("");
@@ -178,7 +266,120 @@ export default function Assistant({ modelEnabled }: { modelEnabled: boolean }) {
     setSmart(false);
     setPanel("");
     if (matchMedia("(max-width: 760px)").matches) setSidebar("closed");
+
+    if (id > 0) {
+      const target = chats.find((c) => c.id === id);
+      if (target && target.persisted && !target.loaded) {
+        setLoadingChat(true);
+        fetchConversationTurns(id)
+          .then((data) => {
+            if (loadSeq.current !== seq) return;
+            setChats((old) =>
+              old.map((c) =>
+                c.id === id
+                  ? {
+                      ...c,
+                      title: data.conversation.title,
+                      pinned: data.conversation.pinned,
+                      turns: data.turns,
+                      loaded: true,
+                      persisted: true,
+                    }
+                  : c,
+              ),
+            );
+          })
+          .catch(() => {
+            if (loadSeq.current !== seq) return;
+            setNotice("加载该历史对话失败，请稍后重试。");
+          })
+          .finally(() => {
+            if (loadSeq.current === seq) setLoadingChat(false);
+          });
+      } else {
+        setLoadingChat(false);
+      }
+    } else {
+      setLoadingChat(false);
+    }
     input.current?.focus();
+  }
+
+  function handleChangeChat(nextChat: Chat) {
+    const prev = chats.find((c) => c.id === nextChat.id);
+    setChats((old) => old.map((c) => (c.id === nextChat.id ? nextChat : c)));
+    if (nextChat.persisted && nextChat.id > 0) {
+      const patch: { title?: string; pinned?: boolean } = {};
+      if (prev?.title !== nextChat.title && nextChat.title) {
+        patch.title = nextChat.title;
+      }
+      if (Boolean(prev?.pinned) !== Boolean(nextChat.pinned)) {
+        patch.pinned = Boolean(nextChat.pinned);
+      }
+      if (Object.keys(patch).length > 0) {
+        updateConversation(nextChat.id, patch)
+          .then((saved) => {
+            setChats((old) =>
+              old.map((c) =>
+                c.id === nextChat.id
+                  ? { ...c, title: saved.title, pinned: saved.pinned }
+                  : c,
+              ),
+            );
+          })
+          .catch(() => {
+            if (prev) {
+              setChats((old) =>
+                old.map((c) => (c.id === prev.id ? prev : c)),
+              );
+            }
+            setNotice("保存会话更改失败，请稍后重试。");
+          });
+      }
+    }
+  }
+
+  function handleRemoveChat(id: number) {
+    const target = chats.find((c) => c.id === id);
+    const prevIndex = chats.findIndex((c) => c.id === id);
+    setChats((old) => old.filter((c) => c.id !== id));
+    if (active === id) select(0);
+    if (target?.persisted && id > 0) {
+      deleteConversation(id).catch(() => {
+        if (target) {
+          setChats((old) => {
+            if (old.some((c) => c.id === target.id)) return old;
+            const copy = [...old];
+            copy.splice(Math.min(prevIndex, copy.length), 0, target);
+            return copy;
+          });
+        }
+        setNotice("删除对话失败，请稍后重试。");
+      });
+    }
+  }
+
+  async function handleClearAll() {
+    if (busy) return;
+    if (ephemeral) {
+      setEphemeralTurns([]);
+      setPanel("");
+      return;
+    }
+    const snapshot = chats;
+    setChats([]);
+    select(0);
+    const persistedIds = snapshot
+      .filter((c) => c.persisted && c.id > 0)
+      .map((c) => c.id);
+    if (persistedIds.length > 0) {
+      const results = await Promise.allSettled(
+        persistedIds.map((id) => deleteConversation(id)),
+      );
+      if (results.some((r) => r.status === "rejected")) {
+        setNotice("部分对话删除失败，刷新后可重试。");
+      }
+    }
   }
 
   function scrollToBottom() {
@@ -198,8 +399,7 @@ export default function Assistant({ modelEnabled }: { modelEnabled: boolean }) {
     const question = value.trim();
     if (!question || controller.current || busy || (external && !modelEnabled))
       return;
-    if (!active && chats.length >= 20 && chats.every((c) => c.pinned))
-      return setNotice("已置顶 20 个对话，请取消置顶或删除一个对话后再试。");
+    const isEphemeral = ephemeral;
     const request = new AbortController();
     controller.current = request;
     follow.current = true;
@@ -208,25 +408,83 @@ export default function Assistant({ modelEnabled }: { modelEnabled: boolean }) {
     setNotice("");
     setPanel("");
     if (!retry && !baseTurns) setQ("");
-    const id = active || Math.max(0, ...chats.map((c) => c.id)) + 1;
-    const previous = baseTurns ?? (retry ? (turns?.slice(0, -1) ?? []) : (turns ?? []));
+
+    const previous =
+      baseTurns ?? (retry ? (turns?.slice(0, -1) ?? []) : (turns ?? []));
     let reply: Turn["reply"] = { text: "" };
+
+    if (isEphemeral) {
+      const saveEphemeral = (status: Turn["status"], error?: string) => {
+        const turn: Turn = {
+          q: question,
+          model: external,
+          reply,
+          status,
+          error,
+        };
+        setEphemeralTurns([...previous, turn].slice(-40));
+      };
+      saveEphemeral("pending");
+      try {
+        const error = await streamAnswer(
+          {
+            question,
+            detail,
+            model: external,
+            smart: !external && smart && !retry,
+            history: historyFor(previous, external),
+            ephemeral: true,
+          },
+          request.signal,
+          (part) => {
+            reply = part;
+            saveEphemeral("pending");
+          },
+          (meta) => {
+            if (meta.usage) setUsage(meta.usage);
+          },
+        );
+        if (request.signal.aborted) saveEphemeral("failed", "已停止生成。");
+        else saveEphemeral(error ? "failed" : "ok", error);
+      } catch {
+        saveEphemeral(
+          "failed",
+          request.signal.aborted
+            ? "已停止生成。"
+            : "连接中断，请检查网络后重试。",
+        );
+      } finally {
+        controller.current = null;
+        setBusy(false);
+      }
+      return;
+    }
+
+    const activeChat = chats.find((c) => c.id === active);
+    let currentId = activeChat?.id ?? --tempSeq.current;
+    let currentPersisted = Boolean(activeChat?.persisted && activeChat.id > 0);
+    let currentTitle = activeChat?.title;
+    const requestConversationId = currentPersisted ? currentId : undefined;
+
     function save(status: Turn["status"], error?: string) {
       const turn: Turn = { q: question, model: external, reply, status, error };
       setChats((old) => {
-        const rest = old.filter((c) => c.id !== id);
-        if (rest.length === 20)
-          rest.splice(
-            rest.findLastIndex((c) => !c.pinned),
-            1,
-          );
-        return [
-          { ...chat, id, turns: [...previous, turn].slice(-40) },
-          ...rest,
-        ];
+        const existing = old.find((c) => c.id === currentId);
+        const rest = old.filter((c) => c.id !== currentId);
+        const updated: Chat = {
+          ...existing,
+          id: currentId,
+          title: currentTitle ?? existing?.title,
+          pinned: existing?.pinned ?? false,
+          loaded: true,
+          persisted: currentPersisted,
+          turns: [...previous, turn].slice(-40),
+        };
+        return [updated, ...rest].slice(0, 50);
       });
     }
-    setActive(id);
+
+    setActive(currentId);
     save("pending");
     try {
       const error = await streamAnswer(
@@ -236,11 +494,38 @@ export default function Assistant({ modelEnabled }: { modelEnabled: boolean }) {
           model: external,
           smart: !external && smart && !retry,
           history: historyFor(previous, external),
+          conversationId: requestConversationId,
+          ephemeral: false,
         },
         request.signal,
         (part) => {
           reply = part;
           save("pending");
+        },
+        (meta) => {
+          if (meta.usage) setUsage(meta.usage);
+          if (meta.title && !currentTitle) currentTitle = meta.title;
+          if (meta.conversationId && meta.conversationId !== currentId) {
+            const oldId = currentId;
+            currentId = meta.conversationId;
+            currentPersisted = true;
+            setChats((old) =>
+              old.map((c) =>
+                c.id === oldId
+                  ? {
+                      ...c,
+                      id: currentId,
+                      title: currentTitle ?? c.title,
+                      persisted: true,
+                      loaded: true,
+                    }
+                  : c,
+              ),
+            );
+            setActive(currentId);
+          } else if (meta.conversationId) {
+            currentPersisted = true;
+          }
         },
       );
       if (request.signal.aborted) save("failed", "已停止生成。");
@@ -257,6 +542,15 @@ export default function Assistant({ modelEnabled }: { modelEnabled: boolean }) {
       setBusy(false);
     }
   }
+
+  const callsPct = Math.min(
+    100,
+    Math.round((usage.calls / Math.max(1, usage.callsLimit)) * 100),
+  );
+  const tokensPct = Math.min(
+    100,
+    Math.round((usage.tokens / Math.max(1, usage.tokensLimit)) * 100),
+  );
 
   return (
     <div
@@ -294,15 +588,28 @@ export default function Assistant({ modelEnabled }: { modelEnabled: boolean }) {
             <X />
           </button>
         </div>
-        <button
-          type="button"
-          className={s.create}
-          disabled={busy}
-          onClick={() => select(0)}
-        >
-          <Plus />
-          新对话
-        </button>
+        <div className={s.sideActions}>
+          <button
+            type="button"
+            className={s.create}
+            disabled={busy}
+            onClick={() => select(0)}
+          >
+            <Plus />
+            新对话
+          </button>
+          <button
+            type="button"
+            className={s.ephemeralBtn}
+            aria-pressed={ephemeral}
+            disabled={busy}
+            title={ephemeral ? "退出临时对话" : "开启临时对话（不保存历史）"}
+            onClick={() => toggleEphemeral()}
+          >
+            <EyeOff />
+            <span>临时</span>
+          </button>
+        </div>
         <div className={s.tabs}>
           <button
             type="button"
@@ -349,18 +656,12 @@ export default function Assistant({ modelEnabled }: { modelEnabled: boolean }) {
           ) : (
             <ChatHistory
               chats={chats}
-              active={active}
+              active={ephemeral ? 0 : active}
               disabled={busy}
+              loading={loadingHistory}
               select={select}
-              change={(nextChat) =>
-                setChats((old) =>
-                  old.map((c) => (c.id === nextChat.id ? nextChat : c)),
-                )
-              }
-              remove={(id) => {
-                setChats((old) => old.filter((c) => c.id !== id));
-                if (active === id) select(0);
-              }}
+              change={handleChangeChat}
+              remove={handleRemoveChat}
             />
           )}
         </div>
@@ -419,6 +720,17 @@ export default function Assistant({ modelEnabled }: { modelEnabled: boolean }) {
             </button>
           </div>
           <div className={s.barRight}>
+            <button
+              type="button"
+              className={s.barEphemeral}
+              aria-pressed={ephemeral}
+              disabled={busy}
+              title={ephemeral ? "退出临时对话" : "临时对话（不保存历史）"}
+              onClick={() => toggleEphemeral()}
+            >
+              <EyeOff />
+              <span>临时对话</span>
+            </button>
             <div data-popup="">
               <button
                 type="button"
@@ -499,17 +811,56 @@ export default function Assistant({ modelEnabled }: { modelEnabled: boolean }) {
                     </>
                   )}
                   {q && <p>清空输入后可切换。</p>}
+
+                  <div className={s.usageBox}>
+                    <div className={s.usageTitle}>今日模型配额</div>
+                    <div className={s.usageRow}>
+                      <span>调用次数</span>
+                      <span className={s.num}>
+                        {usage.calls} / {usage.callsLimit}
+                      </span>
+                    </div>
+                    <div className={s.usageBar}>
+                      <i
+                        className={
+                          callsPct >= 80
+                            ? `${s.usageFill} ${s.usageWarn}`
+                            : s.usageFill
+                        }
+                        style={{ width: `${callsPct}%` }}
+                      />
+                    </div>
+                    <div className={s.usageRow}>
+                      <span>Token 用量</span>
+                      <span className={s.num}>
+                        {usage.tokens.toLocaleString("en-US")} /{" "}
+                        {usage.tokensLimit.toLocaleString("en-US")}
+                      </span>
+                    </div>
+                    <div className={s.usageBar}>
+                      <i
+                        className={
+                          tokensPct >= 80
+                            ? `${s.usageFill} ${s.usageWarn}`
+                            : s.usageFill
+                        }
+                        style={{ width: `${tokensPct}%` }}
+                      />
+                    </div>
+                    <small>纯本地只读查询不消耗外部模型配额。</small>
+                  </div>
+
                   <button
                     type="button"
                     className={s.clearBtn}
-                    disabled={busy || !chats.length}
-                    onClick={() => {
-                      setChats([]);
-                      select(0);
-                    }}
+                    disabled={
+                      busy ||
+                      (ephemeral ? !ephemeralTurns.length : !chats.length)
+                    }
+                    onClick={() => void handleClearAll()}
                   >
                     <Trash2 />
-                    清空本页对话
+                    {ephemeral ? "清空当前临时对话" : "清空全部历史对话"}
                   </button>
                 </div>
               )}
@@ -527,7 +878,30 @@ export default function Assistant({ modelEnabled }: { modelEnabled: boolean }) {
             setShowScrollDown(Boolean(turns?.length) && distance > 120);
           }}
         >
-          {!turns ? (
+          {ephemeral && (
+            <div className={s.ephemeralBanner} role="status">
+              <EyeOff />
+              <span>当前为临时对话，不会保存到云端历史，刷新后清空。</span>
+              <button
+                type="button"
+                disabled={busy}
+                onClick={() => toggleEphemeral(false)}
+              >
+                退出临时对话
+              </button>
+            </div>
+          )}
+
+          {loadingChat ? (
+            <div className={s.loadingTurns} role="status">
+              <span className={s.typingDots} aria-hidden="true">
+                <i />
+                <i />
+                <i />
+              </span>
+              <span>正在加载对话记录…</span>
+            </div>
+          ) : !turns ? (
             <section className={s.welcome}>
               <span className={s.logo}>
                 <BciLogo />
@@ -574,7 +948,13 @@ export default function Assistant({ modelEnabled }: { modelEnabled: boolean }) {
             <div className={s.messages} aria-live="polite">
               {turns.map((turn, i) => (
                 <ChatTurn
-                  key={active + "-" + i + "-" + turn.q.slice(0, 30)}
+                  key={
+                    (ephemeral ? "ephemeral" : active) +
+                    "-" +
+                    (turn.id ?? i) +
+                    "-" +
+                    turn.q.slice(0, 30)
+                  }
                   turn={turn}
                   busy={busy}
                   retry={
@@ -644,7 +1024,9 @@ export default function Assistant({ modelEnabled }: { modelEnabled: boolean }) {
                 ? "向外部模型提问，请勿输入隐私信息"
                 : smart
                   ? "仅发送本次问题给模型选工具，数据保留在本站…"
-                  : "问问今天的课表、明天的上课地点、任务或共同空闲…"
+                  : ephemeral
+                    ? "临时对话不会保存历史，问问今天的课表或任务…"
+                    : "问问今天的课表、明天的上课地点、任务或共同空闲…"
             }
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => {
