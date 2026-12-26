@@ -1,0 +1,76 @@
+# Optional MCP gateway overlay for HenuBCI-MCP remote OAuth gateway (v0.13.0).
+# Usage (from repository root; uses web/ as Compose project directory and web/.env):
+#   docker compose -f web/compose.yaml -f docker-compose.mcp.yml --profile mcp up -d
+# Build local image first in HenuBCI-MCP repo:
+#   bash mobile/build.sh henubci-gateway:v0.13.0
+
+services:
+  app:
+    environment:
+      MCP_CONNECT_ENABLED: ${MCP_CONNECT_ENABLED:-1}
+      MCP_TASK_WRITES: ${MCP_TASK_WRITES:-0}
+      MCP_CHAT_CREATE: ${MCP_CHAT_CREATE:-0}
+
+  gateway:
+    profiles: ["mcp"]
+    image: ${MCP_GATEWAY_IMAGE:-henubci-gateway:v0.13.0}
+    platform: linux/amd64
+    pull_policy: never
+    command:
+      - "python"
+      - "-m"
+      - "uvicorn"
+      - "mobile.gateway:factory"
+      - "--factory"
+      - "--workers"
+      - "1"
+      - "--host"
+      - "0.0.0.0"
+      - "--port"
+      - "8080"
+      - "--no-access-log"
+      - "--no-proxy-headers"
+      - "--limit-concurrency"
+      - "32"
+      - "--log-level"
+      - "warning"
+    environment:
+      # Exact env vars consumed by HenuBCI-MCP mobile/gateway.py
+      # Upstream lab-schedule API is reached over the internal network at http://app:3000.
+      PUBLIC_HOST: ${APP_DOMAIN:?请在 web/.env 中设置与网站相同的 HTTPS 域名 APP_DOMAIN}
+      MCP_GATEWAY_DRAFTS: "${MCP_GATEWAY_DRAFTS:-0}"
+      # Optional: uncomment and set a JSON map of pinned HTTPS OAuth client callbacks when needed
+      # (avoid `${VAR:-{}}` in Compose interpolation because nested braces truncate values).
+      # HENUBCI_PUBLIC_CLIENTS: '{"client-id":"https://client.example.com/callback"}'
+    ports:
+      # Loopback-only binding for host-level reverse proxy or local /healthz checks.
+      - "127.0.0.1:${MCP_GATEWAY_PORT:-8080}:8080"
+    read_only: true
+    mem_limit: 256m
+    cap_drop:
+      - ALL
+    security_opt:
+      - "no-new-privileges:true"
+    networks:
+      - internal
+    restart: unless-stopped
+    depends_on:
+      app:
+        condition: service_healthy
+    healthcheck:
+      test:
+        - "CMD"
+        - "python"
+        - "-c"
+        - "import http.client, json, sys; c = http.client.HTTPConnection('127.0.0.1', 8080, timeout=3); c.request('GET', '/healthz'); r = c.getresponse(); body = json.load(r); sys.exit(0 if r.status == 200 and body.get('status') == 'ok' else 1)"
+      interval: 15s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  caddy:
+    volumes:
+      - ./connect.caddy:/etc/caddy/optional/connect.caddy:ro
+
+networks:
+  internal:

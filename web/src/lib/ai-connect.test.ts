@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import test from "node:test";
-import { bundleLink, checkGateway, clients, configFor, dshCredential, installLink, remoteEndpoint } from "./ai-connect.ts";
+import { bundleLink, checkGateway, checkGatewayHealth, clients, configFor, dshCredential, installLink, remoteEndpoint } from "./ai-connect.ts";
 
 test("远程地址默认关闭，拒绝拼入凭据、路径和非 HTTPS 服务", () => {
   assert.equal(remoteEndpoint(undefined, "https://lab.test"), null);
@@ -141,4 +142,93 @@ test("DSH 兼容模式仅生成按站点区分的凭据引用", () => {
   assert.deepEqual(entry.headers, {Authorization: "Bearer ${credential:" + name + "}"});
   assert.equal(entry.url, url);
   assert.throws(() => dshCredential(url + "?token=bad"));
+});
+
+test("网关 /healthz 探针校验同源 HTTPS、响应结构、超时与安全降级", async t => {
+  const origin = "https://lab.test";
+  let reply: () => Promise<Response> = async () =>
+    Response.json({
+      status: "ok",
+      service: "henubci-mcp-gateway",
+      mode: "read_only",
+      resource: "/connect/mcp",
+    });
+  const stub = t.mock.method(globalThis, "fetch", async (url: string, options: RequestInit) => {
+    assert.equal(url, origin + "/healthz");
+    assert.equal(options.method, "GET");
+    assert.equal(options.credentials, "omit");
+    assert.equal(options.cache, "no-store");
+    assert.equal(options.redirect, "error");
+    assert.ok(options.signal instanceof AbortSignal);
+    return reply();
+  });
+
+  // 非法或非 HTTPS origin 直接降级，不发起请求
+  for (const bad of ["http://lab.test", "https://lab.test/path", "https://u:p@lab.test", ""]) {
+    assert.deepEqual(await checkGatewayHealth(bad), { ok: false });
+  }
+  assert.equal(stub.mock.callCount(), 0);
+
+  // read_only 模式正常返回
+  assert.deepEqual(await checkGatewayHealth(origin + "/"), {
+    ok: true,
+    service: "henubci-mcp-gateway",
+    mode: "read_only",
+    resource: "/connect/mcp",
+  });
+
+  // drafts 模式正常返回
+  reply = async () =>
+    Response.json({
+      status: "ok",
+      service: "henubci-mcp-gateway",
+      mode: "drafts",
+      resource: "/connect/mcp",
+    });
+  assert.deepEqual(await checkGatewayHealth(origin), {
+    ok: true,
+    service: "henubci-mcp-gateway",
+    mode: "drafts",
+    resource: "/connect/mcp",
+  });
+
+  // 非 200 状态码安全降级
+  reply = async () => new Response("unavailable", { status: 503 });
+  assert.deepEqual(await checkGatewayHealth(origin), { ok: false });
+
+  // 字段不匹配或非 JSON 安全降级
+  reply = async () => Response.json({ status: "ok", service: "other", mode: "read_only", resource: "/connect/mcp" });
+  assert.deepEqual(await checkGatewayHealth(origin), { ok: false });
+  reply = async () => new Response("not-json", { status: 200 });
+  assert.deepEqual(await checkGatewayHealth(origin), { ok: false });
+
+  // 网络异常安全降级
+  reply = async () => { throw new TypeError("network down"); };
+  assert.deepEqual(await checkGatewayHealth(origin), { ok: false });
+
+  // 已中止的外部 AbortSignal 立即返回，不发起请求
+  const before = stub.mock.callCount();
+  const aborted = new AbortController();
+  aborted.abort();
+  assert.deepEqual(await checkGatewayHealth(origin, { signal: aborted.signal }), { ok: false });
+  assert.equal(stub.mock.callCount(), before);
+
+  // 超时自动中止并安全降级
+  t.mock.restoreAll();
+  t.mock.method(globalThis, "fetch", (_url: string, options: RequestInit) =>
+    new Promise<Response>((_resolve, reject) => {
+      options.signal?.addEventListener("abort", () => reject(new DOMException("Aborted", "AbortError")), { once: true });
+    }),
+  );
+  assert.deepEqual(await checkGatewayHealth(origin, { timeoutMs: 15 }), { ok: false });
+});
+
+test("MCP 共享契约文件包含版本与核心结构", () => {
+  const contractUrl = new URL("../../../contracts/mcp-contract-v1.json", import.meta.url);
+  const contract = JSON.parse(readFileSync(contractUrl, "utf8"));
+  assert.equal(contract.mcpContractVersion, "1.0");
+  assert.equal(contract.majorVersion, 1);
+  assert.equal(contract.permissions?.responseEnvelope?.data?.mcpContractVersion, "1.0");
+  assert.equal(contract.gatewayHealth?.path, "/healthz");
+  assert.equal(contract.gatewayHealth?.response?.service, "henubci-mcp-gateway");
 });

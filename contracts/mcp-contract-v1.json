@@ -1,0 +1,134 @@
+{
+  "mcpContractVersion": "1.0",
+  "majorVersion": 1,
+  "compatibility": {
+    "labSchedule": "main",
+    "henubciMcp": "v0.13.0",
+    "policy": "Compatible within major version 1. Servers omitting mcpContractVersion are treated as legacy v1-compatible by clients."
+  },
+  "permissions": {
+    "endpoint": "/api/mcp/tasks",
+    "method": "POST",
+    "request": {
+      "method": "permissions"
+    },
+    "responseEnvelope": {
+      "data": {
+        "mcpContractVersion": "1.0",
+        "memberId": "number",
+        "canCreate": "boolean",
+        "canUpload": "boolean",
+        "canPrepare": "boolean (present as false in read-only mode)",
+        "personalWrites": ["work", "course", "notifications"],
+        "extendedWrites": ["group", "scheduleImport", "replaceTask"],
+        "workflowLimit": "number (0 in read-only mode, 8 in write mode)",
+        "requiresBrowserConfirmation": "boolean (write mode)",
+        "requiresIndependentConfirmation": "boolean (write mode)",
+        "confirmationChannels": ["browser", "terminal", "paired-client", "chat (only with active chat grant)"],
+        "taskPermissions": "string",
+        "chatActions": ["create (optional, only when chat grant is active)"],
+        "chatExpiresAt": "ISO-8601 timestamp (optional, only when chat grant is active)",
+        "chatNotice": "string (optional, only when chat grant is active)"
+      }
+    }
+  },
+  "endpoints": {
+    "readAndWorkbench": [
+      {
+        "path": "/api/my/workbench",
+        "methods": ["GET"],
+        "purpose": "Authenticated member workbench read endpoint (e.g. section=courses&offset=...)"
+      },
+      {
+        "path": "/api/mcp/tasks",
+        "methods": ["POST"],
+        "purpose": "Unified MCP task capability, history, draft preparation, preview, and status bridge",
+        "rpcMethods": ["permissions", "actions", "history", "prepare", "status", "preview"],
+        "readOnlyAllowedMethods": ["permissions", "actions"]
+      }
+    ],
+    "confirmationAndFiles": [
+      {
+        "path": "/api/mcp/decision",
+        "methods": ["POST"],
+        "purpose": "Independent authenticated approval/decline decision API (returns/consumes 64-hex ticket)"
+      },
+      {
+        "path": "/mcp/confirm/[id]",
+        "methods": ["GET", "POST"],
+        "purpose": "Independent browser confirmation HTML flow for pending MCP drafts"
+      },
+      {
+        "path": "/api/mcp/chat",
+        "methods": ["POST"],
+        "purpose": "Delegated in-chat confirmation for eligible create drafts using chatTicket proof"
+      },
+      {
+        "path": "/mcp/files",
+        "methods": ["GET", "POST"],
+        "purpose": "Authenticated member attachment upload for unlinked task files"
+      }
+    ],
+    "remoteGateway": [
+      {
+        "path": "/connect/mcp",
+        "methods": ["GET", "POST"],
+        "purpose": "Remote Streamable HTTP MCP resource endpoint (returns 401 with resource_metadata when unauthenticated)"
+      },
+      {
+        "path": "/.well-known/oauth-protected-resource/connect/mcp",
+        "methods": ["GET"],
+        "purpose": "OAuth 2.0 Protected Resource Metadata pointing to /connect/oauth"
+      },
+      {
+        "path": "/.well-known/oauth-authorization-server/connect/oauth",
+        "methods": ["GET"],
+        "purpose": "OAuth 2.0 Authorization Server Metadata (PKCE S256 required)"
+      },
+      {
+        "path": "/connect/oauth/manage",
+        "methods": ["GET", "POST"],
+        "purpose": "Member grant and personal access token management page"
+      }
+    ]
+  },
+  "draftAndReceipt": {
+    "states": ["pending", "done", "declined", "expired"],
+    "commonFields": {
+      "operationId": "uuid",
+      "action": "string (e.g. create, edit, assign, submit, review, complete, reopen, workflow, workCreate, courseCreate, group, scheduleImport, ...)",
+      "expiresAt": "ISO-8601 timestamp",
+      "state": "pending | done | declined | expired",
+      "result": "object | null"
+    },
+    "previewFields": {
+      "preview": "object (server-computed deterministic preview hashed for stale detection)",
+      "chatTicket": "64-hex HMAC string (optional, only returned once on initial prepare of create with active chat grant)",
+      "chatExpiresAt": "ISO-8601 timestamp (optional, paired with chatTicket)",
+      "ticket": "64-hex HMAC string (browser/decision confirmation only; never returned by /api/mcp/tasks)"
+    },
+    "receiptResultFields": {
+      "taskAction": ["taskId", "roundId", "round", "revision", "taskStatus", "submission", "confirmedAt"],
+      "declined": ["declined", "channel (optional: chat)"],
+      "expired": ["expired"],
+      "workflow": ["action", "results", "confirmedAt"]
+    }
+  },
+  "gatewayHealth": {
+    "path": "/healthz",
+    "methods": ["GET", "HEAD"],
+    "successStatus": 200,
+    "response": {
+      "status": "ok",
+      "service": "henubci-mcp-gateway",
+      "mode": "read_only | drafts",
+      "resource": "/connect/mcp"
+    },
+    "probeConstraints": {
+      "credentials": "omit",
+      "cache": "no-store",
+      "redirect": "error",
+      "containsUserData": false
+    }
+  }
+}

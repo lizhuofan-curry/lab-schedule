@@ -18,11 +18,11 @@
   </p>
 </div>
 
-## AI 接入 · 0.13.0.dev6 开发版
+## AI 接入 · v0.13.0
 
-在启用了远程查询的测试站点，登录后打开「AI 接入中心」，选好客户端，将地址或配置添加到 MCP 设置。授权后，在对话里问“今天有哪些课？”或“未来 24 小时有哪些任务要交？”成员电脑无需安装 HenuBCI。
+在启用了远程查询的站点，登录后打开「AI 接入中心」，选好客户端，将地址或配置添加到 MCP 设置。授权后，在对话里问“今天有哪些课？”或“未来 24 小时有哪些任务要交？”成员电脑无需安装 HenuBCI。
 
-本版远程连接只读，尚未部署到正式站。配套 [HenuBCI MCP 源码](https://github.com/lizhuofan-curry/HenuBCI-MCP)提供[客户端接入说明](https://github.com/lizhuofan-curry/HenuBCI-MCP/blob/main/docs/CONNECT.md)和[隔离环境检查表](https://github.com/lizhuofan-curry/HenuBCI-MCP/blob/main/docs/REMOTE-DEPLOY.md)。远程接入、任务写入和临时对话授权默认关闭。
+配套 [HenuBCI MCP v0.13.0](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/tag/v0.13.0)（[源码仓库](https://github.com/lizhuofan-curry/HenuBCI-MCP)）提供[客户端接入说明](https://github.com/lizhuofan-curry/HenuBCI-MCP/blob/main/docs/clients/CONNECT.md)和[隔离环境检查表](https://github.com/lizhuofan-curry/HenuBCI-MCP/blob/main/docs/maintainers/REMOTE-DEPLOY.md)。跨仓库兼容版本：`HenuBCI-MCP v0.13.0 ↔ lab-schedule main`。远程接入、任务写入和临时对话授权默认关闭。
 
 ## 下周组会，哪天能凑齐 90 分钟？
 
@@ -142,7 +142,7 @@ npm run dev
 - [河大教务同步](docs/08-河大教务系统接口.md)仅允许本人学号。教务密码、课表图片和 OCR 原文不持久化。图片识别生成临时草稿，需本人确认才会写入。
 - [MCP 变更预览与确认](docs/03-API.md)默认关闭。自托管时按文档配置 `MCP_TASK_WRITES=1` 和独立确认会话。
 - [微信一次性任务提醒](docs/WECHAT-REMINDERS.md)默认关闭，可分别订阅指派、截止、交付和验收提醒。站内消息独立保留。
-- [工作关系图](docs/11-PRD-v3.md)与[内容关联](docs/12-PRD-v3.1.md)的开关彼此独立，默认都关闭。只启用图谱时设置 `V3_GRAPH_ENABLED=1`，保留 `V3_ANALYSIS_ENABLED=0`。启用分析前请使用独立的 `DEEPSEEK_API_KEY` 和 `DEEPSEEK_MODEL` 验证配置，再打开分析开关并重启。
+- [工作关系图](docs/prd/11-PRD-v3.md)与[内容关联](docs/prd/12-PRD-v3.1.md)的开关彼此独立，默认都关闭。只启用图谱时设置 `V3_GRAPH_ENABLED=1`，保留 `V3_ANALYSIS_ENABLED=0`。启用分析前请使用独立的 `DEEPSEEK_API_KEY` 和 `DEEPSEEK_MODEL` 验证配置，再打开分析开关并重启。
 - [自托管 Umami](docs/04-DEPLOYMENT.md)统计启用后的访问和主要交互，发送前移除 URL 查询参数和业务编号，不采集姓名、学号或业务正文。
 
 </details>
@@ -180,12 +180,14 @@ npm run test:graph-browser
 
 ## 文档导航
 
+完整目录见[文档总索引](docs/README.md)。
+
 | 入口 | 相关文档 |
 | --- | --- |
-| 产品与协作 | [课表与空闲](docs/01-PRD.md) · [任务与工作记录](docs/09-PRD-v2.md) · [消息清理](docs/10-PRD-v2.2.md) |
+| 产品与协作 | [课表与空闲](docs/prd/01-PRD.md) · [任务与工作记录](docs/prd/09-PRD-v2.md) · [消息清理](docs/prd/10-PRD-v2.2.md) |
 | 架构与接口 | [系统架构](docs/05-ARCHITECTURE.md) · [API](docs/03-API.md) · [数据库](docs/02-DATABASE.md) · [ER 图](docs/06-ER_DIAGRAM.md) |
 | 运维与进度 | [部署与恢复](docs/04-DEPLOYMENT.md) · [项目进度与验收记录](docs/07-TASKS.md) · [版本发布](https://github.com/lizhuofan-curry/lab-schedule/releases) |
-| 开发约束 | [协作规则](AGENTS.md) · [任务设计决策](docs/09-v2-grill-decision-packet.yaml) · [关系图设计决策](docs/12-v3.1-grill-decision-packet.yaml) |
+| 开发约束 | [协作规则](AGENTS.md) · [任务设计决策](docs/prd/09-v2-grill-decision-packet.yaml) · [关系图设计决策](docs/prd/12-v3.1-grill-decision-packet.yaml) |
 
 欢迎用中文或英文提交 Issue 和 PR。可以从[贡献指南](CONTRIBUTING.md)、[空闲计算测试](web/src/lib/availability-types.test.ts)和[权限测试](web/test/permissions.integration.test.mts)开始。
 

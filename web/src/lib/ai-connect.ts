@@ -85,6 +85,59 @@ export function bundleLink(version?: string) {
   return `https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/download/v${version}/HenuBCI-MCP-v${version}.mcpb`;
 }
 
+export type GatewayHealth = {
+  ok: boolean;
+  service?: "henubci-mcp-gateway";
+  mode?: "read_only" | "drafts";
+  resource?: string;
+};
+
+// Probe the gateway /healthz readiness endpoint with timeout and safe fallback.
+export async function checkGatewayHealth(
+  origin: string,
+  options?: { signal?: AbortSignal; timeoutMs?: number },
+): Promise<GatewayHealth> {
+  if (!remoteEndpoint("1", origin)) return { ok: false };
+  const external = options?.signal;
+  if (external?.aborted) return { ok: false };
+  const timeoutMs = options?.timeoutMs ?? 3000;
+  const controller = new AbortController();
+  const onAbort = () => controller.abort();
+  external?.addEventListener("abort", onAbort, { once: true });
+  const timer = setTimeout(() => controller.abort(), Math.max(1, timeoutMs));
+  try {
+    const url = new URL(origin).origin + "/healthz";
+    const response = await fetch(url, {
+      method: "GET",
+      credentials: "omit",
+      cache: "no-store",
+      redirect: "error",
+      signal: controller.signal,
+    });
+    if (!response.ok) return { ok: false };
+    const data = await response.json();
+    if (
+      data?.status === "ok" &&
+      data?.service === "henubci-mcp-gateway" &&
+      (data?.mode === "read_only" || data?.mode === "drafts") &&
+      data?.resource === "/connect/mcp"
+    ) {
+      return {
+        ok: true,
+        service: data.service,
+        mode: data.mode,
+        resource: data.resource,
+      };
+    }
+    return { ok: false };
+  } catch {
+    return { ok: false };
+  } finally {
+    clearTimeout(timer);
+    external?.removeEventListener("abort", onAbort);
+  }
+}
+
 // The browser checks only this origin, without cookies, redirects or user data.
 export async function checkGateway(endpoint: string, origin: string, signal: AbortSignal) {
   if (remoteEndpoint("1", origin) !== endpoint) return false;

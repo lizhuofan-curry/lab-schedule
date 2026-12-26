@@ -19,7 +19,7 @@ import { auth } from "./auth";
 import { memberFor } from "./task-http";
 import { lockTaskGraph, type TaskTx } from "./task-lock";
 import { createTask, commandTask, current, validActor } from "./task-service";
-import { capabilities, plan, reject } from "./mcp-planning";
+import { capabilities, MCP_CONTRACT_VERSION, plan, reject } from "./mcp-planning";
 
 import {
   businessProposal as proposal,
@@ -169,6 +169,7 @@ export async function operate(who: Identity, q: z.infer<typeof query>) {
     if (q.method === "permissions" || q.method === "actions") {
       if (who.readOnly && q.method === "permissions") {
         return {
+          mcpContractVersion: MCP_CONTRACT_VERSION,
           memberId: who.actor.studentId, canCreate: false, canUpload: false, canPrepare: false,
           confirmationChannels: [], personalWrites: [], extendedWrites: [], workflowLimit: 0,
           taskPermissions: "当前连接只读。单项任务权限仅说明本人在网站可做的操作。",
