@@ -172,7 +172,9 @@ npm run build
 <details>
 <summary><strong>浏览器测试与容器交付</strong></summary>
 
-先完成生产构建。浏览器测试需要独立的本地 PostgreSQL 服务（`127.0.0.1:5433`）和 `web/.env` 中的 `POSTGRES_PASSWORD`。任务测试还会在 [Docker Compose](web/compose.yaml) 的 `db` 服务中执行备份与恢复。脚本默认使用 Edge，以下 PowerShell 示例使用已安装的 Chrome。
+先完成生产构建。助手浏览器测试读取进程环境中的 `ASSISTANT_TEST_PGPORT` 和 `POSTGRES_PASSWORD`，只连接 `127.0.0.1` 上可建库的独立 PostgreSQL 测试实例。进入 `web/` 运行 `npm run test:assistant-browser`。默认使用 Playwright Chromium，已安装 Chrome 时可设置 `ASSISTANT_TEST_CHROME=1`。脚本创建随机数据库，在本机临时端口启动刚构建的应用，用合成成员验证桌面与手机视口，结束后删除独立测试库。无需模型密钥。
+
+任务和关系图浏览器测试使用独立的本地 PostgreSQL 服务（`127.0.0.1:5433`）和 `web/.env` 中的 `POSTGRES_PASSWORD`。任务测试还会在 [Docker Compose](web/compose.yaml) 的 `db` 服务中执行备份与恢复。脚本默认使用 Edge，以下 PowerShell 示例使用已安装的 Chrome。
 
 ```powershell
 $env:PLAYWRIGHT_BROWSER_CHANNEL = "chrome"
@@ -181,7 +183,7 @@ npm run test:tasks-browser
 npm run test:graph-browser
 ```
 
-[CI](.github/workflows/ci.yml)执行代码检查、依赖审计、单元测试、小程序测试、构建和 PostgreSQL 集成测试。[容器交付工作流](.github/workflows/container-delivery.yml)发布镜像，不会自动部署服务器。部署前备份数据库与附件，保留数据卷。
+[CI](.github/workflows/ci.yml)执行代码检查、依赖审计、单元测试、小程序测试、构建、助手浏览器测试和 PostgreSQL 集成测试。[容器交付工作流](.github/workflows/container-delivery.yml)发布镜像，不会自动部署服务器。部署前备份数据库与附件，保留数据卷。
 
 </details>
 

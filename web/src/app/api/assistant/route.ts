@@ -1,5 +1,6 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { assistantHandler } from "@/lib/assistant-model-http";
+import { maySelectReadTool } from "@/lib/assistant-model-tools";
 import {
   assistantInput,
   createAbuseGuard,
@@ -10,12 +11,14 @@ import {
 import { plan } from "@/lib/assistant-plan";
 import { getCurrentMember } from "@/lib/server-auth";
 import { queryAssistant } from "@/lib/assistant-tools";
+import { purgeTemporaryDrafts } from "@/lib/assistant-draft-retention";
 import type { AssistantReply } from "@/lib/assistant-card-types";
 import {
   addDailyModelTokens,
   getDailyUsage,
   recordConversationTurn,
   reserveDailyModelQuota,
+  shanghaiUsageDate,
   validateBrowserFetchContext,
   verifyConversationOwnership,
   type AssistantUsage,
@@ -24,7 +27,10 @@ import {
 type RequestSlot = {
   member?: { studentId: number } | null;
   reply?: AssistantReply;
-  tokens: number;
+  ephemeral: boolean;
+  fallbackNote?: string;
+  requestTime: Date;
+  usage?: AssistantUsage;
 };
 
 const requestStore = new AsyncLocalStorage<RequestSlot>();
@@ -88,78 +94,14 @@ async function queryWithCardCapture(
   question: string,
   detail: boolean,
   history: { q: string; text: string }[],
+  fallbackNote?: string,
 ) {
-  const reply = await queryAssistant(studentId, question, detail, history);
   const slot = requestStore.getStore();
+  const reply = await queryAssistant(studentId, question, detail, history, slot?.ephemeral);
+  const note = fallbackNote ?? slot?.fallbackNote;
+  if (note) reply.sourceNote = [note, reply.sourceNote].filter(Boolean).join(" ");
   if (slot) slot.reply = reply;
   return reply;
-}
-
-function recordTokensFromJson(raw: string, slot: RequestSlot) {
-  try {
-    const parsed = JSON.parse(raw) as {
-      usage?: { total_tokens?: unknown } | null;
-    };
-    const total = parsed?.usage?.total_tokens;
-    if (typeof total === "number" && Number.isFinite(total) && total > 0) {
-      slot.tokens += Math.trunc(total);
-    }
-  } catch {
-    // Ignore non-JSON payloads.
-  }
-}
-
-async function fetchWithTokenCapture(
-  input: Parameters<typeof fetch>[0],
-  init?: Parameters<typeof fetch>[1],
-): Promise<Response> {
-  const res = await fetch(input, init);
-  const slot = requestStore.getStore();
-  if (!slot || !res.ok || !res.body) return res;
-
-  const contentType = res.headers.get("content-type")?.toLowerCase() ?? "";
-  if (contentType.startsWith("application/json")) {
-    const cloned = res.clone();
-    cloned
-      .text()
-      .then((text) => recordTokensFromJson(text, slot))
-      .catch(() => {});
-    return res;
-  }
-  if (!contentType.startsWith("text/event-stream")) return res;
-
-  const decoder = new TextDecoder("utf-8");
-  let sseBuffer = "";
-  const tap = new TransformStream<Uint8Array, Uint8Array>({
-    transform(chunk, controller) {
-      sseBuffer += decoder.decode(chunk, { stream: true });
-      const lines = sseBuffer.split("\n");
-      sseBuffer = lines.pop() ?? "";
-      for (const line of lines) {
-        if (!line.startsWith("data:")) continue;
-        const payload = line.slice(5).trim();
-        if (payload && payload !== "[DONE]") {
-          recordTokensFromJson(payload, slot);
-        }
-      }
-      controller.enqueue(chunk);
-    },
-    flush() {
-      sseBuffer += decoder.decode();
-      if (sseBuffer.startsWith("data:")) {
-        const payload = sseBuffer.slice(5).trim();
-        if (payload && payload !== "[DONE]") {
-          recordTokensFromJson(payload, slot);
-        }
-      }
-    },
-  });
-
-  return new Response(res.body.pipeThrough(tap), {
-    status: res.status,
-    statusText: res.statusText,
-    headers: res.headers,
-  });
 }
 
 function buildCardEvent(reply: AssistantReply) {
@@ -179,7 +121,19 @@ const basePost = assistantHandler({
   member: memberFromStore,
   query: queryWithCardCapture,
   env: process.env,
-  request: fetchWithTokenCapture,
+  async reserveUsage(studentId) {
+    const slot = requestStore.getStore();
+    if (!slot) throw new Error("Missing assistant request context");
+    const quota = await reserveDailyModelQuota(studentId, slot.requestTime, process.env);
+    slot.usage = quota.usage;
+    return quota.ok ? null : quota.reason ?? "member";
+  },
+  // Both model adapters already validate usage. Store the final cumulative
+  // total once, even when the stream ends early, on the reservation's date.
+  async recordUsage(studentId, total) {
+    const slot = requestStore.getStore();
+    if (slot) slot.usage = await addDailyModelTokens(studentId, total, slot.requestTime);
+  },
 });
 
 export function OPTIONS() {
@@ -228,8 +182,8 @@ export async function POST(req: Request) {
 
   const local = plan(data.question, data.history);
   let effectiveSmart = data.smart;
-  const smartNeedsModel = () =>
-    effectiveSmart && !["write", "connect", "graph"].includes(local.kind);
+  const smartNeedsModel = () => effectiveSmart && maySelectReadTool(local.kind, data.question);
+  let fallbackNote: string | undefined;
 
   const modelAllowed = isModelAllowedForMember(user, process.env);
   if (!modelAllowed) {
@@ -239,11 +193,14 @@ export async function POST(req: Request) {
         "当前账号尚未在通用问答灰度白名单内，可继续使用实验室只读查询。",
       );
     }
-    if (smartNeedsModel()) effectiveSmart = false;
+    if (smartNeedsModel()) {
+      effectiveSmart = false;
+      fallbackNote = "当前账号未启用智能选择，已改用站内查询。";
+    }
   }
 
   const clientIp = extractClientIp(req.headers);
-  let willUseModel = Boolean(
+  const willUseModel = Boolean(
     (data.model || smartNeedsModel()) && modelConfig(process.env, data.detail),
   );
 
@@ -254,7 +211,7 @@ export async function POST(req: Request) {
   });
   if (!ipGuard.ok && ipGuard.reason === "cooldown" && !data.model && smartNeedsModel()) {
     effectiveSmart = false;
-    willUseModel = false;
+    fallbackNote = "智能选择暂时限流，已改用站内查询。";
     ipGuard = abuseGuard.acquire({
       studentId: user.studentId,
       ip: clientIp,
@@ -267,31 +224,7 @@ export async function POST(req: Request) {
   let handoffToStream = false;
 
   try {
-    let reservedUsage: AssistantUsage | undefined;
-    if (willUseModel) {
-      try {
-        const quota = await reserveDailyModelQuota(
-          user.studentId,
-          new Date(),
-          process.env,
-        );
-        reservedUsage = quota.usage;
-        if (!quota.ok) {
-          if (data.model) {
-            return fail(
-              429,
-              quota.reason === "global"
-                ? "今日全站模型额度已触发保护熔断，请切换到站内实验室只读查询。"
-                : "今日模型额度已用完，可切换到实验室查询。",
-            );
-          }
-          effectiveSmart = false;
-        }
-      } catch {
-        return fail(503, "暂时无法核验今日额度，请稍后重试。");
-      }
-    }
-
+    const requestTime = new Date();
     const forwardPayload =
       effectiveSmart === data.smart ? data : { ...data, smart: effectiveSmart };
     const forwardedReq = new Request(req.url, {
@@ -301,9 +234,13 @@ export async function POST(req: Request) {
       signal: req.signal,
     });
 
-    const slot: RequestSlot = { member: user, tokens: 0 };
+    // A failed sweep must not prevent a read-only query. The next request will retry.
+    await purgeTemporaryDrafts().catch(() => {
+      console.warn("助手临时草稿清理失败，将在下次提问时重试。");
+    });
+    const slot: RequestSlot = { member: user, requestTime, ephemeral: data.ephemeral, fallbackNote };
     const res = await requestStore.run(slot, () => basePost(forwardedReq));
-    if (res.status === 429) {
+    if (res.status === 429 && !slot.usage) {
       abuseGuard.recordViolation({ studentId: user.studentId, ip: clientIp });
     }
     if (
@@ -357,16 +294,12 @@ export async function POST(req: Request) {
               }
             }
 
-            let latestUsage: AssistantUsage | undefined = reservedUsage;
+            // A response can finish on a different billing day. Keep its tokens
+            // on the original reservation, but show today's remaining allowance.
+            let latestUsage = shanghaiUsageDate(requestTime) === shanghaiUsageDate()
+              ? slot.usage : undefined;
             try {
-              if (slot.tokens > 0) {
-                latestUsage = await addDailyModelTokens(
-                  user.studentId,
-                  slot.tokens,
-                );
-              } else if (!latestUsage) {
-                latestUsage = await getDailyUsage(user.studentId);
-              }
+              latestUsage ??= await getDailyUsage(user.studentId);
             } catch {
               // Keep streaming resilient even if usage refresh fails.
             }
@@ -425,21 +358,15 @@ export async function POST(req: Request) {
         }
       },
       async flush(controller) {
-        try {
-          buffer += decoder.decode();
-          if (buffer.length > 0) {
-            await emitLine(buffer, controller);
-            buffer = "";
-          }
-        } finally {
-          releaseIp();
-        }
+        buffer += decoder.decode();
+        if (buffer.length > 0) await emitLine(buffer, controller);
       },
     });
 
-    req.signal.addEventListener("abort", releaseIp, { once: true });
+    // Cancellation skips flush(). Settle the forwarding pipe on either path.
+    void res.body.pipeTo(transform.writable, { signal: req.signal }).then(releaseIp, releaseIp);
     handoffToStream = true;
-    return new Response(res.body.pipeThrough(transform), {
+    return new Response(transform.readable, {
       status: res.status,
       headers: hardenedHeaders(res.headers),
     });

@@ -1,4 +1,6 @@
-import type { AssistantCard, AssistantReply } from "./assistant-card-types";
+import type { ActionDraftCard, AssistantCard, AssistantReply } from "./assistant-card-types";
+import { actionCardFromRow, parseDraftId } from "./assistant-actions.ts";
+import { applyReceipt } from "./assistant-receipt.ts";
 
 export const DAILY_CALLS_LIMIT = 60;
 export const DAILY_TOKENS_LIMIT = 120000;
@@ -225,10 +227,12 @@ async function loadDb() {
     db,
     assistantConversations: schema.assistantConversations,
     assistantMessages: schema.assistantMessages,
+    assistantActionDrafts: schema.assistantActionDrafts,
     assistantDailyUsage: schema.assistantDailyUsage,
     and: orm.and,
     desc: orm.desc,
     eq: orm.eq,
+    inArray: orm.inArray,
     lt: orm.lt,
     sql: orm.sql,
   };
@@ -453,6 +457,28 @@ export async function verifyConversationOwnership(
   return row ?? null;
 }
 
+// One bounded, owner-scoped lookup per page, even with multiple action turns.
+export async function getActionDraftCards(studentId: number, ids: number[]) {
+  const cards = new Map<number, ActionDraftCard>();
+  const validIds = [...new Set(ids.filter((id) => parseDraftId(String(id)) === id))];
+  if (!validIds.length) return cards;
+  const { db, assistantActionDrafts: drafts, eq, and, inArray } = await loadDb();
+  const rows = await db
+    .select({
+      id: drafts.id,
+      kind: drafts.kind,
+      status: drafts.status,
+      expiresAt: drafts.expiresAt,
+      payload: drafts.payload,
+      resultMeta: drafts.resultMeta,
+    })
+    .from(drafts)
+    .where(and(eq(drafts.studentId, studentId), inArray(drafts.id, validIds)));
+  const now = new Date();
+  for (const row of rows) cards.set(row.id, actionCardFromRow(row, now));
+  return cards;
+}
+
 export async function getConversationWithTurns(
   studentId: number,
   conversationId: number,
@@ -498,10 +524,22 @@ export async function getConversationWithTurns(
     .orderBy(desc(assistantMessages.createdAt), desc(assistantMessages.id))
     .limit(MAX_TURNS_PER_CONVERSATION);
 
-  return {
-    conversation: serializeConversationRow(conv),
-    turns: recent.reverse().map(serializeTurnRow),
-  };
+  const turns = recent.reverse().map(serializeTurnRow);
+  const cards = await getActionDraftCards(
+    studentId,
+    turns.flatMap(({ reply: { card } }) =>
+      card?.kind === "action_draft" ? [card.draftId] : [],
+    ),
+  );
+  for (const turn of turns) {
+    const saved = turn.reply.card;
+    if (saved?.kind !== "action_draft") continue;
+    const card = cards.get(saved.draftId);
+    turn.reply = card && card.actionKind === saved.actionKind
+      ? applyReceipt(turn.reply, card)
+      : { text: "无法读取该操作的最新状态，请先到对应页面核对结果，避免重复提交。" };
+  }
+  return { conversation: serializeConversationRow(conv), turns };
 }
 
 export async function updateConversation(

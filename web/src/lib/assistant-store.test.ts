@@ -357,3 +357,23 @@ test("外部模型灰度白名单：未配置默认开放，配置后按学号�
     false,
   );
 });
+
+test("定期清理过期 IP 时保留进行中的请求、窗口内违规和未结束的冷却", () => {
+  const guard = createAbuseGuard({ ipMaxConcurrent: 1, strikeThreshold: 2 });
+  const params = { studentId: 41, ip: "198.51.100.1", model: true };
+  const start = Date.parse("2026-12-31T15:59:59Z");
+  const active = guard.acquire({ ...params, time: start });
+  assert.ok(active.ok);
+  guard.recordViolation({ ...params, time: start });
+  const blocked = guard.acquire({ ...params, time: start + 60_001 });
+  assert.ok(!blocked.ok);
+  assert.equal(blocked.reason, "ip_concurrent");
+  active.release();
+  const cooling = guard.acquire({ ...params, time: start + 400_000 });
+  assert.ok(!cooling.ok);
+  assert.equal(cooling.reason, "cooldown");
+  const local = guard.acquire({ ...params, time: start + 400_001, model: false });
+  assert.ok(local.ok);
+  local.release();
+  assert.ok(guard.acquire({ ...params, time: start + 660_002 }).ok);
+});

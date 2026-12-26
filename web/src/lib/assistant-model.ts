@@ -59,8 +59,17 @@ export function createBudget() {
     time = Date.now(),
   ) {
     const day = new Date(time + 28800000).toISOString().slice(0, 10);
-    for (const [id, meter] of members)
-      if (meter.day !== day && !meter.active) members.delete(id);
+    for (const [id, meter] of members) {
+      if (meter.day === day || meter.active) continue;
+      // Only the daily counters follow the calendar. The sliding minute and
+      // in-flight requests must survive midnight.
+      if (time - (meter.starts.at(-1) ?? 0) >= 60_000) members.delete(id);
+      else {
+        meter.day = day;
+        meter.calls = 0;
+        meter.tokens = 0;
+      }
+    }
     let meter = members.get(studentId);
     if (!meter) {
       meter = { day, active: false, starts: [], calls: 0, tokens: 0 };
@@ -149,6 +158,21 @@ export function createAbuseGuard(options: AbuseGuardOptions = {}) {
 
   const ipBuckets = new Map<string, IpBucket>();
   const strikeBuckets = new Map<string, StrikeBucket>();
+  let nextSweep = 0;
+
+  function sweepExpired(time: number) {
+    if (time < nextSweep) return;
+    nextSweep = time + 60_000;
+    for (const [ip, bucket] of ipBuckets) {
+      if (!bucket.active && time - (bucket.starts.at(-1) ?? 0) >= 60_000)
+        ipBuckets.delete(ip);
+    }
+    for (const [key, bucket] of strikeBuckets) {
+      if (bucket.cooldownUntil <= time &&
+          time - (bucket.strikes.at(-1) ?? 0) >= strikeWindowMs)
+        strikeBuckets.delete(key);
+    }
+  }
 
   function pruneStrikes(key: string, time: number): StrikeBucket {
     let bucket = strikeBuckets.get(key);
@@ -166,10 +190,12 @@ export function createAbuseGuard(options: AbuseGuardOptions = {}) {
     time?: number;
   }) {
     const time = params.time ?? Date.now();
+    sweepExpired(time);
     for (const key of [`ip:${params.ip}`, `member:${params.studentId}`]) {
       const bucket = pruneStrikes(key, time);
       bucket.strikes.push(time);
       if (bucket.strikes.length >= strikeThreshold) {
+        bucket.strikes = bucket.strikes.slice(-strikeThreshold);
         bucket.cooldownUntil = Math.max(
           bucket.cooldownUntil,
           time + cooldownMs,
@@ -199,6 +225,7 @@ export function createAbuseGuard(options: AbuseGuardOptions = {}) {
         message: string;
       } {
     const time = params.time ?? Date.now();
+    sweepExpired(time);
     const { studentId, ip, model } = params;
 
     if (model && isInCooldown(studentId, ip, time)) {
@@ -328,6 +355,15 @@ export function buildModelContext(
   return messages;
 }
 
+// Keep the upstream response body and provider details out of client errors.
+export class ModelResponseError extends Error {
+  readonly reason: "rate_limit" | "timeout" | "truncated" | "length" | "unavailable";
+  constructor(reason: ModelResponseError["reason"]) {
+    super(reason);
+    this.reason = reason;
+  }
+}
+
 export async function streamModel(
   input: Input,
   config: Config,
@@ -374,8 +410,11 @@ export async function streamModel(
       ?.toLowerCase()
       .startsWith("text/event-stream")
   ) {
-    await res.body?.cancel();
-    throw new Error("upstream");
+    await res.body?.cancel().catch(() => {});
+    throw new ModelResponseError(
+      res.status === 429 ? "rate_limit" :
+      res.status === 408 || res.status === 504 ? "timeout" : "unavailable",
+    );
   }
   const reader = res.body.getReader(),
     decoder = new TextDecoder("utf-8", { fatal: true });
@@ -387,7 +426,7 @@ export async function streamModel(
     while (true) {
       signal.throwIfAborted();
       const { done, value } = await reader.read();
-      if (done) throw new Error("truncated");
+      if (done) throw new ModelResponseError("truncated");
       bytes += value.byteLength;
       if (bytes > 1024 * 1024) throw new Error("too large");
       buffer += decoder.decode(value, { stream: true });
@@ -411,6 +450,7 @@ export async function streamModel(
           emit(text);
         }
         if (choice.finish_reason) {
+          if (choice.finish_reason === "length") throw new ModelResponseError("length");
           if (choice.finish_reason !== "stop") throw new Error("incomplete");
           stopped = true;
         }

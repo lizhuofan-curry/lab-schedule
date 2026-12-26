@@ -206,16 +206,23 @@ export async function queryAssistant(
   question: string,
   detail: boolean,
   history: { q: string; text: string }[],
+  ephemeral = false,
 ): Promise<Reply> {
   const { kind, q } = plan(question, history);
   const now = new Date(),
     today = shanghaiDate(now, false);
   const dates = dateKeys(q, today);
+  if (kind === "clarify") {
+    return { text: "没有生成操作草稿，也没有更改记录。需要查询时，请告诉我想查看的任务、工作记录或通知。" };
+  }
+  if (kind === "notifications" && /这条|那条|这一条|那一条|某条/.test(q)) {
+    return { text: "暂时无法判断你指的是哪条通知。请在消息中心核对这条通知的已读状态。", href: "/notifications", label: "查看消息中心" };
+  }
   if (kind === "write") {
     if (!isAssistantWritesEnabled(process.env)) {
       return { text: "助手目前只支持查询，未修改任何记录。" };
     }
-    return prepareWriteActionDraft(studentId, q, today);
+    return prepareWriteActionDraft(studentId, q, today, ephemeral);
   }
   if (!dates.length) return { text: "日期无效，请检查月份和日期。" };
   if (q === "已注册的实验室成员有哪些？") {
@@ -397,7 +404,9 @@ export async function queryAssistant(
         }),
       );
     }
-    const soon = /即将|快到期|临近/.test(q);
+    const week = /(?:下下|这|本|上|下)周/.test(q) && /提交|截止|到期/.test(q) ? dates : null;
+    const period = week && week[0] + " 至 " + week.at(-1);
+    const soon = !week && /即将|快到期|临近/.test(q);
     const rows = await db
       .select({ title: taskRounds.title, deadline: taskRounds.deadline })
       .from(collabTasks)
@@ -419,7 +428,10 @@ export async function queryAssistant(
       .where(
         and(
           eq(collabTasks.status, "active"),
-          soon
+          week ? and(
+            gte(taskRounds.deadline, new Date(week[0] + "T00:00:00+08:00")),
+            lt(taskRounds.deadline, new Date(Date.parse(week.at(-1) + "T00:00:00+08:00") + 86400000)),
+          ) : soon
             ? and(
                 gte(taskRounds.deadline, now),
                 lt(taskRounds.deadline, new Date(+now + 7 * 86400000)),
@@ -434,7 +446,7 @@ export async function queryAssistant(
     const soonCutoff = +now + 7 * 86400000;
     return {
       text: rows.length
-        ? (soon ? "未来 7 天截止的执行中任务" : "你参与执行的进行中任务") +
+        ? (period ? period + " 截止的进行中任务" : soon ? "未来 7 天截止的执行中任务" : "你参与执行的进行中任务") +
           (truncated ? "（只列前 10 项）" : "") +
           "\n" +
           visible
@@ -442,7 +454,7 @@ export async function queryAssistant(
               (r) =>
                 "• " +
                 r.title +
-                (detail || soon || /截止|时间|详细/.test(q)
+                (detail || soon || period || /截止|时间|详细/.test(q)
                   ? " · " +
                     (r.deadline
                       ? r.deadline.toLocaleString("zh-CN", {
@@ -452,13 +464,14 @@ export async function queryAssistant(
                   : ""),
             )
             .join("\n")
-        : soon
+        : period ? period + " 没有你参与执行且在此期间截止的进行中任务。" : soon
           ? "你没有未来 7 天截止的执行中任务。"
           : "当前没有你参与执行的进行中任务。",
       href: "/tasks",
       label: "任务协作",
       ...buildTasksCardMeta({
         mode: soon ? "soon" : "active",
+        periodLabel: period ? period + " 截止" : undefined,
         truncated,
         items: visible.map((r) => {
           const deadlineMs = r.deadline ? r.deadline.getTime() : null;

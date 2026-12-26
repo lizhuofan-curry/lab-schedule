@@ -51,11 +51,17 @@ export async function POST(req: Request, context: RouteContext) {
   const draftId = parseDraftId(id);
   if (!draftId) return json({ error: "草稿编号无效。" }, 400);
 
-  const rawBody = await req.json().catch(() => ({}));
-  const parsed = actionConfirmBodySchema.safeParse(rawBody ?? {});
+  // Only an explicit {} means "confirm without changes".
+  const rawBody = await req.json().catch(() => null);
+  const parsed = actionConfirmBodySchema.safeParse(rawBody);
   if (!parsed.success) {
+    const message = parsed.error.issues[0]?.message;
     return json(
-      { error: parsed.error.issues[0]?.message ?? "提交的修改内容格式不正确。" },
+      {
+        error: message && /[\u4e00-\u9fa5]/.test(message)
+          ? message
+          : "确认内容格式不正确，请重新核对草稿后提交。",
+      },
       400,
     );
   }

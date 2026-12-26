@@ -184,6 +184,59 @@ test("旧v1备份先在隔离库升级再恢复v2.1，账号课程小组保留�
     await Promise.all([source.sql.end(), staging.sql.end(), target.sql.end()]);
   }
 });
+test("助手备份恢复后保留历史、用量和工作回执，旧待确认快照不能重复执行", async () => {
+  const source = await newDatabase(), target = await newDatabase();
+  const previous = process.env.DATABASE_URL;
+  const actor = {userId:"restore-assistant", studentNo:"assistant01", name:"恢复成员", studentId:1};
+  try {
+    await migrate(drizzle(source.sql), {migrationsFolder:"drizzle"});
+    await source.sql`insert into "user"(id,name,email,username)
+      values(${actor.userId},${actor.name},'assistant01@members.local',${actor.studentNo})`;
+    const [student] = await source.sql`insert into students(name,student_no,user_id)
+      values(${actor.name},${actor.studentNo},${actor.userId}) returning id::int`;
+    actor.studentId = student.id;
+    const owner = student.id;
+    await source.sql`insert into member_work_records(student_id,title,description)
+      values(${owner},'合成进展','已完成检查')`;
+    await source.sql`insert into assistant_daily_usage(student_id,usage_date,model_calls,total_tokens)
+      values(${owner},'2026-12-27',2,34)`;
+    await source.sql`insert into assistant_conversations(student_id,title) values(${owner},'恢复对话')`;
+    await source.sql`insert into assistant_messages(conversation_id,student_id,question,reply_text,reply_meta)
+      values(1,${owner},'记录工作','待确认','{"card":{"kind":"action_draft","draftId":1,"actionKind":"create_work","status":"pending"}}')`;
+    await source.sql`insert into assistant_action_drafts
+      (student_id,kind,status,payload,summary,result_meta,expires_at,confirmed_at)
+      values(${owner},'create_work','confirmed','{"title":"合成进展","description":"已完成检查","status":"active"}',
+        '{}','{"summary":"已保存合成进展。","recordId":1}',now()+interval '10 minutes',now())`;
+    const start = performance.now();
+    const dump = pg("pg_dump", source.name, undefined, ["--format=custom","--no-owner","--no-privileges"]);
+    pg("pg_restore", target.name, dump, ["--no-owner","--no-privileges","--exit-on-error"]);
+    console.log("助手合成库备份和恢复耗时（毫秒）", Math.round(performance.now()-start));
+    process.env.DATABASE_URL = url(target.name);
+    const {sqlClient} = await import("@/db");
+    try {
+      const { getConversationWithTurns, getDailyUsage } = await import("@/lib/assistant-store");
+      const { confirmActionDraft } = await import("@/lib/assistant-actions");
+      const chat = await getConversationWithTurns(owner,1);
+      const reply = chat?.turns[0].reply;
+      assert.ok(reply?.card?.kind === "action_draft");
+      assert.equal(reply.card.status,"confirmed");
+      assert.equal(reply.text,"已保存合成进展。");
+      const usage = await getDailyUsage(owner,new Date("2026-12-27T00:00:00Z"));
+      assert.deepEqual([usage.calls,usage.tokens],[2,34]);
+      const replay = await confirmActionDraft(actor,1);
+      assert.ok(!replay.ok && replay.httpStatus === 409);
+      const [count] = await target.sql`select count(*)::int n from member_work_records`;
+      assert.equal(count.n,1);
+    } finally {
+      await sqlClient.end();
+    }
+  } finally {
+    if (previous === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = previous;
+    await Promise.all([source.sql.end(),target.sql.end()]);
+  }
+});
+
 test("恢复预检识别损坏归档与非法路径，失败发生在停应用及覆盖数据库之前", async () => {
   for (const file of ["scripts/backup-db.sh", "scripts/restore-db.sh"]) {
     const syntax = spawnSync("docker", [...dockerPrefix, "sh", "-n"], {

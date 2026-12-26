@@ -8,7 +8,15 @@ import type {
   ActionDraftStatus,
   AssistantReply,
 } from "./assistant-card-types";
-import { dateKeys } from "./assistant-plan.ts";
+import { changeRequest, instructionOf } from "./assistant-plan.ts";
+import {
+  DraftClarification,
+  isCalendarDate,
+  parseCreateTaskDraft,
+  type CreateTaskPayload,
+} from "./assistant-task-draft.ts";
+
+export { parseCreateTaskDraft, type CreateTaskPayload };
 
 export const DRAFT_TTL_MS = 15 * 60 * 1000;
 export const MAX_NOTIFICATIONS_BATCH = 50;
@@ -29,23 +37,24 @@ export function parseDraftId(raw: string): number | null {
 }
 
 export function classifyWriteIntent(q: string): WriteIntentKind {
-  const text = q.trim();
+  if (changeRequest(q) !== "write") return "unsupported";
+  const text = instructionOf(q);
   if (
-    /(?:通知|消息).*(?:已读|清空)|(?:标记|标为|设为|全部|一键|帮我).*(?:已读|清空未读)/.test(
-      text,
-    )
+    /^(?:请|帮我|麻烦|一下|把|将|我的|所有|未读|一键|全部|全都|都|通知|消息|标记|设|为|标|\s)*已读[！!。]*$/.test(q.trim()) ||
+    /(?:我|本人)?(?:所有|全部|全都)?未读(?:的)?(?:通知|消息).*(?:标记|标为|设为|设成).?已读/.test(q) ||
+    /未读.*(?:标记|标为|设为|设成).?已读/.test(q)
   ) {
     return "mark_notifications_read";
   }
   if (
-    /(?:记录|登记|新增|添加|创建|新建|写入)(?:一条|一下|一个)?(?:个人)?(?:工作|进展|进度)|(?:个人工作|工作记录|工作进展).*(?:新增|添加|新建|创建|记录)/.test(
+    /^(?:请|帮我|麻烦|帮忙|替我|给我|为我|往|\s)*(?:(?:记录|登记|记|新增|添加|创建|新建|写入)(?:一条|一下|一个)?(?:我的)?(?:个人)?(?:工作|进展|进度)|记到(?:我的)?(?:个人)?(?:进度|工作记录)|(?:个人工作|个人进度|工作记录|工作进展|工作日志|我的工作日志).*(?:新增|添加|新建|创建|记录|补))/.test(
       text,
     )
   ) {
     return "create_work";
   }
   if (
-    /(?:布置|发布|新建|创建|发起|新增|添加|安排).*(?:任务|作业|待办)|给.*(?:布置|发布|派发|安排).*(?:任务|作业)/.test(
+    /(?:(?:布置|发布|新建|创建|发起|新增|添加|安排|派发|派给|派|发|指派|分配|建).*(?:任务|作业|待办)|(?:任务|作业|待办).*(?:派给|分给|指派给)|(?:派给|分给|指派给))/.test(
       text,
     )
   ) {
@@ -70,15 +79,14 @@ export const actionConfirmBodySchema = z
             z
               .string()
               .trim()
-              .regex(/^\d{4}-\d{2}-\d{2}$/, "截止日期格式需为 YYYY-MM-DD。"),
+              .refine(isCalendarDate, "请使用有效的 YYYY-MM-DD 日期。"),
             z.null(),
           ])
           .optional(),
         status: z.enum(["active", "completed", "paused"]).optional(),
       })
       .optional(),
-  })
-  .default({});
+  });
 
 export type ActionEdits = NonNullable<
   z.infer<typeof actionConfirmBodySchema>["edits"]
@@ -97,12 +105,6 @@ const DRAFT_BADGE_LABELS: Record<ActionDraftStatus, string> = {
   expired: "已过期",
 };
 
-function hasExplicitDateCue(q: string) {
-  return /(?:(\d{4})[年-])?(\d{1,2})[月-](\d{1,2})[日号]?|(?:下下|下|上|本|这)?(?:周|星期|礼拜)[一二三四五六日天]|今天|今日|明天|明日|后天/.test(
-    q,
-  );
-}
-
 function extractQuotedOrColonTitle(q: string): string | null {
   const quoted = q.match(/[「『“"《]([^」』”"》]{1,120})[」』”"》]/);
   if (quoted?.[1]?.trim()) return quoted[1].trim();
@@ -113,92 +115,8 @@ function extractQuotedOrColonTitle(q: string): string | null {
 
 function deadlineDateToIso(dateStr: string | null): string | null {
   if (!dateStr) return null;
-  const ms = Date.parse(`${dateStr}T23:59:59+08:00`);
-  if (!Number.isFinite(ms)) return null;
+  if (!isCalendarDate(dateStr)) return null;
   return `${dateStr}T23:59:59+08:00`;
-}
-
-export type CreateTaskPayload = {
-  title: string;
-  description: string;
-  delivery: "individual" | "shared";
-  deadlineDate: string | null;
-  groupIds: number[];
-  directIds: number[];
-  targetNames: string[];
-};
-
-export function parseCreateTaskDraft(
-  q: string,
-  options: {
-    today: string;
-    groups: { id: number; name: string }[];
-    members: { id: number; name: string }[];
-    self: { id: number; name: string };
-  },
-): CreateTaskPayload {
-  const matchedGroups = options.groups
-    .filter((g) => g.name && q.includes(g.name))
-    .sort((a, b) => b.name.length - a.name.length);
-  const matchedMembers = options.members
-    .filter((m) => m.name && q.includes(m.name))
-    .sort((a, b) => b.name.length - a.name.length);
-
-  const groupIds = matchedGroups.slice(0, 5).map((g) => g.id);
-  const directIds = matchedMembers
-    .slice(0, 10)
-    .map((m) => m.id);
-  const targetNames: string[] = [
-    ...matchedGroups.slice(0, 5).map((g) => `${g.name}（小组）`),
-    ...matchedMembers.slice(0, 10).map((m) => m.name),
-  ];
-
-  if (groupIds.length === 0 && directIds.length === 0) {
-    directIds.push(options.self.id);
-    targetNames.push(`${options.self.name}（本人）`);
-  }
-
-  let deadlineDate: string | null = null;
-  if (hasExplicitDateCue(q)) {
-    const keys = dateKeys(q, options.today);
-    if (keys.length === 1) deadlineDate = keys[0];
-  }
-
-  const delivery: "individual" | "shared" =
-    /共同交付|一起提交|共享交付/.test(q) ? "shared" : "individual";
-
-  let title = extractQuotedOrColonTitle(q);
-  if (!title) {
-    let cleaned = q.trim();
-    for (const g of matchedGroups) cleaned = cleaned.replaceAll(g.name, " ");
-    for (const m of matchedMembers) cleaned = cleaned.replaceAll(m.name, " ");
-    cleaned = cleaned
-      .replace(
-        /(?:帮我|请帮我|麻烦|请|给我|给|向|为)?(?:新建|创建|布置|发布|发起|新增|添加|安排)(?:一个|一项|一条)?/g,
-        " ",
-      )
-      .replace(
-        /(?:(\d{4})[年-])?(\d{1,2})[月-](\d{1,2})[日号]?(?:前|之前|截止)?|(?:下下|下|本|这)?(?:周|星期|礼拜)[一二三四五六日天](?:前|之前|截止)?|(?:今天|今日|明天|明日|后天)(?:前|之前|截止)?/g,
-        " ",
-      )
-      .replace(/(?:截止的?|的?(?:任务|作业|待办)|共同交付|逐人提交)/g, " ")
-      .replace(/[，。！？、,!.?]+/g, " ")
-      .replace(/\s+/g, " ")
-      .trim();
-    title = cleaned.slice(0, 120) || "新建协作任务";
-  }
-
-  const description = `由 AI 助手草稿整理：${title}。请按时完成并在任务页提交成果。`;
-
-  return {
-    title,
-    description,
-    delivery,
-    deadlineDate,
-    groupIds,
-    directIds,
-    targetNames,
-  };
 }
 
 export type CreateWorkPayload = {
@@ -245,6 +163,9 @@ export function buildActionDraftFields(
 ): ActionDraftField[] {
   if (kind === "create_task") {
     const p = payload as CreateTaskPayload;
+    const roster = p.targetSnapshot ?? [];
+    const counts = new Map<string, number>();
+    for (const { name } of roster) counts.set(name, (counts.get(name) ?? 0) + 1);
     return [
       { label: "任务名称", value: p.title || "未命名任务" },
       {
@@ -252,8 +173,14 @@ export function buildActionDraftFields(
         value:
           Array.isArray(p.targetNames) && p.targetNames.length > 0
             ? p.targetNames.join("、")
-            : "当前成员",
+            : "未核实",
       },
+      ...(roster.length ? [{
+        label: "当前执行成员",
+        value: roster.length + " 人 · " + roster.map(m =>
+          m.name + (counts.get(m.name) === 1 ? "" : "#" + m.id)
+        ).join("、"),
+      }] : []),
       {
         label: "截止时间",
         value: p.deadlineDate ? `${p.deadlineDate} 23:59（北京时间）` : "不限截止时间",
@@ -282,7 +209,7 @@ export function buildActionDraftFields(
       ? p.previewTitles.map((t) => `• ${t}`).join("；")
       : "无";
   return [
-    { label: "待标已读数量", value: `${p.count ?? 0} 条（单次上限 ${MAX_NOTIFICATIONS_BATCH} 条）` },
+    { label: "本次范围", value: `生成草稿时最新的 ${p.count ?? 0} 条未读通知（上限 ${MAX_NOTIFICATIONS_BATCH} 条，不含之后收到的通知）` },
     { label: "最新消息摘要", value: preview },
   ];
 }
@@ -343,8 +270,10 @@ export function buildActionDraftCard(params: {
     draftId: params.id,
     actionKind: params.kind,
     status: params.status,
-    title: titleMap[params.kind],
-    subtitle: subtitleMap[params.kind],
+    title: params.status === "pending" ? titleMap[params.kind] :
+      ({ create_task: "任务发布", create_work: "个人工作记录", mark_notifications_read: "批量标记已读" })[params.kind] + "回执",
+    subtitle: params.status === "pending" ? subtitleMap[params.kind] :
+      params.status === "confirmed" ? "以下为确认时的内容" : "草稿已失效，未执行操作",
     badge: DRAFT_BADGE_LABELS[params.status],
     expiresAt: expiresAtIso,
     fields: buildActionDraftFields(params.kind, params.payload),
@@ -357,7 +286,7 @@ export function buildActionDraftCard(params: {
 }
 
 async function loadActionDeps() {
-  const [{ db }, schema, orm, taskSvc, workSvc, taskSchema, workSchema] =
+  const [{ db }, schema, orm, taskSvc, workSvc, taskSchema, workSchema, locks] =
     await Promise.all([
       import("@/db"),
       import("@/db/schema"),
@@ -366,6 +295,7 @@ async function loadActionDeps() {
       import("./work-service"),
       import("./task-schema"),
       import("./work-schema"),
+      import("./task-lock"),
     ]);
   return {
     db,
@@ -376,6 +306,8 @@ async function loadActionDeps() {
     inArray: orm.inArray,
     isNull: orm.isNull,
     createTask: taskSvc.createTask,
+    taskOptions: taskSvc.taskOptions,
+    lockTaskGraph: locks.lockTaskGraph,
     TaskError: taskSvc.TaskError,
     createWork: workSvc.createWork,
     taskCreateSchema: taskSchema.taskCreateSchema,
@@ -387,6 +319,7 @@ export async function prepareWriteActionDraft(
   studentId: number,
   q: string,
   today: string,
+  ephemeral = false,
 ): Promise<AssistantReply> {
   const intent = classifyWriteIntent(q);
   if (intent === "unsupported") {
@@ -398,8 +331,7 @@ export async function prepareWriteActionDraft(
   const {
     db,
     assistantActionDrafts,
-    groups,
-    students,
+    taskOptions,
     taskNotifications,
     and,
     desc,
@@ -411,24 +343,19 @@ export async function prepareWriteActionDraft(
   const expiresAt = new Date(now.getTime() + DRAFT_TTL_MS);
 
   if (intent === "create_task") {
-    const [groupRows, memberRows] = await Promise.all([
-      db.select({ id: groups.id, name: groups.name }).from(groups),
-      db
-        .select({ id: students.id, name: students.name })
-        .from(students)
-        .where(eq(students.enabled, true)),
-    ]);
-    const self = memberRows.find((m) => m.id === studentId) ?? {
-      id: studentId,
-      name: "本人",
-    };
-    const payload = parseCreateTaskDraft(q, {
-      today,
-      groups: groupRows,
-      members: memberRows,
-      self,
-    });
+    const { groups, members } = await taskOptions();
+    const self = members.find(m => m.id === studentId);
+    if (!self) return { text: "账号不可用，请重新登录后核对成员身份。" };
+    let payload: CreateTaskPayload;
+    try {
+      payload = parseCreateTaskDraft(q, { today, groups, members, self });
+    } catch (error) {
+      if (error instanceof DraftClarification)
+        return { text: error.message, followUps: error.followUps };
+      throw error;
+    }
     const summary = {
+      ephemeral,
       title: payload.title,
       targets: payload.targetNames,
       deadlineDate: payload.deadlineDate,
@@ -455,7 +382,7 @@ export async function prepareWriteActionDraft(
     });
     return {
       text: `已生成任务发布草稿「${payload.title}」（执行对象：${payload.targetNames.join("、")}），请在下方卡片核对并确认后发布。`,
-      lead: "已为你整理好任务发布草稿，尚未写入数据库，请核对后确认执行。",
+      lead: "已保存草稿，尚未发布任务。请核对执行成员、截止日期和交付方式。",
       card,
       sourceNote: "需本人确认后才会执行写入，草稿 15 分钟内有效。",
     };
@@ -463,7 +390,7 @@ export async function prepareWriteActionDraft(
 
   if (intent === "create_work") {
     const payload = parseCreateWorkDraft(q);
-    const summary = { title: payload.title, status: payload.status };
+    const summary = { ephemeral, title: payload.title, status: payload.status };
     const [draft] = await db
       .insert(assistantActionDrafts)
       .values({
@@ -486,7 +413,7 @@ export async function prepareWriteActionDraft(
     });
     return {
       text: `已生成个人工作记录草稿「${payload.title}」（状态：${WORK_STATUS_LABELS[payload.status]}），请在下方卡片核对并确认保存。`,
-      lead: "已为你整理好个人工作记录草稿，尚未写入数据库，请核对后确认保存。",
+      lead: "已保存草稿，尚未添加到个人工作记录。请核对后确认保存。",
       card,
       sourceNote: "需本人确认后才会执行写入，草稿 15 分钟内有效。",
     };
@@ -502,7 +429,7 @@ export async function prepareWriteActionDraft(
         isNull(taskNotifications.readAt),
       ),
     )
-    .orderBy(desc(taskNotifications.createdAt))
+    .orderBy(desc(taskNotifications.createdAt), desc(taskNotifications.id))
     .limit(MAX_NOTIFICATIONS_BATCH);
 
   if (unread.length === 0) {
@@ -518,7 +445,7 @@ export async function prepareWriteActionDraft(
     count: unread.length,
     previewTitles: unread.slice(0, 3).map((u) => u.title),
   };
-  const summary = { count: payload.count, previewTitles: payload.previewTitles };
+  const summary = { ephemeral, count: payload.count, previewTitles: payload.previewTitles };
   const [draft] = await db
     .insert(assistantActionDrafts)
     .values({
@@ -556,6 +483,109 @@ export type ConfirmActionOutcome =
     }
   | { ok: false; httpStatus: number; error: string };
 
+type DraftRow = typeof import("@/db/schema").assistantActionDrafts.$inferSelect;
+type ActionDeps = Awaited<ReturnType<typeof loadActionDeps>>;
+type TaskTx = import("./task-lock").TaskTx;
+type NamedTarget = { id: number; name: string };
+const targetsChanged = "执行对象已变化或无法核实，原草稿已取消。请重新选择成员或小组并核对。";
+
+function effectiveStatus(
+  draft: Pick<DraftRow, "status" | "expiresAt">,
+  now: Date,
+): ActionDraftStatus {
+  return draft.status === "pending" && draft.expiresAt <= now
+    ? "expired"
+    : draft.status;
+}
+
+export function actionCardFromRow(
+  draft: Pick<DraftRow, "id" | "kind" | "status" | "payload" | "expiresAt" | "resultMeta">,
+  now = new Date(),
+): ActionDraftCard {
+  const card = buildActionDraftCard({ ...draft, status: effectiveStatus(draft, now) });
+  if (card.status === "cancelled" && draft.resultMeta?.reason === "targets_changed") {
+    card.subtitle = targetsChanged;
+  }
+  return card;
+}
+
+export function sameDraftTargets(
+  snapshot: NamedTarget[] | undefined,
+  current: NamedTarget[],
+) {
+  if (!Array.isArray(snapshot) || snapshot.length !== current.length) return false;
+  const byId = new Map(snapshot.map(({ id, name }) => [id, name]));
+  return byId.size === current.length &&
+    current.every(({ id, name }) => byId.get(id) === name);
+}
+
+// The caller holds the same graph lock as createTask and group membership edits.
+// Lock the underlying student rows too, including people who could register
+// between our snapshot check and createTask's own target resolution.
+async function currentTargetsMatch(
+  tx: TaskTx,
+  payload: CreateTaskPayload,
+  { groups, groupMembers, students, inArray }: ActionDeps,
+) {
+  if (!payload.targetSnapshot?.length || !payload.groupSnapshot) return false;
+  const { groupIds, directIds } = payload;
+  const selectedGroups = groupIds.length
+    ? await tx.select({ id: groups.id, name: groups.name }).from(groups)
+        .where(inArray(groups.id, groupIds))
+    : [];
+  if (!sameDraftTargets(payload.groupSnapshot, selectedGroups)) return false;
+  const memberships = groupIds.length
+    ? await tx.select({ id: groupMembers.studentId, groupId: groupMembers.groupId }).from(groupMembers)
+        .where(inArray(groupMembers.groupId, groupIds))
+    : [];
+  const ids = [...new Set([...directIds, ...memberships.map((m) => m.id)])];
+  if (!ids.length) return false;
+  const people = await tx.select({
+    id: students.id,
+    name: students.name,
+    enabled: students.enabled,
+    userId: students.userId,
+  }).from(students).where(inArray(students.id, ids)).orderBy(students.id).for("share");
+  const eligible = people.filter(person => person.enabled && person.userId !== null);
+  if (!sameDraftTargets(payload.targetSnapshot, eligible)) return false;
+  const eligibleIds = new Set(eligible.map(person => person.id));
+  // A move between two selected groups can leave the combined roster unchanged.
+  return groupIds.every(groupId => {
+    const previous = payload.groupMemberIds?.[groupId];
+    const current = memberships.filter(m => m.groupId === groupId && eligibleIds.has(m.id))
+      .map(m => m.id).sort((a, b) => a - b);
+    return previous?.length === current.length && current.every((id, i) => previous[i] === id);
+  });
+}
+
+async function lockOwnedDraft(
+  tx: TaskTx,
+  studentId: number,
+  draftId: number,
+  { assistantActionDrafts, and, eq }: ActionDeps,
+) {
+  const [draft] = await tx.select().from(assistantActionDrafts).where(
+    and(eq(assistantActionDrafts.id, draftId), eq(assistantActionDrafts.studentId, studentId)),
+  ).for("update");
+  return draft;
+}
+
+async function expireDraft(
+  tx: TaskTx,
+  draft: DraftRow,
+  { assistantActionDrafts, eq }: ActionDeps,
+) {
+  if (draft.status === "pending") {
+    await tx.update(assistantActionDrafts).set({ status: "expired" })
+      .where(eq(assistantActionDrafts.id, draft.id));
+  }
+  return {
+    ok: false as const,
+    httpStatus: 410,
+    error: "该确认草稿已超过 15 分钟有效期，请重新提问生成。",
+  };
+}
+
 export async function confirmActionDraft(
   actor: {
     userId: string;
@@ -566,10 +596,13 @@ export async function confirmActionDraft(
   draftId: number,
   edits?: ActionEdits,
 ): Promise<ConfirmActionOutcome> {
+  const deps = await loadActionDeps();
   const {
     db,
     assistantActionDrafts,
     taskNotifications,
+    students,
+    lockTaskGraph,
     and,
     eq,
     inArray,
@@ -579,22 +612,11 @@ export async function confirmActionDraft(
     createWork,
     taskCreateSchema,
     workCreateSchema,
-  } = await loadActionDeps();
-
-  const now = new Date();
+  } = deps;
 
   try {
     return await db.transaction(async (tx) => {
-      const [draft] = await tx
-        .select()
-        .from(assistantActionDrafts)
-        .where(
-          and(
-            eq(assistantActionDrafts.id, draftId),
-            eq(assistantActionDrafts.studentId, actor.studentId),
-          ),
-        )
-        .for("update");
+      const draft = await lockOwnedDraft(tx, actor.studentId, draftId, deps);
 
       if (!draft) {
         return {
@@ -604,6 +626,9 @@ export async function confirmActionDraft(
         };
       }
 
+      if (effectiveStatus(draft, new Date()) === "expired") {
+        return expireDraft(tx, draft, deps);
+      }
       if (draft.status !== "pending") {
         return {
           ok: false as const,
@@ -615,16 +640,36 @@ export async function confirmActionDraft(
         };
       }
 
-      if (draft.expiresAt.getTime() <= now.getTime()) {
-        await tx
-          .update(assistantActionDrafts)
-          .set({ status: "expired" })
-          .where(eq(assistantActionDrafts.id, draft.id));
+      if ((draft.kind !== "create_work" && edits?.status !== undefined) ||
+          (draft.kind !== "create_task" && edits?.deadlineDate !== undefined) ||
+          (draft.kind === "mark_notifications_read" && edits && Object.keys(edits).length > 0)) {
         return {
           ok: false as const,
-          httpStatus: 410,
-          error: "该确认草稿已超过 15 分钟有效期，请重新提问生成。",
+          httpStatus: 400,
+          error: "修改内容与草稿类型不符，请重新核对。",
         };
+      }
+
+      if (draft.kind === "create_task") await lockTaskGraph(tx);
+      const [owner] = await tx.select({ id: students.id }).from(students)
+        .where(and(
+          eq(students.id, actor.studentId),
+          eq(students.enabled, true),
+          eq(students.userId, actor.userId),
+        )).for("share");
+      if (!owner) {
+        return { ok: false as const, httpStatus: 401, error: "账号不可用，请重新登录。" };
+      }
+      const targetsValid = draft.kind !== "create_task" ||
+        await currentTargetsMatch(tx, draft.payload as CreateTaskPayload, deps);
+      // The draft, graph and account locks can all block past the deadline.
+      const now = new Date();
+      if (effectiveStatus(draft, now) === "expired") return expireDraft(tx, draft, deps);
+      if (!targetsValid) {
+        await tx.update(assistantActionDrafts)
+          .set({ status: "cancelled", resultMeta: { reason: "targets_changed" } })
+          .where(eq(assistantActionDrafts.id, draft.id));
+        return { ok: false as const, httpStatus: 409, error: targetsChanged };
       }
 
       let updatedPayload: Record<string, unknown> = { ...draft.payload };
@@ -637,11 +682,11 @@ export async function confirmActionDraft(
         const mergedDeadlineDate =
           edits?.deadlineDate !== undefined ? edits.deadlineDate : p.deadlineDate;
         const isoDeadline = deadlineDateToIso(mergedDeadlineDate);
-        if (mergedDeadlineDate && !isoDeadline) {
+        if (mergedDeadlineDate && (!isoDeadline || Date.parse(isoDeadline) < now.getTime())) {
           return {
             ok: false as const,
             httpStatus: 400,
-            error: "截止日期无效，请检查后重试。",
+            error: "请将截止日期改为今天或以后的有效日期。",
           };
         }
 
@@ -777,18 +822,10 @@ export async function cancelActionDraft(
   actor: { studentId: number },
   draftId: number,
 ): Promise<CancelActionOutcome> {
-  const { db, assistantActionDrafts, and, eq } = await loadActionDeps();
+  const deps = await loadActionDeps();
+  const { db, assistantActionDrafts, eq } = deps;
   return db.transaction(async (tx) => {
-    const [draft] = await tx
-      .select()
-      .from(assistantActionDrafts)
-      .where(
-        and(
-          eq(assistantActionDrafts.id, draftId),
-          eq(assistantActionDrafts.studentId, actor.studentId),
-        ),
-      )
-      .for("update");
+    const draft = await lockOwnedDraft(tx, actor.studentId, draftId, deps);
 
     if (!draft) {
       return {
@@ -798,6 +835,9 @@ export async function cancelActionDraft(
       };
     }
 
+    if (effectiveStatus(draft, new Date()) === "expired") {
+      return expireDraft(tx, draft, deps);
+    }
     if (draft.status === "confirmed") {
       return {
         ok: false as const,
@@ -813,13 +853,7 @@ export async function cancelActionDraft(
         .where(eq(assistantActionDrafts.id, draft.id));
     }
 
-    const card = buildActionDraftCard({
-      id: draft.id,
-      kind: draft.kind,
-      status: "cancelled",
-      payload: draft.payload,
-      expiresAt: draft.expiresAt,
-    });
+    const card = actionCardFromRow({ ...draft, status: "cancelled" });
 
     return { ok: true as const, status: "cancelled" as const, card };
   });

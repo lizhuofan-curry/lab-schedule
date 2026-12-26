@@ -77,6 +77,22 @@ test("实验室只读模式不调用模型，使用当前成员并按顺序返�
   );
   assert.equal(calls, 0);
 });
+test("智能选工具模式下明确的否定指令不发给模型", async () => {
+  let calls = 0;
+  const post = assistantHandler({
+    ...stub,
+    query: async () => ({ text: "未生成草稿。" }),
+    request: async () => {
+      calls++;
+      throw new Error("unexpected model request");
+    },
+  });
+  for (const question of ["先别把未读通知全部标为已读", "别给小林布置任务"]) {
+    const result = await post(request({ ...basic, smart: true, question }));
+    assert.match(await result.text(), /未生成草稿/);
+  }
+  assert.equal(calls, 0);
+});
 test("通用问答保留上下文并正确解码跨块 UTF-8，不返回推理字段和用量", async () => {
   const source =
     ': ping\r\ndata: {"choices":[{"delta":{"reasoning_content":"隐藏"}}]}\r\n\r\ndata: {"choices":[{"delta":{"content":"你好"}}]}\n\ndata: {"choices":[],"usage":{"total_tokens":120000}}\n\ndata: [DONE]\n\n';
@@ -190,6 +206,25 @@ test("限流按成员隔离，每分钟与北京时间自然日复位", () => {
   assert.equal(typeof get(1, true, t + 240000), "string");
   assert.equal(typeof get(2, true, t + 240000), "function");
   assert.equal(typeof get(1, true, t + 14400000), "function");
+});
+test("跨北京时间零点只重置每日模型额度，保留最近一分钟的请求和进行中的请求", () => {
+  const get = createBudget();
+  const midnight = Date.parse("2027-01-01T00:00:00+08:00");
+  const pending = get(2, true, midnight - 15000);
+  assert.ok(typeof pending === "function");
+  for (let i = 0; i < 15; i++) {
+    const permit = get(1, false, midnight - 15000 + i * 1000);
+    assert.ok(typeof permit === "function");
+    permit();
+  }
+  assert.match(String(get(1, true, midnight)), /频繁/);
+  assert.match(String(get(2, false, midnight)), /正在处理/);
+  pending(120000);
+  const after = get(2, true, midnight + 1);
+  assert.ok(typeof after === "function");
+  after();
+  assert.match(String(get(1, false, midnight + 44999)), /频繁/);
+  assert.equal(typeof get(1, false, midnight + 45000), "function");
 });
 test("进程最多八个并行请求，释放不影响同一用户后续请求", () => {
   const get = createBudget();
@@ -337,4 +372,151 @@ test("拒绝多工具、工具参数、越权工具，写入请求不发给模�
       '{"delta":"我还要做些什么"}\n{"done":true}\n',
     );
   assert.equal(calls, 5);
+});
+
+test("智能选择不外发引号、换行或冒号后面的写意图，站内查询可正常返回", async () => {
+  let sent = 0;
+  const post = assistantHandler({
+    ...stub,
+    request: async () => { sent++; return forbidden(); },
+    query: async () => ({ text: "站内结果" }),
+  });
+  for (const question of [
+    "请注意：先别把未读通知全部标为已读", "请帮忙\n给小林布置任务「周报」",
+    "「记录一条个人工作」怎么操作？", "能否给小林布置一个任务？", "不要删 除任务",
+  ]) {
+    const reply = await post(request({ ...basic, smart: true, question }));
+    assert.match(await reply.text(), /站内结果/);
+  }
+  assert.equal(sent, 0);
+});
+
+test("模型返回 429、504 或服务异常时不展示上游正文，释放后可立即站内查询", async () => {
+  for (const [status, expected] of [[429, /请求过多/], [504, /超时/], [503, /不可用/]] as const) {
+    let calls = 0;
+    const post = assistantHandler({
+      ...stub,
+      request: async () => {
+        calls++;
+        return new Response("secret upstream body", { status });
+      },
+      query: async () => ({ text: "站内结果" }),
+    });
+    const reply = await (await post(request({ ...basic, model: true }))).text();
+    assert.match(reply, expected);
+    assert.match(reply, /切换到实验室查询/);
+    assert.doesNotMatch(reply, /done|secret|synthetic/);
+    assert.match(await (await post(request())).text(), /站内结果/);
+    assert.equal(calls, 1);
+  }
+});
+
+test("模拟 45 秒超时会主动中断模型，不会把部分输出标为成功，下一次提问可用", async t => {
+  t.mock.timers.enable({ apis: ["setTimeout"] });
+  let aborted = false;
+  const post = assistantHandler({
+    ...stub,
+    request: async (_, init) => new Response(new ReadableStream({
+      start(c) {
+        init?.signal?.addEventListener("abort", () => {
+          aborted = true;
+          c.error(new Error("sensitive timeout stack"));
+        });
+        c.enqueue(new TextEncoder().encode('data: {"choices":[{"delta":{"content":"部分内容"}}]}\n\n'));
+      },
+    }), { headers: eventHeaders }),
+    query: async () => ({ text: "站内查询可用" }),
+  });
+  const reader = (await post(request({ ...basic, model: true }))).body!.getReader();
+  const decoder = new TextDecoder();
+  assert.match(decoder.decode((await reader.read()).value), /部分内容/);
+  t.mock.timers.tick(45000);
+  const last = decoder.decode((await reader.read()).value);
+  assert.match(last, /超时/);
+  assert.doesNotMatch(last, /done|sensitive/);
+  assert.ok((await reader.read()).done);
+  assert.equal(aborted, true);
+  assert.match(await (await post(request())).text(), /站内查询可用/);
+});
+
+test("断流和输出长度限制都有明确提示，不将未完成的回答标为成功", async () => {
+  for (const finish of [null, "length"]) {
+    const payload = { choices: [{ delta: { content: "片段" }, finish_reason: finish }] };
+    const post = assistantHandler({
+      ...stub,
+      request: async () => new Response("data: " + JSON.stringify(payload) + "\n\n", { headers: eventHeaders }),
+    });
+    const text = await (await post(request({ ...basic, model: true }))).text();
+    assert.match(text, /片段/);
+    assert.match(text, finish ? /长度限制/ : /响应中断/);
+    assert.match(text, /不完整/);
+    assert.doesNotMatch(text, /done/);
+  }
+});
+
+test("智能选择超时、限流和损坏的 JSON 均用原问题查询一次，不发送历史或站内结果", async () => {
+  const history = [{ q: "历史问题", text: "历史结果" }];
+  for (const failure of ["timeout", "rate", "invalid"]) {
+    const calls: string[] = [];
+    const lookups: string[] = [];
+    const post = assistantHandler({
+      ...stub,
+      request: async (_, init) => {
+        calls.push(String(init?.body));
+        if (failure === "timeout") throw new DOMException("private detail", "TimeoutError");
+        return new Response("private body", { status: failure === "rate" ? 429 : 200 });
+      },
+      query: async (_, q, __, context, note) => {
+        assert.deepEqual(context, history);
+        assert.match(note ?? "", /站内查询/);
+        lookups.push(q);
+        return { text: "内部查询结果" };
+      },
+    });
+    const text = await (await post(request({ ...basic, history, smart: true }))).text();
+    assert.match(text, /内部查询结果/);
+    assert.doesNotMatch(text, /private|error/);
+    assert.deepEqual(lookups, [basic.question]);
+    assert.equal(calls.length, 1);
+    assert.doesNotMatch(calls[0], /历史问题|历史结果|内部查询结果/);
+  }
+});
+
+test("模型令牌耗尽后仍可站内查询，模拟北京时间跨零点后恢复", () => {
+  const acquire = createBudget();
+  const midnight = Date.parse("2027-01-01T00:00:00+08:00");
+  const release = acquire(42, true, midnight - 1000);
+  assert.equal(typeof release, "function");
+  if (typeof release === "function") release(120000);
+  assert.match(String(acquire(42, true, midnight - 500)), /额度已用完/);
+  const local = acquire(42, false, midnight - 250);
+  assert.equal(typeof local, "function");
+  if (typeof local === "function") local();
+  assert.equal(typeof acquire(42, true, midnight), "function");
+});
+
+test("模型额度服务故障时释放并发，智能选择退回只读，额度恢复后能继续", async () => {
+  let available = false;
+  let requests = 0;
+  const post = assistantHandler({
+    ...stub,
+    reserveUsage: async () => {
+      if (!available) throw new Error("test store unavailable");
+      return null;
+    },
+    request: async () => {
+      requests++;
+      return new Response('data: {"choices":[{"delta":{"content":"合成回答"},"finish_reason":"stop"}]}\n\ndata: [DONE]\n\n',
+        { headers: eventHeaders });
+    },
+    query: async (_id, _q, _detail, _history, note) => ({ text: note ?? "本地" }),
+  });
+  const general = () => post(request({ ...basic, model: true }));
+  assert.equal((await general()).status, 503);
+  const fallback = await post(request({ ...basic, smart: true }));
+  assert.match(await fallback.text(), /暂时无法核验模型额度，已改用站内查询/);
+  assert.equal(requests, 0);
+  available = true;
+  assert.match(await (await general()).text(), /合成回答/);
+  assert.equal(requests, 1);
 });
