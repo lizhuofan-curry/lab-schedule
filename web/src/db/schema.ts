@@ -706,3 +706,44 @@ export const assistantDailyUsage = pgTable(
     ),
   ],
 );
+
+export const assistantActionDrafts = pgTable(
+  "assistant_action_drafts",
+  {
+    id: serial("id").primaryKey(),
+    studentId: bigint("student_id", { mode: "number" })
+      .notNull()
+      .references(() => students.id, { onDelete: "cascade" }),
+    kind: varchar("kind", { length: 32 })
+      .$type<"create_task" | "create_work" | "mark_notifications_read">()
+      .notNull(),
+    status: varchar("status", { length: 16 })
+      .$type<"pending" | "confirmed" | "cancelled" | "expired">()
+      .default("pending")
+      .notNull(),
+    payload: jsonb("payload").$type<Record<string, unknown>>().notNull(),
+    summary: jsonb("summary").$type<Record<string, unknown>>().notNull(),
+    resultMeta: jsonb("result_meta").$type<Record<string, unknown> | null>(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    confirmedAt: timestamp("confirmed_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .defaultNow()
+      .notNull(),
+  },
+  (t) => [
+    index("assistant_draft_student_status_idx").on(
+      t.studentId,
+      t.status,
+      t.createdAt,
+    ),
+    index("assistant_draft_expires_idx").on(t.expiresAt),
+    check(
+      "assistant_draft_kind_check",
+      sql`${t.kind} in ('create_task', 'create_work', 'mark_notifications_read')`,
+    ),
+    check(
+      "assistant_draft_status_check",
+      sql`${t.status} in ('pending', 'confirmed', 'cancelled', 'expired')`,
+    ),
+  ],
+);

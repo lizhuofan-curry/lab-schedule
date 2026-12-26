@@ -6,6 +6,7 @@ import {
   Bell,
   CalendarDays,
   Check,
+  CheckCircle2,
   ChevronDown,
   ChevronUp,
   ClipboardList,
@@ -14,11 +15,16 @@ import {
   Crown,
   MapPin,
   NotebookPen,
+  Pencil,
+  ShieldCheck,
   Sparkles,
   User,
   UsersRound,
+  X,
 } from "lucide-react";
 import type {
+  ActionDraftCard,
+  ActionDraftEditable,
   AssistantCard,
   AvailabilityCard,
   CardMember,
@@ -28,6 +34,11 @@ import type {
   ScheduleCard,
   TasksCard,
 } from "@/lib/assistant-card-types";
+import {
+  ActionDraftApiError,
+  cancelActionDraft,
+  confirmActionDraft,
+} from "./chat-client";
 import s from "./assistant.module.css";
 
 function CopyButton({
@@ -355,8 +366,224 @@ function ReportBody({ card }: { card: ReportCard }) {
   );
 }
 
-function CardIcon({ kind }: { kind: AssistantCard["kind"] }) {
-  switch (kind) {
+function ActionDraftBody({
+  card,
+  disabled,
+  onCardUpdate,
+}: {
+  card: ActionDraftCard;
+  disabled?: boolean;
+  onCardUpdate?: (nextCard: ActionDraftCard) => void;
+}) {
+  const [editing, setEditing] = useState(false);
+  const [submitting, setSubmitting] = useState<"confirm" | "cancel" | null>(
+    null,
+  );
+  const [err, setErr] = useState("");
+  const [title, setTitle] = useState(card.editable?.title ?? "");
+  const [description, setDescription] = useState(
+    card.editable?.description ?? "",
+  );
+  const [deadlineDate, setDeadlineDate] = useState(
+    card.editable?.deadlineDate ?? "",
+  );
+  const [workStatus, setWorkStatus] = useState<
+    "active" | "completed" | "paused"
+  >(card.editable?.status ?? "active");
+
+  const isPending = card.status === "pending";
+  const canEdit = isPending && Boolean(card.editable);
+  const locked = Boolean(disabled || submitting);
+
+  async function handleConfirm() {
+    if (locked || !isPending) return;
+    setSubmitting("confirm");
+    setErr("");
+    try {
+      let edits: (ActionDraftEditable & { deadlineDate?: string | null }) | undefined;
+      if (card.editable) {
+        edits = {};
+        if (title.trim()) edits.title = title.trim();
+        if (card.actionKind === "create_task") {
+          edits.description = description.trim();
+          edits.deadlineDate = deadlineDate.trim() || null;
+        } else if (card.actionKind === "create_work") {
+          edits.description = description.trim();
+          edits.status = workStatus;
+        }
+      }
+      const res = await confirmActionDraft(card.draftId, edits);
+      setEditing(false);
+      onCardUpdate?.(res.card);
+    } catch (e) {
+      if (e instanceof ActionDraftApiError) {
+        setErr(e.message);
+        if (e.status === 410) {
+          setEditing(false);
+          onCardUpdate?.({ ...card, status: "expired", badge: "已过期" });
+        }
+      } else {
+        setErr("执行失败，请稍后重试。");
+      }
+    } finally {
+      setSubmitting(null);
+    }
+  }
+
+  async function handleCancel() {
+    if (locked || !isPending) return;
+    setSubmitting("cancel");
+    setErr("");
+    try {
+      const res = await cancelActionDraft(card.draftId);
+      setEditing(false);
+      onCardUpdate?.(res.card);
+    } catch (e) {
+      setErr(e instanceof ActionDraftApiError ? e.message : "取消失败，请稍后重试。");
+    } finally {
+      setSubmitting(null);
+    }
+  }
+
+  return (
+    <div className={s.draftWrap}>
+      {card.fields.length > 0 && (
+        <dl className={s.draftGrid}>
+          {card.fields.map((field, idx) => (
+            <div key={`${field.label}-${idx}`} className={s.draftRow}>
+              <dt>{field.label}</dt>
+              <dd className={s.num}>{field.value}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
+
+      {isPending && editing && card.editable && (
+        <div className={s.draftEditForm}>
+          <label className={s.draftField}>
+            <span>标题</span>
+            <input
+              type="text"
+              aria-label="标题"
+              maxLength={80}
+              value={title}
+              disabled={locked}
+              onChange={(e) => setTitle(e.target.value)}
+            />
+          </label>
+          {card.actionKind === "create_task" && (
+            <label className={s.draftField}>
+              <span>截止日期</span>
+              <input
+                type="date"
+                aria-label="截止日期"
+                value={deadlineDate}
+                disabled={locked}
+                onChange={(e) => setDeadlineDate(e.target.value)}
+              />
+            </label>
+          )}
+          {card.actionKind === "create_work" && (
+            <label className={s.draftField}>
+              <span>状态</span>
+              <select
+                aria-label="状态"
+                value={workStatus}
+                disabled={locked}
+                onChange={(e) =>
+                  setWorkStatus(
+                    e.target.value as "active" | "completed" | "paused",
+                  )
+                }
+              >
+                <option value="active">进行中</option>
+                <option value="completed">已完成</option>
+                <option value="paused">已暂停</option>
+              </select>
+            </label>
+          )}
+          <label className={s.draftField}>
+            <span>{card.actionKind === "create_task" ? "任务要求" : "详细说明"}</span>
+            <textarea
+              aria-label="说明"
+              rows={2}
+              maxLength={500}
+              value={description}
+              disabled={locked}
+              onChange={(e) => setDescription(e.target.value)}
+            />
+          </label>
+        </div>
+      )}
+
+      {isPending && (
+        <div className={s.draftActions}>
+          <button
+            type="button"
+            className={s.draftConfirmBtn}
+            disabled={locked || (editing && card.editable !== undefined && !title.trim())}
+            onClick={() => void handleConfirm()}
+          >
+            <Check />
+            <span>{submitting === "confirm" ? "执行中…" : "确认执行"}</span>
+          </button>
+          {canEdit && (
+            <button
+              type="button"
+              className={s.draftEditBtn}
+              disabled={locked}
+              onClick={() => setEditing((prev) => !prev)}
+            >
+              <Pencil />
+              <span>{editing ? "收起编辑" : "修改内容"}</span>
+            </button>
+          )}
+          <button
+            type="button"
+            className={s.draftCancelBtn}
+            disabled={locked}
+            onClick={() => void handleCancel()}
+          >
+            <X />
+            <span>{submitting === "cancel" ? "取消中…" : "取消"}</span>
+          </button>
+        </div>
+      )}
+
+      {card.status === "confirmed" && (
+        <div className={s.draftResult} role="status">
+          <CheckCircle2 />
+          <div className={s.draftResultText}>
+            <strong>{card.result?.summary || "已确认并执行完成。"}</strong>
+          </div>
+          {card.result?.href && (
+            <a className={s.draftResultLink} href={card.result.href}>
+              {card.result.label || "查看详情"}
+              <ArrowUpRight />
+            </a>
+          )}
+        </div>
+      )}
+
+      {(card.status === "cancelled" || card.status === "expired") && (
+        <div className={s.draftMuted} role="status">
+          {card.status === "cancelled"
+            ? "已取消该操作草稿，未对实验室数据做任何修改。"
+            : "该操作草稿已超过 15 分钟有效期，请重新发起。"}
+        </div>
+      )}
+
+      {err && (
+        <p className={s.draftError} role="alert">
+          {err}
+        </p>
+      )}
+    </div>
+  );
+}
+
+function CardIcon({ card }: { card: AssistantCard }) {
+  switch (card.kind) {
     case "schedule":
       return <CalendarDays />;
     case "availability":
@@ -369,6 +596,11 @@ function CardIcon({ kind }: { kind: AssistantCard["kind"] }) {
       return <Bell />;
     case "report":
       return <NotebookPen />;
+    case "action_draft":
+      if (card.actionKind === "create_task") return <ClipboardList />;
+      if (card.actionKind === "create_work") return <NotebookPen />;
+      if (card.actionKind === "mark_notifications_read") return <Bell />;
+      return <ShieldCheck />;
   }
 }
 
@@ -380,6 +612,7 @@ export function AssistantCardView({
   label,
   disabled,
   onFollowUp,
+  onCardUpdate,
 }: {
   card: AssistantCard;
   followUps?: string[];
@@ -388,50 +621,92 @@ export function AssistantCardView({
   label?: string;
   disabled?: boolean;
   onFollowUp?: (question: string) => void;
+  onCardUpdate?: (nextCard: AssistantCard) => void;
 }) {
+  const [localDraft, setLocalDraft] = useState<ActionDraftCard | null>(null);
+  const effectiveCard =
+    card.kind === "action_draft" &&
+    localDraft &&
+    localDraft.draftId === card.draftId
+      ? localDraft
+      : card;
+
+  const isMutedDraft =
+    effectiveCard.kind === "action_draft" &&
+    (effectiveCard.status === "cancelled" || effectiveCard.status === "expired");
+
   const badgeTone =
-    card.kind === "notifications" && card.unreadCount > 0
-      ? s.badgeAlert
-      : card.kind === "availability" || card.kind === "report"
+    effectiveCard.kind === "action_draft"
+      ? effectiveCard.status === "confirmed"
         ? s.badgeOk
-        : s.badgeAccent;
+        : isMutedDraft
+          ? s.badgeMuted
+          : s.badgeAccent
+      : effectiveCard.kind === "notifications" && effectiveCard.unreadCount > 0
+        ? s.badgeAlert
+        : effectiveCard.kind === "availability" || effectiveCard.kind === "report"
+          ? s.badgeOk
+          : s.badgeAccent;
 
   const copyPayload =
-    card.kind === "report" && card.markdown
-      ? { text: card.markdown, label: "复制周报" }
-      : card.kind === "availability" && card.copyNotice
-        ? { text: card.copyNotice, label: "复制通知" }
+    effectiveCard.kind === "report" && effectiveCard.markdown
+      ? { text: effectiveCard.markdown, label: "复制周报" }
+      : effectiveCard.kind === "availability" && effectiveCard.copyNotice
+        ? { text: effectiveCard.copyNotice, label: "复制通知" }
         : null;
 
+  const effectiveSourceNote =
+    sourceNote ||
+    (effectiveCard.kind === "action_draft"
+      ? "需本人确认后才会执行写入，草稿 15 分钟内有效。"
+      : undefined);
+
   return (
-    <section className={s.card} aria-label={card.title}>
+    <section
+      className={isMutedDraft ? `${s.card} ${s.cardMuted}` : s.card}
+      aria-label={effectiveCard.title}
+    >
       <header className={s.cardHead}>
         <span className={s.cardIcon} aria-hidden="true">
-          <CardIcon kind={card.kind} />
+          <CardIcon card={effectiveCard} />
         </span>
         <div className={s.cardHeading}>
-          <h3>{card.title}</h3>
-          {card.subtitle && <p>{card.subtitle}</p>}
+          <h3>{effectiveCard.title}</h3>
+          {effectiveCard.subtitle && <p>{effectiveCard.subtitle}</p>}
         </div>
         <div className={s.cardHeadRight}>
           {copyPayload && (
             <CopyButton text={copyPayload.text} label={copyPayload.label} />
           )}
-          {card.badge && (
+          {effectiveCard.badge && (
             <span className={`${s.cardBadge} ${badgeTone} ${s.num}`}>
-              {card.badge}
+              {effectiveCard.badge}
             </span>
           )}
         </div>
       </header>
 
       <div className={s.cardBody}>
-        {card.kind === "schedule" && <ScheduleBody card={card} />}
-        {card.kind === "availability" && <AvailabilityBody card={card} />}
-        {card.kind === "tasks" && <TasksBody card={card} />}
-        {card.kind === "groups" && <GroupsBody card={card} />}
-        {card.kind === "notifications" && <NotificationsBody card={card} />}
-        {card.kind === "report" && <ReportBody card={card} />}
+        {effectiveCard.kind === "schedule" && <ScheduleBody card={effectiveCard} />}
+        {effectiveCard.kind === "availability" && (
+          <AvailabilityBody card={effectiveCard} />
+        )}
+        {effectiveCard.kind === "tasks" && <TasksBody card={effectiveCard} />}
+        {effectiveCard.kind === "groups" && <GroupsBody card={effectiveCard} />}
+        {effectiveCard.kind === "notifications" && (
+          <NotificationsBody card={effectiveCard} />
+        )}
+        {effectiveCard.kind === "report" && <ReportBody card={effectiveCard} />}
+        {effectiveCard.kind === "action_draft" && (
+          <ActionDraftBody
+            card={effectiveCard}
+            disabled={disabled}
+            onCardUpdate={(nextCard) => {
+              setLocalDraft(nextCard);
+              onCardUpdate?.(nextCard);
+            }}
+          />
+        )}
       </div>
 
       {followUps && followUps.length > 0 && onFollowUp && (
@@ -456,12 +731,12 @@ export function AssistantCardView({
         </div>
       )}
 
-      {(sourceNote || (href && label)) && (
+      {(effectiveSourceNote || (href && label)) && (
         <footer className={s.cardFoot}>
-          {sourceNote ? (
+          {effectiveSourceNote ? (
             <span className={s.sourceNote}>
               <code>&gt;_</code>
-              {sourceNote}
+              {effectiveSourceNote}
             </span>
           ) : (
             <span />

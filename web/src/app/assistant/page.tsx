@@ -10,6 +10,7 @@ export default async function Page() {
     <Assistant
       key={member.studentId}
       modelEnabled={Boolean(modelConfig(process.env))}
+      writesEnabled={process.env.ASSISTANT_WRITES_ENABLED === "1"}
     />
   );
 }

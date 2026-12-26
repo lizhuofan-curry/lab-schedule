@@ -127,13 +127,59 @@ export type ReportCard = {
   markdown: string;
 };
 
+export type ActionDraftKind =
+  | "create_task"
+  | "create_work"
+  | "mark_notifications_read";
+
+export type ActionDraftStatus =
+  | "pending"
+  | "confirmed"
+  | "cancelled"
+  | "expired";
+
+export type ActionDraftField = {
+  label: string;
+  value: string;
+};
+
+export type ActionDraftEditable = {
+  title?: string;
+  description?: string;
+  deadlineDate?: string | null;
+  status?: "active" | "completed" | "paused";
+};
+
+export type ActionDraftResult = {
+  summary: string;
+  href?: string;
+  label?: string;
+  recordId?: number;
+  affectedCount?: number;
+};
+
+export type ActionDraftCard = {
+  kind: "action_draft";
+  draftId: number;
+  actionKind: ActionDraftKind;
+  status: ActionDraftStatus;
+  title: string;
+  subtitle?: string;
+  badge: string;
+  expiresAt: string;
+  fields: ActionDraftField[];
+  editable?: ActionDraftEditable;
+  result?: ActionDraftResult;
+};
+
 export type AssistantCard =
   | ScheduleCard
   | AvailabilityCard
   | TasksCard
   | GroupsCard
   | NotificationsCard
-  | ReportCard;
+  | ReportCard
+  | ActionDraftCard;
 
 export type AssistantReply = {
   text: string;
@@ -154,6 +200,7 @@ const VALID_CARD_KINDS = new Set<string>([
   "groups",
   "notifications",
   "report",
+  "action_draft",
 ]);
 
 export function isAssistantCard(value: unknown): value is AssistantCard {
@@ -199,6 +246,15 @@ export function isAssistantCard(value: unknown): value is AssistantCard {
         typeof candidate.badge === "string" &&
         typeof candidate.markdown === "string" &&
         Array.isArray(candidate.items)
+      );
+    case "action_draft":
+      return (
+        typeof candidate.draftId === "number" &&
+        typeof candidate.actionKind === "string" &&
+        typeof candidate.status === "string" &&
+        typeof candidate.badge === "string" &&
+        typeof candidate.expiresAt === "string" &&
+        Array.isArray(candidate.fields)
       );
     default:
       return false;

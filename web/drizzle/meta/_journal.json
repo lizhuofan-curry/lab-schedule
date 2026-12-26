@@ -134,6 +134,13 @@
       "when": 1798329600000,
       "tag": "0018_assistant_persistence",
       "breakpoints": true
+    },
+    {
+      "idx": 19,
+      "version": "7",
+      "when": 1798934400000,
+      "tag": "0019_assistant_action_drafts",
+      "breakpoints": true
     }
   ]
 }
