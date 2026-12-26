@@ -1,6 +1,12 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import { assistantHandler } from "@/lib/assistant-model-http";
-import { assistantInput, modelConfig } from "@/lib/assistant-model";
+import {
+  assistantInput,
+  createAbuseGuard,
+  extractClientIp,
+  isModelAllowedForMember,
+  modelConfig,
+} from "@/lib/assistant-model";
 import { plan } from "@/lib/assistant-plan";
 import { getCurrentMember } from "@/lib/server-auth";
 import { queryAssistant } from "@/lib/assistant-tools";
@@ -8,9 +14,9 @@ import type { AssistantReply } from "@/lib/assistant-card-types";
 import {
   addDailyModelTokens,
   getDailyUsage,
-  isSameOriginRequest,
   recordConversationTurn,
   reserveDailyModelQuota,
+  validateBrowserFetchContext,
   verifyConversationOwnership,
   type AssistantUsage,
 } from "@/lib/assistant-store";
@@ -22,11 +28,13 @@ type RequestSlot = {
 };
 
 const requestStore = new AsyncLocalStorage<RequestSlot>();
+const abuseGuard = createAbuseGuard();
 
 const ndjsonHeaders = {
   "Content-Type": "application/x-ndjson; charset=utf-8",
   "Cache-Control": "private, no-store",
   "X-Content-Type-Options": "nosniff",
+  "X-Robots-Tag": "noindex, nofollow",
   "X-Accel-Buffering": "no",
 };
 
@@ -35,6 +43,16 @@ function fail(status: number, error: string) {
     status,
     headers: ndjsonHeaders,
   });
+}
+
+function hardenedHeaders(source: Headers) {
+  const out = new Headers(source);
+  out.set("Cache-Control", "private, no-store");
+  out.set("X-Content-Type-Options", "nosniff");
+  out.set("X-Robots-Tag", "noindex, nofollow");
+  out.delete("Access-Control-Allow-Origin");
+  out.delete("Access-Control-Allow-Credentials");
+  return out;
 }
 
 async function readJsonBody(request: Request) {
@@ -164,9 +182,13 @@ const basePost = assistantHandler({
   request: fetchWithTokenCapture,
 });
 
+export function OPTIONS() {
+  return fail(403, "不允许跨站预检访问助手接口。");
+}
+
 export async function POST(req: Request) {
-  const originCheck = isSameOriginRequest(req, process.env);
-  if (!originCheck.ok) return fail(originCheck.status, originCheck.error);
+  const fetchCheck = validateBrowserFetchContext(req, process.env);
+  if (!fetchCheck.ok) return fail(fetchCheck.status, fetchCheck.error);
   if (
     req.headers.get("content-type")?.split(";")[0].trim().toLowerCase() !==
     "application/json"
@@ -205,166 +227,223 @@ export async function POST(req: Request) {
   }
 
   const local = plan(data.question, data.history);
-  const smartNeedsModel =
-    data.smart && !["write", "connect", "graph"].includes(local.kind);
-  const hasModelConfig = Boolean(
-    (data.model || smartNeedsModel) && modelConfig(process.env, data.detail),
+  let effectiveSmart = data.smart;
+  const smartNeedsModel = () =>
+    effectiveSmart && !["write", "connect", "graph"].includes(local.kind);
+
+  const modelAllowed = isModelAllowedForMember(user, process.env);
+  if (!modelAllowed) {
+    if (data.model) {
+      return fail(
+        403,
+        "当前账号尚未在通用问答灰度白名单内，可继续使用实验室只读查询。",
+      );
+    }
+    if (smartNeedsModel()) effectiveSmart = false;
+  }
+
+  const clientIp = extractClientIp(req.headers);
+  let willUseModel = Boolean(
+    (data.model || smartNeedsModel()) && modelConfig(process.env, data.detail),
   );
 
-  let effectiveSmart = data.smart;
-  let reservedUsage: AssistantUsage | undefined;
-  if (hasModelConfig) {
-    try {
-      const quota = await reserveDailyModelQuota(user.studentId);
-      reservedUsage = quota.usage;
-      if (!quota.ok) {
-        if (data.model) {
-          return fail(429, "今日模型额度已用完，可切换到实验室查询。");
-        }
-        effectiveSmart = false;
-      }
-    } catch {
-      return fail(503, "暂时无法核验今日额度，请稍后重试。");
-    }
-  }
-
-  const forwardPayload =
-    effectiveSmart === data.smart ? data : { ...data, smart: effectiveSmart };
-  const forwardedReq = new Request(req.url, {
-    method: "POST",
-    headers: req.headers,
-    body: JSON.stringify(forwardPayload),
-    signal: req.signal,
+  let ipGuard = abuseGuard.acquire({
+    studentId: user.studentId,
+    ip: clientIp,
+    model: willUseModel,
   });
-
-  const slot: RequestSlot = { member: user, tokens: 0 };
-  const res = await requestStore.run(slot, () => basePost(forwardedReq));
-  if (
-    !res.ok ||
-    !res.body ||
-    !res.headers.get("content-type")?.includes("application/x-ndjson")
-  ) {
-    return res;
+  if (!ipGuard.ok && ipGuard.reason === "cooldown" && !data.model && smartNeedsModel()) {
+    effectiveSmart = false;
+    willUseModel = false;
+    ipGuard = abuseGuard.acquire({
+      studentId: user.studentId,
+      ip: clientIp,
+      model: false,
+    });
   }
+  if (!ipGuard.ok) return fail(429, ipGuard.message);
 
-  const decoder = new TextDecoder("utf-8");
-  const encoder = new TextEncoder();
-  let buffer = "";
-  let injected = false;
-  let hasError = false;
-  let accumulatedText = "";
-  let capturedHref: string | undefined;
-  let capturedLabel: string | undefined;
+  const releaseIp = ipGuard.release;
+  let handoffToStream = false;
 
-  const emitLine = async (
-    rawLine: string,
-    controller: TransformStreamDefaultController<Uint8Array>,
-  ) => {
-    if (rawLine.trim()) {
+  try {
+    let reservedUsage: AssistantUsage | undefined;
+    if (willUseModel) {
       try {
-        const parsedLine = JSON.parse(rawLine) as Record<string, unknown>;
-        if (typeof parsedLine.error === "string") {
-          hasError = true;
-        }
-        if (typeof parsedLine.delta === "string") {
-          accumulatedText += parsedLine.delta;
-        }
-        if (
-          typeof parsedLine.href === "string" &&
-          typeof parsedLine.label === "string"
-        ) {
-          capturedHref = parsedLine.href;
-          capturedLabel = parsedLine.label;
-        }
-        if (!injected && parsedLine.done === true) {
-          injected = true;
-          if (!data.model && slot.reply) {
-            const cardEvent = buildCardEvent(slot.reply);
-            if (cardEvent) {
-              controller.enqueue(
-                encoder.encode(JSON.stringify(cardEvent) + "\n"),
-              );
-            }
-          }
-
-          let latestUsage: AssistantUsage | undefined = reservedUsage;
-          try {
-            if (slot.tokens > 0) {
-              latestUsage = await addDailyModelTokens(
-                user.studentId,
-                slot.tokens,
-              );
-            } else if (!latestUsage) {
-              latestUsage = await getDailyUsage(user.studentId);
-            }
-          } catch {
-            // Keep streaming resilient even if usage refresh fails.
-          }
-
-          const metaEvent: Record<string, unknown> = {};
-          if (!data.ephemeral && !hasError && accumulatedText.trim()) {
-            const finalReply: AssistantReply =
-              !data.model && slot.reply
-                ? slot.reply
-                : {
-                    text: accumulatedText,
-                    ...(capturedHref && capturedLabel
-                      ? { href: capturedHref, label: capturedLabel }
-                      : {}),
-                  };
-            try {
-              const saved = await recordConversationTurn({
-                studentId: user.studentId,
-                conversationId: data.conversationId,
-                question: data.question,
-                model: data.model,
-                reply: finalReply,
-                status: "ok",
-              });
-              if (saved) {
-                metaEvent.conversationId = saved.conversationId;
-                metaEvent.title = saved.title;
-              }
-            } catch {
-              // Do not fail an already-delivered answer if persistence fails.
-            }
-          }
-          if (latestUsage) {
-            metaEvent.usage = latestUsage;
-          }
-          if (Object.keys(metaEvent).length > 0) {
-            controller.enqueue(
-              encoder.encode(JSON.stringify(metaEvent) + "\n"),
+        const quota = await reserveDailyModelQuota(
+          user.studentId,
+          new Date(),
+          process.env,
+        );
+        reservedUsage = quota.usage;
+        if (!quota.ok) {
+          if (data.model) {
+            return fail(
+              429,
+              quota.reason === "global"
+                ? "今日全站模型额度已触发保护熔断，请切换到站内实验室只读查询。"
+                : "今日模型额度已用完，可切换到实验室查询。",
             );
           }
+          effectiveSmart = false;
         }
       } catch {
-        // Keep malformed or partial lines untouched.
+        return fail(503, "暂时无法核验今日额度，请稍后重试。");
       }
     }
-    controller.enqueue(encoder.encode(rawLine + "\n"));
-  };
 
-  const transform = new TransformStream<Uint8Array, Uint8Array>({
-    async transform(chunk, controller) {
-      buffer += decoder.decode(chunk, { stream: true });
-      const lines = buffer.split("\n");
-      buffer = lines.pop() ?? "";
-      for (const rawLine of lines) {
-        await emitLine(rawLine, controller);
-      }
-    },
-    async flush(controller) {
-      buffer += decoder.decode();
-      if (buffer.length > 0) {
-        await emitLine(buffer, controller);
-        buffer = "";
-      }
-    },
-  });
+    const forwardPayload =
+      effectiveSmart === data.smart ? data : { ...data, smart: effectiveSmart };
+    const forwardedReq = new Request(req.url, {
+      method: "POST",
+      headers: req.headers,
+      body: JSON.stringify(forwardPayload),
+      signal: req.signal,
+    });
 
-  return new Response(res.body.pipeThrough(transform), {
-    status: res.status,
-    headers: res.headers,
-  });
+    const slot: RequestSlot = { member: user, tokens: 0 };
+    const res = await requestStore.run(slot, () => basePost(forwardedReq));
+    if (res.status === 429) {
+      abuseGuard.recordViolation({ studentId: user.studentId, ip: clientIp });
+    }
+    if (
+      !res.ok ||
+      !res.body ||
+      !res.headers.get("content-type")?.includes("application/x-ndjson")
+    ) {
+      return new Response(res.body, {
+        status: res.status,
+        headers: hardenedHeaders(res.headers),
+      });
+    }
+
+    const decoder = new TextDecoder("utf-8");
+    const encoder = new TextEncoder();
+    let buffer = "";
+    let injected = false;
+    let hasError = false;
+    let accumulatedText = "";
+    let capturedHref: string | undefined;
+    let capturedLabel: string | undefined;
+
+    const emitLine = async (
+      rawLine: string,
+      controller: TransformStreamDefaultController<Uint8Array>,
+    ) => {
+      if (rawLine.trim()) {
+        try {
+          const parsedLine = JSON.parse(rawLine) as Record<string, unknown>;
+          if (typeof parsedLine.error === "string") {
+            hasError = true;
+          }
+          if (typeof parsedLine.delta === "string") {
+            accumulatedText += parsedLine.delta;
+          }
+          if (
+            typeof parsedLine.href === "string" &&
+            typeof parsedLine.label === "string"
+          ) {
+            capturedHref = parsedLine.href;
+            capturedLabel = parsedLine.label;
+          }
+          if (!injected && parsedLine.done === true) {
+            injected = true;
+            if (!data.model && slot.reply) {
+              const cardEvent = buildCardEvent(slot.reply);
+              if (cardEvent) {
+                controller.enqueue(
+                  encoder.encode(JSON.stringify(cardEvent) + "\n"),
+                );
+              }
+            }
+
+            let latestUsage: AssistantUsage | undefined = reservedUsage;
+            try {
+              if (slot.tokens > 0) {
+                latestUsage = await addDailyModelTokens(
+                  user.studentId,
+                  slot.tokens,
+                );
+              } else if (!latestUsage) {
+                latestUsage = await getDailyUsage(user.studentId);
+              }
+            } catch {
+              // Keep streaming resilient even if usage refresh fails.
+            }
+
+            const metaEvent: Record<string, unknown> = {};
+            if (!data.ephemeral && !hasError && accumulatedText.trim()) {
+              const finalReply: AssistantReply =
+                !data.model && slot.reply
+                  ? slot.reply
+                  : {
+                      text: accumulatedText,
+                      ...(capturedHref && capturedLabel
+                        ? { href: capturedHref, label: capturedLabel }
+                        : {}),
+                    };
+              try {
+                const saved = await recordConversationTurn({
+                  studentId: user.studentId,
+                  conversationId: data.conversationId,
+                  question: data.question,
+                  model: data.model,
+                  reply: finalReply,
+                  status: "ok",
+                });
+                if (saved) {
+                  metaEvent.conversationId = saved.conversationId;
+                  metaEvent.title = saved.title;
+                }
+              } catch {
+                // Do not fail an already-delivered answer if persistence fails.
+              }
+            }
+            if (latestUsage) {
+              metaEvent.usage = latestUsage;
+            }
+            if (Object.keys(metaEvent).length > 0) {
+              controller.enqueue(
+                encoder.encode(JSON.stringify(metaEvent) + "\n"),
+              );
+            }
+          }
+        } catch {
+          // Keep malformed or partial lines untouched.
+        }
+      }
+      controller.enqueue(encoder.encode(rawLine + "\n"));
+    };
+
+    const transform = new TransformStream<Uint8Array, Uint8Array>({
+      async transform(chunk, controller) {
+        buffer += decoder.decode(chunk, { stream: true });
+        const lines = buffer.split("\n");
+        buffer = lines.pop() ?? "";
+        for (const rawLine of lines) {
+          await emitLine(rawLine, controller);
+        }
+      },
+      async flush(controller) {
+        try {
+          buffer += decoder.decode();
+          if (buffer.length > 0) {
+            await emitLine(buffer, controller);
+            buffer = "";
+          }
+        } finally {
+          releaseIp();
+        }
+      },
+    });
+
+    req.signal.addEventListener("abort", releaseIp, { once: true });
+    handoffToStream = true;
+    return new Response(res.body.pipeThrough(transform), {
+      status: res.status,
+      headers: hardenedHeaders(res.headers),
+    });
+  } finally {
+    if (!handoffToStream) releaseIp();
+  }
 }

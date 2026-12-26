@@ -11,7 +11,8 @@
 - RC4 提供个人课表、执行任务、小组、共同空闲、未读通知、个人周报 6 类只读查询，新增结构化业务卡片与三段式回复（引导语、业务卡片含快捷追问与只读来源注脚、底部总结；无卡片时降级为 Markdown/文本渲染），支持周报与组会通知一键复制。关系图沿用独立开关和原页面。仅查询为默认模式；智能选工具和通用问答须单独配置、主动开启，见 docs/03-API.md。
 - 助手交互补充用户气泡原地编辑重发、三点等待动画、生成中禁用侧栏工具并切换停止方块按钮、长对话居中回底按钮、白底圆角快捷胶囊与移动端顶栏快捷入口，以及底部「仅查实验室 / 智能选工具 / 通用问答（快速/专业）」模式选择优化。
 - RC5 新增 Drizzle 迁移 `0018_assistant_persistence.sql`（`assistant_conversations`、`assistant_messages`、`assistant_daily_usage`，详见 docs/02-DATABASE.md）与会话 REST 接口（`/api/assistant/conversations` 及 `[id]`，详见 docs/03-API.md）：支持跨设备同步最多 50 个会话（置顶优先、每会话按需加载最近 40 轮含三段式卡片）、临时对话开关（`ephemeral: true` 不落库）、PostgreSQL 持久每日模型配额（60 次 / 120,000 tokens，设置弹窗展示进度条）与长对话上下文自动压缩。
-- 本地 `npm run lint`（0 错误 0 警告）、`npx tsc --noEmit`（0 错误）、`npm run build`（44/44 静态页）、170/170 单测（原 163 项 + 新增 `assistant-store.test.ts` 7 项）全部通过。隔离实机复验 `rc4qa/run.py`、`rc4qa/run.py --mock` 与 RC5 专项契约实测（临时 PostgreSQL 17 tmpfs + Next standalone + Chrome，零触碰线上与真实数据）全部通过，覆盖 `0018` 迁移执行、持久化刷新保留与三段式卡片恢复、临时对话不落库、跨账号访问/改删一律 `404`、未登录 `401`、伪造跨域 `403`、权限隔离、四主题、桌面/手机布局及模拟双模型流式问答。
+- 完成外部模型防反代与防薅额度服务端加固：全站每日总预算熔断（默认 300 次 / 600,000 tokens，PG 事务原子校验，触顶不阻断站内只读查询）、IP + 账号双维度速率限制与连续超限 10 分钟临时冷却、`Sec-Fetch-Site`/`Sec-Fetch-Mode` 同源特征校验与 `OPTIONS` 403 拒绝预检、`X-Robots-Tag: noindex, nofollow` 响应头，以及可选 `ASSISTANT_MODEL_ALLOWLIST` 灰度白名单。
+- 本地 `npm run lint`（0 错误 0 警告）、`npx tsc --noEmit`（0 错误）、`npm run build`（44/44 静态页）、174/174 单测（含新增 `assistant-store.test.ts` 11 项持久化与防反代/熔断/限流/白名单测试）全部通过。隔离实机复验 `rc4qa/run.py`、`rc4qa/run.py --mock`、RC5 专项契约及全站 4 主题 × 2 视口 × 8 页面（64 组合）回归全部通过（临时 PostgreSQL 17 tmpfs + Next standalone + Chrome，零触碰线上与真实数据）。
 - 仍未接入真实外部模型或生产数据，未验证 Windows 真机、三端无辅助 30 秒及 24 小时稳定性。仅本地开发，未发布或上线。
 
 ### v0.14.0-rc.1 · 远程任务、对话确认和断线恢复

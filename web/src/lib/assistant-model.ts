@@ -87,6 +87,170 @@ export function createBudget() {
   };
 }
 
+export function extractClientIp(headers: Headers): string {
+  const candidates = [
+    headers.get("x-real-ip"),
+    headers.get("cf-connecting-ip"),
+    headers.get("x-forwarded-for")?.split(",")[0],
+  ];
+  for (const raw of candidates) {
+    if (!raw) continue;
+    const cleaned = raw.trim().replace(/^\[|\]$/g, "");
+    if (cleaned && cleaned.length <= 64 && /^[0-9a-fA-F:.]+$/.test(cleaned)) {
+      return cleaned;
+    }
+  }
+  return "127.0.0.1";
+}
+
+export function isModelAllowedForMember(
+  member: { studentId: number; studentNo?: string | null },
+  env: Record<string, string | undefined> = process.env,
+): boolean {
+  const raw = env.ASSISTANT_MODEL_ALLOWLIST?.trim();
+  if (!raw) return true;
+  const allowSet = new Set(
+    raw
+      .split(/[,，\s]+/)
+      .map((s) => s.trim())
+      .filter(Boolean),
+  );
+  if (allowSet.size === 0) return true;
+  if (allowSet.has(String(member.studentId))) return true;
+  const studentNo = member.studentNo?.trim();
+  if (studentNo && allowSet.has(studentNo)) return true;
+  return false;
+}
+
+export type AbuseGuardOptions = {
+  ipPerMinute?: number;
+  ipMaxConcurrent?: number;
+  strikeWindowMs?: number;
+  strikeThreshold?: number;
+  cooldownMs?: number;
+};
+
+type IpBucket = {
+  active: number;
+  starts: number[];
+};
+
+type StrikeBucket = {
+  strikes: number[];
+  cooldownUntil: number;
+};
+
+export function createAbuseGuard(options: AbuseGuardOptions = {}) {
+  const ipPerMinute = options.ipPerMinute ?? 25;
+  const ipMaxConcurrent = options.ipMaxConcurrent ?? 3;
+  const strikeWindowMs = options.strikeWindowMs ?? 5 * 60_000;
+  const strikeThreshold = options.strikeThreshold ?? 5;
+  const cooldownMs = options.cooldownMs ?? 10 * 60_000;
+
+  const ipBuckets = new Map<string, IpBucket>();
+  const strikeBuckets = new Map<string, StrikeBucket>();
+
+  function pruneStrikes(key: string, time: number): StrikeBucket {
+    let bucket = strikeBuckets.get(key);
+    if (!bucket) {
+      bucket = { strikes: [], cooldownUntil: 0 };
+      strikeBuckets.set(key, bucket);
+    }
+    bucket.strikes = bucket.strikes.filter((t) => time - t < strikeWindowMs);
+    return bucket;
+  }
+
+  function recordViolation(params: {
+    studentId: number;
+    ip: string;
+    time?: number;
+  }) {
+    const time = params.time ?? Date.now();
+    for (const key of [`ip:${params.ip}`, `member:${params.studentId}`]) {
+      const bucket = pruneStrikes(key, time);
+      bucket.strikes.push(time);
+      if (bucket.strikes.length >= strikeThreshold) {
+        bucket.cooldownUntil = Math.max(
+          bucket.cooldownUntil,
+          time + cooldownMs,
+        );
+      }
+    }
+  }
+
+  function isInCooldown(studentId: number, ip: string, time: number) {
+    for (const key of [`ip:${ip}`, `member:${studentId}`]) {
+      const bucket = strikeBuckets.get(key);
+      if (bucket && bucket.cooldownUntil > time) return true;
+    }
+    return false;
+  }
+
+  function acquire(params: {
+    studentId: number;
+    ip: string;
+    model: boolean;
+    time?: number;
+  }):
+    | { ok: true; release: () => void }
+    | {
+        ok: false;
+        reason: "cooldown" | "ip_concurrent" | "ip_rate";
+        message: string;
+      } {
+    const time = params.time ?? Date.now();
+    const { studentId, ip, model } = params;
+
+    if (model && isInCooldown(studentId, ip, time)) {
+      return {
+        ok: false,
+        reason: "cooldown",
+        message:
+          "短时间多次触发限流，外部模型已临时冷却 10 分钟，可先使用实验室只读查询。",
+      };
+    }
+
+    let bucket = ipBuckets.get(ip);
+    if (!bucket) {
+      bucket = { active: 0, starts: [] };
+      ipBuckets.set(ip, bucket);
+    }
+    bucket.starts = bucket.starts.filter((t) => time - t < 60_000);
+
+    if (bucket.active >= ipMaxConcurrent) {
+      recordViolation({ studentId, ip, time });
+      return {
+        ok: false,
+        reason: "ip_concurrent",
+        message: "当前网络并发请求过多，请稍后重试。",
+      };
+    }
+
+    if (bucket.starts.length >= ipPerMinute) {
+      recordViolation({ studentId, ip, time });
+      return {
+        ok: false,
+        reason: "ip_rate",
+        message: "当前网络提问过于频繁，请稍等一分钟。",
+      };
+    }
+
+    bucket.starts.push(time);
+    bucket.active += 1;
+    let released = false;
+    return {
+      ok: true,
+      release() {
+        if (released) return;
+        released = true;
+        bucket.active = Math.max(0, bucket.active - 1);
+      },
+    };
+  }
+
+  return { acquire, recordViolation };
+}
+
 const eventSchema = z.object({
   choices: z
     .array(

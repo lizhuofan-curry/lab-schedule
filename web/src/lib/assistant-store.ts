@@ -2,8 +2,45 @@ import type { AssistantCard, AssistantReply } from "./assistant-card-types";
 
 export const DAILY_CALLS_LIMIT = 60;
 export const DAILY_TOKENS_LIMIT = 120000;
+export const DEFAULT_GLOBAL_DAILY_CALLS = 300;
+export const DEFAULT_GLOBAL_DAILY_TOKENS = 600000;
 export const MAX_CONVERSATIONS = 50;
 export const MAX_TURNS_PER_CONVERSATION = 40;
+
+export type GlobalDailyLimits = {
+  callsLimit: number;
+  tokensLimit: number;
+};
+
+function parsePositiveInt(raw: string | undefined, fallback: number): number {
+  if (!raw) return fallback;
+  const trimmed = raw.trim();
+  if (!/^[1-9]\d{0,9}$/.test(trimmed)) return fallback;
+  const parsed = Number(trimmed);
+  return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : fallback;
+}
+
+export function globalDailyLimits(
+  env: Record<string, string | undefined> = process.env,
+): GlobalDailyLimits {
+  return {
+    callsLimit: parsePositiveInt(
+      env.ASSISTANT_GLOBAL_DAILY_CALLS,
+      DEFAULT_GLOBAL_DAILY_CALLS,
+    ),
+    tokensLimit: parsePositiveInt(
+      env.ASSISTANT_GLOBAL_DAILY_TOKENS,
+      DEFAULT_GLOBAL_DAILY_TOKENS,
+    ),
+  };
+}
+
+export function isGlobalQuotaExhausted(
+  usage: { calls: number; tokens: number },
+  limits: GlobalDailyLimits = globalDailyLimits(),
+): boolean {
+  return usage.calls >= limits.callsLimit || usage.tokens >= limits.tokensLimit;
+}
 
 export type AssistantUsage = {
   calls: number;
@@ -84,6 +121,34 @@ export function isSameOriginRequest(
   if (origin !== trusted) {
     return { ok: false, status: 403, error: "请从本站打开助手后重试。" };
   }
+  return { ok: true };
+}
+
+export function validateBrowserFetchContext(
+  req: Request,
+  env: Record<string, string | undefined> = process.env,
+): { ok: true } | { ok: false; status: 403 | 503; error: string } {
+  const originCheck = isSameOriginRequest(req, env);
+  if (!originCheck.ok) return originCheck;
+
+  const fetchSite = req.headers.get("sec-fetch-site")?.trim().toLowerCase();
+  if (fetchSite && fetchSite !== "same-origin") {
+    return {
+      ok: false,
+      status: 403,
+      error: "仅允许从本站页面直接访问助手。",
+    };
+  }
+
+  const fetchMode = req.headers.get("sec-fetch-mode")?.trim().toLowerCase();
+  if (fetchMode && fetchMode !== "cors" && fetchMode !== "same-origin") {
+    return {
+      ok: false,
+      status: 403,
+      error: "仅允许从本站页面直接访问助手。",
+    };
+  }
+
   return { ok: true };
 }
 
@@ -194,41 +259,115 @@ export async function getDailyUsage(
 export async function reserveDailyModelQuota(
   studentId: number,
   now = new Date(),
-): Promise<{ ok: boolean; usage: AssistantUsage }> {
-  const { db, assistantDailyUsage, and, lt, sql } = await loadDb();
+  env: Record<string, string | undefined> = process.env,
+): Promise<{
+  ok: boolean;
+  reason?: "member" | "global";
+  usage: AssistantUsage;
+}> {
+  const { db, assistantDailyUsage, and, eq, lt, sql } = await loadDb();
   const usageDate = shanghaiUsageDate(now);
-  const inserted = await db
-    .insert(assistantDailyUsage)
-    .values({
-      studentId,
-      usageDate,
-      modelCalls: 1,
-      totalTokens: 0,
-      updatedAt: now,
-    })
-    .onConflictDoUpdate({
-      target: [assistantDailyUsage.studentId, assistantDailyUsage.usageDate],
-      set: {
-        modelCalls: sql`${assistantDailyUsage.modelCalls} + 1`,
-        updatedAt: now,
-      },
-      setWhere: and(
-        lt(assistantDailyUsage.modelCalls, DAILY_CALLS_LIMIT),
-        lt(assistantDailyUsage.totalTokens, DAILY_TOKENS_LIMIT),
-      ),
-    })
-    .returning({
-      modelCalls: assistantDailyUsage.modelCalls,
-      totalTokens: assistantDailyUsage.totalTokens,
-    });
+  const limits = globalDailyLimits(env);
 
-  if (inserted.length > 0) {
+  return db.transaction(async (tx) => {
+    await tx.execute(
+      sql`SELECT pg_advisory_xact_lock(hashtext(${`assistant_global_quota:${usageDate}`}))`,
+    );
+
+    const [globalRow] = await tx
+      .select({
+        calls: sql<number>`coalesce(sum(${assistantDailyUsage.modelCalls}), 0)::int`,
+        tokens: sql<number>`coalesce(sum(${assistantDailyUsage.totalTokens}), 0)::int`,
+      })
+      .from(assistantDailyUsage)
+      .where(eq(assistantDailyUsage.usageDate, usageDate));
+
+    if (
+      isGlobalQuotaExhausted(
+        {
+          calls: Number(globalRow?.calls ?? 0),
+          tokens: Number(globalRow?.tokens ?? 0),
+        },
+        limits,
+      )
+    ) {
+      const [memberRow] = await tx
+        .select({
+          modelCalls: assistantDailyUsage.modelCalls,
+          totalTokens: assistantDailyUsage.totalTokens,
+        })
+        .from(assistantDailyUsage)
+        .where(
+          and(
+            eq(assistantDailyUsage.studentId, studentId),
+            eq(assistantDailyUsage.usageDate, usageDate),
+          ),
+        )
+        .limit(1);
+      return {
+        ok: false,
+        reason: "global" as const,
+        usage: formatUsage(
+          memberRow?.modelCalls ?? 0,
+          memberRow?.totalTokens ?? 0,
+        ),
+      };
+    }
+
+    const inserted = await tx
+      .insert(assistantDailyUsage)
+      .values({
+        studentId,
+        usageDate,
+        modelCalls: 1,
+        totalTokens: 0,
+        updatedAt: now,
+      })
+      .onConflictDoUpdate({
+        target: [assistantDailyUsage.studentId, assistantDailyUsage.usageDate],
+        set: {
+          modelCalls: sql`${assistantDailyUsage.modelCalls} + 1`,
+          updatedAt: now,
+        },
+        setWhere: and(
+          lt(assistantDailyUsage.modelCalls, DAILY_CALLS_LIMIT),
+          lt(assistantDailyUsage.totalTokens, DAILY_TOKENS_LIMIT),
+        ),
+      })
+      .returning({
+        modelCalls: assistantDailyUsage.modelCalls,
+        totalTokens: assistantDailyUsage.totalTokens,
+      });
+
+    if (inserted.length > 0) {
+      return {
+        ok: true,
+        usage: formatUsage(inserted[0].modelCalls, inserted[0].totalTokens),
+      };
+    }
+
+    const [memberRow] = await tx
+      .select({
+        modelCalls: assistantDailyUsage.modelCalls,
+        totalTokens: assistantDailyUsage.totalTokens,
+      })
+      .from(assistantDailyUsage)
+      .where(
+        and(
+          eq(assistantDailyUsage.studentId, studentId),
+          eq(assistantDailyUsage.usageDate, usageDate),
+        ),
+      )
+      .limit(1);
     return {
-      ok: true,
-      usage: formatUsage(inserted[0].modelCalls, inserted[0].totalTokens),
+      ok: false,
+      reason: "member" as const,
+      usage: formatUsage(
+        memberRow?.modelCalls ?? 0,
+        memberRow?.totalTokens ?? 0,
+      ),
     };
-  }
-  return { ok: false, usage: await getDailyUsage(studentId, now) };
+  });
 }
 
 export async function addDailyModelTokens(

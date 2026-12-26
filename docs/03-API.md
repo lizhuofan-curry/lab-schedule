@@ -249,8 +249,8 @@ Caddy仅将`/metrics/script.js`和`/metrics/api/send`代理到独立Umami服务�
 - `conversationId`（可选正整数）指定要追加的本人会话，传入他人或不存在编号返回 `404`。`ephemeral`（可选布尔，默认 `false`）开启临时对话时绝不写入数据库，也不返回 `conversationId` / `title`；非临时对话完成后自动创建（提取首问前 24 字作为标题）或追加消息。
 - `smart` 和 `model` 不能同时开启。智能选择只发当前问题和六个只读工具定义，模型只能选一个无参数工具，服务端查询，结果不回传模型。通用问答仅发送本次问题与前端筛选的通用问答上下文，不调用业务工具。
 - 独立的 `ASSISTANT_ENDPOINT` 指向 HTTPS Chat Completions 完整地址，凭据和模型使用 `ASSISTANT_API_KEY` 和 `ASSISTANT_MODEL`，可选 `ASSISTANT_PRO_MODEL`。不沿用其他服务密钥。未配置时站内查询仍可用。
-- 消息类型为增量正文 `delta`、站内链接 `href` 与 `label`、业务结构化元信息（仅非外部模型查询输出 `lead`/`card`/`followUps`/`sourceNote`）、持久化与配额元信息（`done` 前透传 `conversationId`/`title`/`usage`）、结束 `done` 或错误 `error`。客户端需处理流中断。登录失败 401，异源 403，参数不合法 400，格式不符 415，限流 429，模型未配置时通用问答返回 503。
-- 单进程最多 8 个并发请求，每位成员同时 1 个，每分钟最多 15 次（内存速率保护）。北京时间每日每人最多 60 次模型请求、120000 tokens，改为 PostgreSQL `assistant_daily_usage` 原子递增与持久校验，进程重启不丢失。
+- 消息类型为增量正文 `delta`、站内链接 `href` 与 `label`、业务结构化元信息（仅非外部模型查询输出 `lead`/`card`/`followUps`/`sourceNote`）、持久化与配额元信息（`done` 前透传 `conversationId`/`title`/`usage`）、结束 `done` 或错误 `error`。客户端需处理流中断。登录失败 401，异源或跨站 `Sec-Fetch-Site` / `OPTIONS` 预检返回 403，参数不合法 400，格式不符 415，限流或冷却返回 429，模型未配置时通用问答返回 503。响应强制携带 `Cache-Control: private, no-store`、`X-Robots-Tag: noindex, nofollow` 与 `X-Content-Type-Options: nosniff`。
+- 速率、熔断与灰度保护：单进程最多 8 个并发请求，每位成员同时 1 个、每分钟最多 15 次；单 IP 默认每分钟最多 25 次、并发 3，账号或 IP 在 5 分钟内连续触限 ≥ 5 次对外部模型施加 10 分钟临时冷却（站内只读查询不受影响）。北京时间每日每人最多 60 次模型请求、120000 tokens，全站每日总预算熔断默认 300 次 / 600000 tokens（可通过 `ASSISTANT_GLOBAL_DAILY_CALLS` / `ASSISTANT_GLOBAL_DAILY_TOKENS` 调整），均基于 PostgreSQL `assistant_daily_usage` 事务原子校验，进程重启不丢失；触顶熔断后仍放行站内只读查询。可选环境变量 `ASSISTANT_MODEL_ALLOWLIST`（逗号分隔学号或内部 ID）限制仅白名单成员调用外部模型。
 
 | 方法 | 路径 | 权限 | 说明 |
 |---|---|---|---|
