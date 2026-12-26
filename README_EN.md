@@ -18,11 +18,13 @@
   </p>
 </div>
 
-## AI connections · v0.14.0-rc.2
+## AI assistant & connections · v0.14.0-rc.3–rc.5
 
-> **Read-only pilot** Remote queries require user consent and are limited to designated test networks. Remote task writes and the public plugin index remain disabled. Store DSH tokens only in the credential manager.
+> **Read-only pilot** The built-in web AI assistant and PostgreSQL quota persistence have passed isolated local verification. AI write operations remain disabled, and live external LLM calls are not enabled in production. Remote MCP queries require user consent and are limited to designated test networks; remote task writes and the public plugin index remain disabled. Store DSH tokens only in the credential manager.
 
-On a site with remote queries enabled, sign in, open the AI connection center (AI 接入中心), and choose your client. Add the address or configuration in the client's MCP settings and authorize access. Try “What classes do I have today?” or “Which tasks are due in the next 24 hours?” Members do not need to install HenuBCI on their computers.
+- **Built-in web AI assistant**: Signed-in members can query personal timetables, shared availability, active tasks, project groups, unread notifications, and weekly reports at `/assistant` with **6 structured business cards** (one-click copy for reports/meeting notices, quick follow-ups, and graceful Markdown fallback), paired with **4 themes** (White, Warm Paper, Ink Yellow, and Night Blue).
+- **Persistence, privacy, and anti-proxy hardening**: Supports PostgreSQL cross-device conversation sync (pin, search, rename) and an **ephemeral chat mode** that never persists history, alongside a global daily budget circuit breaker, IP + account rate limiting with temporary cooldowns, `Sec-Fetch-Site` same-origin checks, and an optional allowlist. External model limits never block in-app read-only queries.
+- **External MCP clients**: On a site with remote queries enabled, sign in, open the AI connection center (AI 接入中心), and choose your client. Add the address or configuration in the client's MCP settings and authorize access. Try “What classes do I have today?” or “Which tasks are due in the next 24 hours?” Members do not need to install HenuBCI on their computers.
 
 The companion [HenuBCI MCP v0.13.0](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/tag/v0.13.0) ([repository](https://github.com/lizhuofan-curry/HenuBCI-MCP)) includes [client instructions](https://github.com/lizhuofan-curry/HenuBCI-MCP/blob/main/docs/clients/CONNECT.md) and an [isolated setup checklist](https://github.com/lizhuofan-curry/HenuBCI-MCP/blob/main/docs/maintainers/REMOTE-DEPLOY.md). Compatibility: `HenuBCI-MCP v0.13.0 ↔ lab-schedule main`. Remote access, task writes and temporary chat permissions are off by default.
 
@@ -83,6 +85,7 @@ Select Lin Xiaoman to see her groups, tasks she created, assignments, and work l
 | Track tasks | Publish open or assigned tasks, distribute work, and review submissions | Track deadlines in the dashboard and calendar, submit work, view files, approve reports, or request changes |
 | Follow up | Read notifications and clear read messages in bulk | Search by task, jump to a specific round, and opt in to WeChat reminders |
 | Log progress | Maintain work logs and explore their connections in the graph | Update progress, review personal history, and see recent work by others |
+| AI assistant | Built-in read-only AI assistant, 6 structured cards, synced history & ephemeral mode across 4 themes | Not built in; use the web app or read-only MCP clients |
 
 [Download the WeChat 1.0.4-preview.1 source and checksums](https://github.com/lizhuofan-curry/lab-schedule/releases/tag/wechat-v1.0.4-preview.1). In **共同空闲** (shared availability), tap **查找本周最佳时段** to compare the longest remaining slot on each day of the selected week. The app suggests up to three days. Tap to jump to a date or long-press to copy one or more times. **我的课表 → 导入检查** only previews the current semester. Use the web app to save an import.
 
