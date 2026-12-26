@@ -182,37 +182,37 @@ body {
 }
 
 /* BCI 品牌主题：暗色模式只改变材质与色彩，不改变信息结构。 */
-html[data-theme="night"] body {
+html:is([data-theme="night"],[data-theme="ink"]) body {
   background:
     radial-gradient(circle at 88% 2%, rgba(120, 152, 157, .055), transparent 25rem),
     linear-gradient(180deg, #131c29 0, var(--paper) 34rem);
 }
-html[data-theme="night"] :where(
+html:is([data-theme="night"],[data-theme="ink"]) :where(
   .sidebar, .mobile-header, .panel, .stat-card, .week-switcher, .schedule-scroll,
   .schedule-cell, .period-label, .schedule-day, .schedule-corner, .search-box,
   .field input, .field select, .field textarea, .password-input, .roster-panel,
   .member-browser, .dialog, .course-detail-dialog, .import-dropzone, .image-drop, .ocr-course-card
 ) { background-color: var(--panel); color: var(--ink); }
-html[data-theme="night"] :where(.schedule-day, .schedule-corner, .period-label) { background: #1a2534; }
-html[data-theme="night"] .schedule-cell.today-column { background: #1b2933; }
-html[data-theme="night"] .schedule-day.today { background: var(--forest); }
-html[data-theme="night"] :where(.member-row:hover, .member-row.selected, .grade-filter, .segmented) { background: #1c2938; }
-html[data-theme="night"] :where(.grade-filter button.active, .segmented button.active) { background: #2a394a; color: var(--ink); }
+html:is([data-theme="night"],[data-theme="ink"]) :where(.schedule-day, .schedule-corner, .period-label) { background: #1a2534; }
+html:is([data-theme="night"],[data-theme="ink"]) .schedule-cell.today-column { background: #1b2933; }
+html:is([data-theme="night"],[data-theme="ink"]) .schedule-day.today { background: var(--forest); }
+html:is([data-theme="night"],[data-theme="ink"]) :where(.member-row:hover, .member-row.selected, .grade-filter, .segmented) { background: #1c2938; }
+html:is([data-theme="night"],[data-theme="ink"]) :where(.grade-filter button.active, .segmented button.active) { background: #2a394a; color: var(--ink); }
 
 .mobile-bottom-nav.guest-nav { grid-template-columns: repeat(4, 1fr); }
-html[data-theme="night"] :where(.button.secondary, .button.light) { background: #1c2938; color: var(--ink); }
-html[data-theme="night"] .auth-page { background: var(--paper); }
-html[data-theme="night"] .auth-story { background: #172231; }
-html[data-theme="night"] .auth-form-side { background: var(--paper); }
-html[data-theme="night"] .field > span { color: #aab8cc; }
-html[data-theme="night"] .theme-option.active { box-shadow: 0 5px 14px rgba(0,0,0,.22); }
-html[data-theme="night"] .brand-mark { background: #f8fbff; }
-html[data-theme="night"] .brand-mark .circuit-node { fill: #f8fbff; }
+html:is([data-theme="night"],[data-theme="ink"]) :where(.button.secondary, .button.light) { background: #1c2938; color: var(--ink); }
+html:is([data-theme="night"],[data-theme="ink"]) .auth-page { background: var(--paper); }
+html:is([data-theme="night"],[data-theme="ink"]) .auth-story { background: #172231; }
+html:is([data-theme="night"],[data-theme="ink"]) .auth-form-side { background: var(--paper); }
+html:is([data-theme="night"],[data-theme="ink"]) .field > span { color: #aab8cc; }
+html:is([data-theme="night"],[data-theme="ink"]) .theme-option.active { box-shadow: 0 5px 14px rgba(0,0,0,.22); }
+html:is([data-theme="night"],[data-theme="ink"]) .brand-mark { background: #f8fbff; }
+html:is([data-theme="night"],[data-theme="ink"]) .brand-mark .circuit-node { fill: #f8fbff; }
 
 @media (max-width: 780px) {
   .mobile-header .brand-mark .bci-logo { width: 27px; height: 27px; }
   .theme-switcher { padding-inline: 4px; }
-  html[data-theme="night"] body { background: linear-gradient(180deg, #131c29 0, #101722 26rem); }
+  html:is([data-theme="night"],[data-theme="ink"]) body { background: linear-gradient(180deg, #131c29 0, #101722 26rem); }
   .compact-theme-switcher { top: 12px; right: 12px; }
   .course-detail-dialog { padding: 20px; border-radius: 16px; }
   .course-detail-grid { grid-template-columns: 1fr; }

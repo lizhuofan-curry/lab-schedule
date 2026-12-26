@@ -236,3 +236,17 @@ Caddy仅将`/metrics/script.js`和`/metrics/api/send`代理到独立Umami服务�
 一次 workflow 接受 2 至 8 个独立步骤。确认前重新验证所有步骤，提交前再检查发起和确认会话及有效期。业务记录与回执在同一数据库事务中写入，失败整组回滚。文件传输、主动清理和外部通知投递不在组合事务内。
 
 `GET /api/task-files` 可按 offset 获取本人未关联文件，每页最多 50 项，也可按 id 精确复核。删除前重新核对归属和绑定状态。教务同步继续使用本人接口，独立终端拉取后只形成待核对的整表草稿。
+
+## AI 助手只读问答
+
+同源已登录启用成员向 `POST /api/assistant` 发送 JSON。服务端从会话确定成员身份。禁止传入成员编号。此接口使用 `application/x-ndjson` 流和 `Cache-Control: private, no-store`。
+
+```json
+{"question":"下周三下午有什么课？","detail":false,"model":false,"smart":false,"history":[]}
+```
+
+- 问题最长 2000 字符，`detail` 控制详细程度，`history` 最多六轮，每轮提供 `q` 和 `text`。默认仅在站内查询，写操作不执行。
+- `smart` 和 `model` 不能同时开启。智能选择只发当前问题和六个只读工具定义，模型只能选一个无参数工具，服务端查询，结果不回传模型。通用问答仅发送本次问题与前端筛选的通用问答上下文，不调用业务工具。
+- 独立的 `ASSISTANT_ENDPOINT` 指向 HTTPS Chat Completions 完整地址，凭据和模型使用 `ASSISTANT_API_KEY` 和 `ASSISTANT_MODEL`，可选 `ASSISTANT_PRO_MODEL`。不沿用其他服务密钥。未配置时站内查询仍可用。
+- 消息类型为增量正文 `delta`、站内链接 `href` 与 `label`、结束 `done` 或错误 `error`。客户端需处理流中断。登录失败 401，异源 403，参数不合法 400，格式不符 415，限流 429，模型未配置时通用问答返回 503。
+- 单进程最多 8 个并发请求，每位成员同时 1 个，每分钟最多 15 次。北京时间每日每人最多 60 次模型请求，已报告用量达到 120000 tokens 后暂停。进程重启会重置计数。

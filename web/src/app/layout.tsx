@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 import { Analytics } from "@/components/analytics";
 
-export const viewport: Viewport = { themeColor: "#f6f4ed" };
+export const viewport: Viewport = { themeColor: "#fafafa" };
 
 export const metadata: Metadata = {
   applicationName: "HenuBCI",
@@ -13,11 +13,16 @@ export const metadata: Metadata = {
   description: "BCI实验室成员课表与共同空闲时间查询",
 };
 
-const themeScript = `try{var t=localStorage.getItem('bci-schedule-theme');if(['warm','neural','ocean','green','night'].includes(t)){document.documentElement.dataset.theme=t}else{document.documentElement.dataset.theme='warm'}}catch(e){document.documentElement.dataset.theme='warm'}`;
+const themeScript = `try{
+const root=document.documentElement.dataset;
+const t=localStorage.getItem('bci-schedule-theme');
+root.theme=['warm','ink','night','white'].includes(t)?t:'white';
+root.motion=localStorage.getItem('bci-motion')==='off'?'off':'soft';
+}catch{}`;
 
 export default function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
   return (
-    <html lang="zh-CN" data-theme="warm" suppressHydrationWarning>
+    <html lang="zh-CN" data-theme="white" suppressHydrationWarning>
       <head><script dangerouslySetInnerHTML={{ __html: themeScript }} /></head>
       <body>{children}<Analytics /></body>
     </html>

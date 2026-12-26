@@ -12,3 +12,36 @@
 @import "./styles/group-schedule.css";
 @import "./styles/graph-interaction.css";
 @import "./styles/warm.css";
+@import "./styles/palette.css";
+@import "./styles/navigation.css";
+
+/* 全局数字、时间、统计大数与课表节次等宽对齐 */
+:is(
+  time,
+  data,
+  .tabular-nums,
+  .stat-card strong,
+  .group-summary strong,
+  .diff-grid strong,
+  .task-progress strong,
+  .count-badge,
+  .task-notification-link span,
+  .live-clock strong,
+  .time-range strong,
+  .time-range span,
+  .week-switcher strong,
+  .week-switcher small,
+  .period-label strong,
+  .period-label small,
+  .schedule-day small,
+  .course-card small,
+  .task-calendar-days button,
+  .task-time-inputs input,
+  .current-user small,
+  .member-copy small,
+  .select-person small,
+  .group-member small,
+  .roster-row
+) {
+  font-variant-numeric: tabular-nums;
+}

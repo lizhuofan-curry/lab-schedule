@@ -1,5 +1,5 @@
 .layout {
-  --accent: var(--forest);
+  --accent: var(--accent-text);
   --action: var(--highlight, var(--forest));
   --action-text: var(--highlight-ink, white);
   width: min(828px, 100% - 48px);
@@ -9,7 +9,6 @@
   line-height: 1.65;
   overflow-wrap: anywhere;
 }
-:global(html[data-theme="night"]) .layout { --accent: #b5d8dc; }
 .layout p { color: var(--ink-soft); margin: 6px 0 0; }
 .layout h2 { font-size: 17px; font-weight: 700; line-height: 1.45; }
 .layout h1 { font-weight: 750; font-size: clamp(24px, 7vw, 44px); line-height: 1.22; letter-spacing: -.04em; margin: 16px 0 12px; }

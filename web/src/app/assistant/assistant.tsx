@@ -1,0 +1,848 @@
+"use client";
+import { useState, useRef, useEffect } from "react";
+import {
+  ArrowDown,
+  ArrowUp,
+  Square,
+  NotebookPen,
+  ArrowUpRight,
+  CalendarDays,
+  CalendarClock,
+  Clock3,
+  ClipboardList,
+  Plus,
+  Palette,
+  PanelLeft,
+  History,
+  LayoutGrid,
+  Settings,
+  Trash2,
+  ChevronDown,
+  Check,
+  Users,
+  Bell,
+  Plug,
+  X,
+  House,
+  CalendarRange,
+  UsersRound,
+  Paperclip,
+  Database,
+  Sparkles,
+  Bot,
+} from "lucide-react";
+import { ThemeSwitcher } from "@/components/theme-switcher";
+import { BciLogo } from "@/components/bci-logo";
+import { streamAnswer, historyFor, type Turn, type Chat } from "./chat-client";
+import { ChatHistory } from "./chat-history";
+import { ChatTurn } from "./chat-turn";
+import s from "./assistant.module.css";
+
+const tools = [
+  [
+    "课表与排期",
+    [
+      ["课表总览", "/dashboard", CalendarRange],
+      ["我的课表", "/my-schedule", CalendarDays],
+      ["找共同空闲", "/availability", Clock3],
+    ],
+  ],
+  [
+    "实验室协作",
+    [
+      ["实验室成员", "/members", Users],
+      ["项目小组", "/groups", UsersRound],
+      ["任务协作", "/tasks", ClipboardList],
+      ["消息中心", "/notifications", Bell],
+    ],
+  ],
+  ["外部接入", [["AI 接入中心", "/ai-connect", Plug]]],
+] as const;
+
+const prompts = [
+  ["今天有哪些课？", CalendarDays],
+  ["明天的课程在哪里上？", CalendarClock],
+  ["我正在执行哪些任务？", ClipboardList],
+  ["怎么找大家的共同空闲？", Clock3],
+] as const;
+
+const chips = [
+  ["今日课表", CalendarDays],
+  ["明日课表", CalendarClock],
+  ["我的任务", ClipboardList],
+  ["本周课表", CalendarRange],
+  ["我的小组", UsersRound],
+  ["未读通知", Bell],
+  ["本周工作周报", NotebookPen],
+  ["共同空闲", Clock3],
+] as const;
+
+type QueryMode = "local" | "smart" | "model";
+
+export default function Assistant({ modelEnabled }: { modelEnabled: boolean }) {
+  const [chats, setChats] = useState<Chat[]>([]),
+    [active, setActive] = useState(0),
+    [q, setQ] = useState(""),
+    [busy, setBusy] = useState(false),
+    [panel, setPanel] = useState(""),
+    [detail, setDetail] = useState(false),
+    [model, setModel] = useState(false),
+    [smart, setSmart] = useState(false),
+    [toolsOpen, setTools] = useState(false),
+    [sidebar, setSidebar] = useState(""),
+    [showScrollDown, setShowScrollDown] = useState(false),
+    [notice, setNotice] = useState("");
+
+  const input = useRef<HTMLTextAreaElement>(null),
+    scroll = useRef<HTMLDivElement>(null),
+    file = useRef<HTMLInputElement>(null);
+  const chat = chats.find((c) => c.id === active);
+  const turns = chat?.turns;
+  const controller = useRef<AbortController | null>(null);
+  const follow = useRef(true);
+  const sideRef = useRef<HTMLDivElement>(null);
+
+  const currentMode: QueryMode = model ? "model" : smart ? "smart" : "local";
+
+  useEffect(() => {
+    try {
+      if (localStorage.getItem("bci-assistant-side") === "closed") {
+        sideRef.current?.setAttribute("data-folded", "true");
+      }
+    } catch {}
+    return () => controller.current?.abort();
+  }, []);
+
+  function switchSide(open: boolean) {
+    if (matchMedia("(min-width:761px)").matches) {
+      sideRef.current?.setAttribute("data-folded", String(!open));
+      try {
+        localStorage.setItem("bci-assistant-side", open ? "open" : "closed");
+      } catch {}
+      setSidebar("");
+    } else {
+      setSidebar(open ? "open" : "closed");
+    }
+  }
+
+  function applyMode(next: QueryMode) {
+    if (busy) return;
+    if (next === "local") {
+      setModel(false);
+      setSmart(false);
+    } else if (next === "smart" && modelEnabled) {
+      setModel(false);
+      setSmart(true);
+    } else if (next === "model" && modelEnabled) {
+      setSmart(false);
+      setModel(true);
+    }
+    setPanel("");
+  }
+
+  useEffect(() => {
+    const box = input.current;
+    if (box) {
+      box.style.height = "auto";
+      box.style.height = box.scrollHeight + "px";
+    }
+  }, [q]);
+
+  useEffect(() => {
+    if (scroll.current && follow.current) {
+      scroll.current.scrollTop = scroll.current.scrollHeight;
+      setShowScrollDown(false);
+    }
+  }, [turns, busy, active]);
+
+  useEffect(() => {
+    function close(e: PointerEvent) {
+      if (!(e.target as Element).closest("[data-popup]")) setPanel("");
+    }
+    document.addEventListener("pointerdown", close);
+    return () => document.removeEventListener("pointerdown", close);
+  }, []);
+
+  function toggle(value: string) {
+    setPanel(panel === value ? "" : value);
+  }
+
+  function select(id: number) {
+    if (busy) return;
+    follow.current = true;
+    setShowScrollDown(false);
+    setActive(id);
+    setQ("");
+    setNotice("");
+    setModel(false);
+    setSmart(false);
+    setPanel("");
+    if (matchMedia("(max-width: 760px)").matches) setSidebar("closed");
+    input.current?.focus();
+  }
+
+  function scrollToBottom() {
+    const b = scroll.current;
+    if (!b) return;
+    follow.current = true;
+    setShowScrollDown(false);
+    b.scrollTo({ top: b.scrollHeight, behavior: "smooth" });
+  }
+
+  async function send(
+    value: string,
+    external = model,
+    retry = false,
+    baseTurns?: Turn[],
+  ) {
+    const question = value.trim();
+    if (!question || controller.current || busy || (external && !modelEnabled))
+      return;
+    if (!active && chats.length >= 20 && chats.every((c) => c.pinned))
+      return setNotice("已置顶 20 个对话，请取消置顶或删除一个对话后再试。");
+    const request = new AbortController();
+    controller.current = request;
+    follow.current = true;
+    setShowScrollDown(false);
+    setBusy(true);
+    setNotice("");
+    setPanel("");
+    if (!retry && !baseTurns) setQ("");
+    const id = active || Math.max(0, ...chats.map((c) => c.id)) + 1;
+    const previous = baseTurns ?? (retry ? (turns?.slice(0, -1) ?? []) : (turns ?? []));
+    let reply: Turn["reply"] = { text: "" };
+    function save(status: Turn["status"], error?: string) {
+      const turn: Turn = { q: question, model: external, reply, status, error };
+      setChats((old) => {
+        const rest = old.filter((c) => c.id !== id);
+        if (rest.length === 20)
+          rest.splice(
+            rest.findLastIndex((c) => !c.pinned),
+            1,
+          );
+        return [
+          { ...chat, id, turns: [...previous, turn].slice(-40) },
+          ...rest,
+        ];
+      });
+    }
+    setActive(id);
+    save("pending");
+    try {
+      const error = await streamAnswer(
+        {
+          question,
+          detail,
+          model: external,
+          smart: !external && smart && !retry,
+          history: historyFor(previous, external),
+        },
+        request.signal,
+        (part) => {
+          reply = part;
+          save("pending");
+        },
+      );
+      if (request.signal.aborted) save("failed", "已停止生成。");
+      else save(error ? "failed" : "ok", error);
+    } catch {
+      save(
+        "failed",
+        request.signal.aborted
+          ? "已停止生成。"
+          : "连接中断，请检查网络后重试。",
+      );
+    } finally {
+      controller.current = null;
+      setBusy(false);
+    }
+  }
+
+  return (
+    <div
+      className={s.shell}
+      ref={sideRef}
+      data-side={sidebar}
+      data-folded="false"
+      onKeyDown={(e) => {
+        if (e.key === "Escape") {
+          if (panel) setPanel("");
+          else switchSide(false);
+        }
+      }}
+    >
+      {sidebar === "open" && (
+        <button
+          className={s.shade}
+          aria-label="收起菜单"
+          onClick={() => switchSide(false)}
+        />
+      )}
+      <aside className={s.side}>
+        <div className={s.brand}>
+          <span className={s.logo}>
+            <BciLogo />
+          </span>
+          <div>
+            HenuBCI 助手<small>课表与实验室协作</small>
+          </div>
+          <button
+            type="button"
+            title="收起侧栏"
+            onClick={() => switchSide(false)}
+          >
+            <X />
+          </button>
+        </div>
+        <button
+          type="button"
+          className={s.create}
+          disabled={busy}
+          onClick={() => select(0)}
+        >
+          <Plus />
+          新对话
+        </button>
+        <div className={s.tabs}>
+          <button
+            type="button"
+            aria-pressed={!toolsOpen}
+            disabled={busy}
+            onClick={() => setTools(false)}
+          >
+            <History />
+            历史
+          </button>
+          <button
+            type="button"
+            aria-pressed={toolsOpen}
+            disabled={busy}
+            onClick={() => setTools(true)}
+          >
+            <LayoutGrid />
+            实验室工具
+          </button>
+        </div>
+        <div className={s.list} data-busy={busy ? "true" : undefined}>
+          {toolsOpen ? (
+            tools.map(([title, links]) => (
+              <section key={title}>
+                <h2>{title}</h2>
+                {links.map(([label, url, Icon]) => (
+                  <a
+                    key={url}
+                    href={url}
+                    aria-disabled={busy || undefined}
+                    tabIndex={busy ? -1 : undefined}
+                    className={busy ? s.toolDisabled : undefined}
+                    onClick={(e) => {
+                      if (busy) e.preventDefault();
+                    }}
+                  >
+                    <Icon />
+                    {label}
+                    <ArrowUpRight />
+                  </a>
+                ))}
+              </section>
+            ))
+          ) : (
+            <ChatHistory
+              chats={chats}
+              active={active}
+              disabled={busy}
+              select={select}
+              change={(nextChat) =>
+                setChats((old) =>
+                  old.map((c) => (c.id === nextChat.id ? nextChat : c)),
+                )
+              }
+              remove={(id) => {
+                setChats((old) => old.filter((c) => c.id !== id));
+                if (active === id) select(0);
+              }}
+            />
+          )}
+        </div>
+        <a
+          className={busy ? `${s.home} ${s.toolDisabled}` : s.home}
+          href="/dashboard"
+          aria-disabled={busy || undefined}
+          tabIndex={busy ? -1 : undefined}
+          onClick={(e) => {
+            if (busy) e.preventDefault();
+          }}
+        >
+          <House />
+          返回课表总览
+        </a>
+      </aside>
+      <main className={s.main}>
+        <header className={s.bar}>
+          <div className={s.barLeft}>
+            <button
+              type="button"
+              className={s.sideToggle}
+              title="展开侧栏"
+              onClick={() =>
+                switchSide(
+                  matchMedia("(min-width:761px)").matches
+                    ? sideRef.current?.dataset.folded === "true"
+                    : sidebar !== "open",
+                )
+              }
+            >
+              <PanelLeft />
+            </button>
+            <button
+              type="button"
+              className={s.mobileQuick}
+              title="新对话"
+              disabled={busy}
+              onClick={() => select(0)}
+            >
+              <Plus />
+              <span>新对话</span>
+            </button>
+            <button
+              type="button"
+              className={s.mobileQuick}
+              title="实验室工具"
+              disabled={busy}
+              onClick={() => {
+                setTools(true);
+                switchSide(true);
+              }}
+            >
+              <LayoutGrid />
+              <span>工具</span>
+            </button>
+          </div>
+          <div className={s.barRight}>
+            <div data-popup="">
+              <button
+                type="button"
+                title="外观设置"
+                aria-expanded={panel === "theme"}
+                onClick={() => toggle("theme")}
+              >
+                <Palette />
+              </button>
+              {panel === "theme" && (
+                <div className={s.pop}>
+                  <ThemeSwitcher />
+                  <label>
+                    动效
+                    <select
+                      defaultValue={
+                        typeof document !== "undefined"
+                          ? document.documentElement.dataset.motion || "soft"
+                          : "soft"
+                      }
+                      onChange={(e) => {
+                        document.documentElement.dataset.motion = e.target.value;
+                        try {
+                          localStorage.setItem("bci-motion", e.target.value);
+                        } catch {}
+                      }}
+                    >
+                      <option value="soft">柔和</option>
+                      <option value="off">关闭</option>
+                    </select>
+                  </label>
+                </div>
+              )}
+            </div>
+            <div data-popup="">
+              <button
+                type="button"
+                title="助手设置"
+                aria-expanded={panel === "settings"}
+                onClick={() => toggle("settings")}
+              >
+                <Settings />
+              </button>
+              {panel === "settings" && (
+                <div className={s.pop}>
+                  <strong>助手设置</strong>
+                  <p>
+                    {modelEnabled
+                      ? "通用问答将把本次输入和当前对话最近六轮通用问答发给站点配置的模型，不会附带实验室查询记录。请勿输入敏感信息。"
+                      : "当前仅提供实验室只读查询，站点未配置通用模型。"}
+                  </p>
+                  <label>
+                    通用问答
+                    <input
+                      type="checkbox"
+                      checked={model}
+                      disabled={!modelEnabled || busy || !!q}
+                      onChange={(e) => {
+                        setSmart(false);
+                        setModel(e.target.checked);
+                      }}
+                    />
+                  </label>
+                  {modelEnabled && !model && (
+                    <>
+                      <label>
+                        智能选工具
+                        <input
+                          type="checkbox"
+                          checked={smart}
+                          disabled={busy || !!q}
+                          onChange={(e) => setSmart(e.target.checked)}
+                        />
+                      </label>
+                      <p>
+                        开启后仅将当前问题发送给模型选择只读工具，查询结果与历史保留在本站。
+                      </p>
+                    </>
+                  )}
+                  {q && <p>清空输入后可切换。</p>}
+                  <button
+                    type="button"
+                    className={s.clearBtn}
+                    disabled={busy || !chats.length}
+                    onClick={() => {
+                      setChats([]);
+                      select(0);
+                    }}
+                  >
+                    <Trash2 />
+                    清空本页对话
+                  </button>
+                </div>
+              )}
+            </div>
+          </div>
+        </header>
+
+        <div
+          ref={scroll}
+          className={s.body}
+          onScroll={(e) => {
+            const b = e.currentTarget;
+            const distance = b.scrollHeight - b.scrollTop - b.clientHeight;
+            follow.current = distance < 60;
+            setShowScrollDown(Boolean(turns?.length) && distance > 120);
+          }}
+        >
+          {!turns ? (
+            <section className={s.welcome}>
+              <span className={s.logo}>
+                <BciLogo />
+              </span>
+              <strong>HenuBCI 实验室助手</strong>
+              <h1>今天想查点什么？</h1>
+              <p>查课表、看任务，或找个大家都有空的时间开组会。</p>
+              <div className={s.prompts}>
+                {prompts.map(([text, Icon]) => (
+                  <button
+                    type="button"
+                    key={text}
+                    disabled={busy}
+                    onClick={() => {
+                      setModel(false);
+                      void send(text, false);
+                    }}
+                  >
+                    <Icon />
+                    <span>{text}</span>
+                    <ArrowUpRight className={s.promptArrow} />
+                  </button>
+                ))}
+              </div>
+              <h2>我的常用查询</h2>
+              <div className={s.chips}>
+                {chips.map(([text, Icon]) => (
+                  <button
+                    type="button"
+                    key={text}
+                    disabled={busy}
+                    onClick={() => {
+                      setModel(false);
+                      void send(text, false);
+                    }}
+                  >
+                    <Icon />
+                    {text}
+                  </button>
+                ))}
+              </div>
+            </section>
+          ) : (
+            <div className={s.messages} aria-live="polite">
+              {turns.map((turn, i) => (
+                <ChatTurn
+                  key={active + "-" + i + "-" + turn.q.slice(0, 30)}
+                  turn={turn}
+                  busy={busy}
+                  retry={
+                    !busy && i === turns.length - 1 && model === turn.model
+                      ? () => void send(turn.q, turn.model, true)
+                      : undefined
+                  }
+                  onEdit={
+                    !busy
+                      ? (nextQ) => {
+                          setModel(turn.model);
+                          void send(
+                            nextQ,
+                            turn.model,
+                            false,
+                            turns.slice(0, i),
+                          );
+                        }
+                      : undefined
+                  }
+                  onFollowUp={
+                    !busy
+                      ? (nextQ) => {
+                          setModel(false);
+                          void send(nextQ, false);
+                        }
+                      : undefined
+                  }
+                />
+              ))}
+            </div>
+          )}
+        </div>
+
+        {showScrollDown && (
+          <button
+            type="button"
+            className={s.scrollBottom}
+            title="回到底部"
+            aria-label="回到底部"
+            onClick={scrollToBottom}
+          >
+            <ArrowDown />
+          </button>
+        )}
+
+        <form
+          className={s.compose}
+          onSubmit={(e) => {
+            e.preventDefault();
+            void send(q);
+          }}
+        >
+          {notice && (
+            <small className={s.composeNotice} role="alert">
+              {notice}
+            </small>
+          )}
+          <textarea
+            ref={input}
+            aria-label="提问"
+            rows={2}
+            value={q}
+            maxLength={2000}
+            placeholder={
+              model
+                ? "向外部模型提问，请勿输入隐私信息"
+                : smart
+                  ? "仅发送本次问题给模型选工具，数据保留在本站…"
+                  : "问问今天的课表、明天的上课地点、任务或共同空闲…"
+            }
+            onChange={(e) => setQ(e.target.value)}
+            onKeyDown={(e) => {
+              if (
+                e.key === "Enter" &&
+                !e.shiftKey &&
+                !e.nativeEvent.isComposing
+              ) {
+                e.preventDefault();
+                void send(q);
+              }
+            }}
+          />
+          <div className={s.actions}>
+            {model && (
+              <>
+                <input
+                  hidden
+                  ref={file}
+                  type="file"
+                  accept=".txt,.md"
+                  onChange={async (e) => {
+                    const f = e.target.files?.[0];
+                    e.target.value = "";
+                    if (!f) return;
+                    if (f.size > 8000 || !/[.](txt|md)$/i.test(f.name))
+                      return setNotice(
+                        "请选择 2000 字以内的 TXT 或 Markdown 文本。",
+                      );
+                    try {
+                      const text = await f.text();
+                      if (
+                        file.current !== e.target ||
+                        input.current?.value !== q ||
+                        controller.current
+                      )
+                        return;
+                      if ((q + text).length > 2000)
+                        return setNotice("文本和问题合计不能超过 2000 字。");
+                      setQ(q + text);
+                      setNotice("");
+                    } catch {
+                      setNotice("无法读取，请粘贴文本。");
+                    }
+                  }}
+                />
+                <button
+                  type="button"
+                  title="导入文本"
+                  disabled={busy}
+                  onClick={() => file.current?.click()}
+                >
+                  <Paperclip />
+                </button>
+              </>
+            )}
+
+            <div data-popup="">
+              <button
+                type="button"
+                className={s.modePill}
+                data-active-mode={currentMode}
+                disabled={busy}
+                aria-expanded={panel === "queryMode"}
+                onClick={() => toggle("queryMode")}
+                title="切换问答模式"
+              >
+                {currentMode === "local" && <Database />}
+                {currentMode === "smart" && <Sparkles />}
+                {currentMode === "model" && <Bot />}
+                <span>
+                  {currentMode === "local"
+                    ? "仅查实验室"
+                    : currentMode === "smart"
+                      ? "智能选工具"
+                      : "通用问答"}
+                </span>
+                <ChevronDown size={14} />
+              </button>
+              {panel === "queryMode" && (
+                <div className={`${s.pop} ${s.modePop}`}>
+                  <button
+                    type="button"
+                    className={s.modeOption}
+                    onClick={() => applyMode("local")}
+                  >
+                    <Database />
+                    <div>
+                      <strong>仅查实验室</strong>
+                      <small>本地只读查课表、任务与小组，数据不出站</small>
+                    </div>
+                    {currentMode === "local" && <Check />}
+                  </button>
+                  <button
+                    type="button"
+                    className={s.modeOption}
+                    disabled={!modelEnabled}
+                    onClick={() => applyMode("smart")}
+                  >
+                    <Sparkles />
+                    <div>
+                      <strong>智能选工具</strong>
+                      <small>
+                        {modelEnabled
+                          ? "仅用模型判断查哪项，结果保留在本站"
+                          : "站点未配置模型"}
+                      </small>
+                    </div>
+                    {currentMode === "smart" && <Check />}
+                  </button>
+                  <button
+                    type="button"
+                    className={s.modeOption}
+                    disabled={!modelEnabled}
+                    onClick={() => applyMode("model")}
+                  >
+                    <Bot />
+                    <div>
+                      <strong>通用问答</strong>
+                      <small>
+                        {modelEnabled
+                          ? "接入通用模型自由问答，不含实验室数据"
+                          : "站点未配置模型"}
+                      </small>
+                    </div>
+                    {currentMode === "model" && <Check />}
+                  </button>
+                </div>
+              )}
+            </div>
+
+            <div data-popup="">
+              <button
+                type="button"
+                className={s.detailPill}
+                disabled={busy}
+                aria-expanded={panel === "mode"}
+                onClick={() => toggle("mode")}
+                title="切换输出详略"
+              >
+                <span>{detail ? "专业" : "快速"}</span>
+                <ChevronDown size={14} />
+              </button>
+              {panel === "mode" && (
+                <div className={`${s.pop} ${s.modePop}`}>
+                  {["快速", "专业"].map((label, i) => (
+                    <button
+                      type="button"
+                      key={label}
+                      className={s.modeOption}
+                      onClick={() => {
+                        setDetail(!!i);
+                        setPanel("");
+                      }}
+                    >
+                      <div>
+                        <strong>{label}</strong>
+                        <small>
+                          {model
+                            ? i
+                              ? "分步详细解释"
+                              : "简明扼要回答"
+                            : i
+                              ? "含时间、教师与完整截止日期"
+                              : "精简课程地点与任务标题"}
+                        </small>
+                      </div>
+                      {!!i === detail && <Check />}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+
+            {busy ? (
+              <button
+                className={`${s.send} ${s.stop}`}
+                type="button"
+                title="停止生成"
+                aria-label="停止生成"
+                onClick={() => controller.current?.abort()}
+              >
+                <Square fill="currentColor" />
+              </button>
+            ) : (
+              <button
+                type="submit"
+                className={s.send}
+                disabled={!q.trim() || busy}
+                title="发送"
+                aria-label="发送"
+              >
+                <ArrowUp />
+              </button>
+            )}
+          </div>
+        </form>
+      </main>
+    </div>
+  );
+}

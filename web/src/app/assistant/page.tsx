@@ -1,0 +1,15 @@
+import { redirect } from "next/navigation";
+import { getCurrentMember } from "@/lib/server-auth";
+import { modelConfig } from "@/lib/assistant-model";
+import Assistant from "./assistant";
+export const metadata = { title: "AI 助手 · HenuBCI" };
+export default async function Page() {
+  const member = await getCurrentMember();
+  if (!member) redirect("/login?next=/assistant");
+  return (
+    <Assistant
+      key={member.studentId}
+      modelEnabled={Boolean(modelConfig(process.env))}
+    />
+  );
+}
