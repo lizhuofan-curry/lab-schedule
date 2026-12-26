@@ -1,5 +1,5 @@
-import { identify, operate, query } from "@/lib/mcp-operations";
-import { readInput, taskError } from "@/lib/task-http";
+import { identify, operate, operationError, query } from "@/lib/mcp-operations";
+import { readInput } from "@/lib/task-http";
 
 export async function POST(request: Request) {
   try {
@@ -10,6 +10,6 @@ export async function POST(request: Request) {
       { headers: { "Cache-Control": "no-store" } },
     );
   } catch (e) {
-    return taskError(e);
+    return operationError(e);
   }
 }

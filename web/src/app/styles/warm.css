@@ -1,0 +1,72 @@
+/* 共享的暖色纸面。保留课程分类色和成功、警告、危险等语义色。 */
+html[data-theme="warm"] {
+  --ink: #221f19;
+  --ink-soft: #635d52;
+  --forest: #79540e;
+  --forest-2: #684508;
+  --paper: #f6f4ed;
+  --panel: #fffefb;
+  --surface-soft: #f1eee4;
+  --line: #dfdcd2;
+  --line-dark: #c7c2b5;
+  --rust: #aa7115;
+  --blue: #405e83;
+  --green-pale: #fff1c8;
+  --logo-left: #241f17;
+  --logo-right: #926614;
+  --highlight: #ffe49b;
+  --highlight-ink: #352604;
+  --course-1-bg: #fff2cc;
+  --course-1-accent: #bf9024;
+}
+
+html[data-theme="warm"] body { background: var(--paper); }
+html[data-theme="warm"] :is(.sidebar, .mobile-header, .mobile-bottom-nav, .auth-form-side) {
+  background: #fcfbf7;
+  border-color: var(--line);
+  color: var(--ink);
+}
+html[data-theme="warm"] :is(.brand-mark, .stat-card, .panel, .week-switcher, .dialog, .task-panel) {
+  border-color: var(--line);
+  box-shadow: 0 2px 4px #43371505;
+}
+html[data-theme="warm"] .brand-mark { background: #fff1be; border: 1px solid #ead49a; }
+html[data-theme="warm"] :is(.nav-item, .brand small, .page-header p, .current-user small, .mobile-bottom-nav a) { color: var(--ink-soft); }
+html[data-theme="warm"] :is(.nav-item:hover, .member-row:hover, .grade-filter, .segmented, .schedule-day, .schedule-corner, .period-label) {
+  background: var(--surface-soft);
+  color: var(--ink);
+}
+html[data-theme="warm"] :is(.nav-item.active, .mobile-bottom-nav a.active, .member-row.selected, .avatar, .button.primary, .schedule-day.today) {
+  background: var(--highlight);
+  border-color: #ebcd7b;
+  color: var(--highlight-ink);
+  box-shadow: none;
+}
+html[data-theme="warm"] .button.primary:hover { background: #f9d475; }
+html[data-theme="warm"] .schedule-cell.today-column { background: #fffaf0; }
+html[data-theme="warm"] :is(.callout, .auth-story) { color: var(--ink); background: var(--paper); }
+html[data-theme="warm"] .callout { background: var(--green-pale); }
+html[data-theme="warm"] :is(.callout, .auth-story)::after { display: none; }
+html[data-theme="warm"] .story-copy h1 { font-weight: 750; font-size: clamp(32px, 3.65vw, 62px); line-height: 1.28; font-family: inherit; letter-spacing: -.03em; }
+html[data-theme="warm"] :is(.story-copy p, .back-link, .register-notes p, .mini-board small, .callout p) { color: var(--ink-soft); }
+html[data-theme="warm"] :is(.mini-board-title strong, .eyebrow.light) { color: var(--forest); }
+html[data-theme="warm"] .mini-board { background: var(--panel); border-color: var(--line); }
+html[data-theme="warm"] .mini-grid i:not(.busy) { background: var(--surface-soft); }
+html[data-theme="warm"] .mini-grid i.busy { background: var(--highlight); }
+html[data-theme="warm"] :focus-visible { outline-color: #956508; }
+@media (max-width: 800px) {
+  html[data-theme="warm"] .auth-story { min-height: auto; padding: 18px 22px 24px; }
+  html[data-theme="warm"] .auth-brand .brand-mark { width: 34px; height: 34px; }
+  html[data-theme="warm"] .auth-brand .bci-logo { width: 28px; height: 28px; }
+  html[data-theme="warm"] .story-copy { margin: 28px 0 0; }
+  html[data-theme="warm"] .story-copy h1 { font-size: 28px; margin: 6px 0 10px; }
+  html[data-theme="warm"] .story-copy p { font-size: 14px; }
+  html[data-theme="warm"] .mini-board { display: none; }
+  html[data-theme="warm"] .auth-form-side { padding-block: 26px; }
+}
+@media (max-width: 390px) {
+  .compact-theme-switcher .theme-options { gap: 0; padding: 2px; }
+  .compact-theme-switcher .theme-option { width: 29px; padding: 5px; }
+}
+html[data-theme="warm"] .schedule-day small { color: var(--ink-soft); }
+html[data-theme="warm"] .schedule-day.today small { color: var(--highlight-ink); }

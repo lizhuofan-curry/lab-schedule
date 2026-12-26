@@ -1,0 +1,12 @@
+# Optional. Layer after compose.connect.yaml. Enables the website's task
+# and chat features too. Use a dedicated 32-byte lower-case hex secret.
+services:
+  app:
+    environment:
+      MCP_TASK_WRITES: "1"
+      MCP_CHAT_CREATE: "1"
+      MCP_REMOTE_CHAT_SECRET: ${MCP_REMOTE_CHAT_SECRET:?需要独立的远程对话密钥}
+  gateway:
+    environment:
+      MCP_GATEWAY_CHAT: "1"
+      MCP_REMOTE_CHAT_SECRET: ${MCP_REMOTE_CHAT_SECRET:?需要独立的远程对话密钥}

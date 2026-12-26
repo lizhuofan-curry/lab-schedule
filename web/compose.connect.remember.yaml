@@ -1,0 +1,13 @@
+# Optional single-gateway read-only OAuth persistence. Pre-create a dedicated
+# private directory owned by 65532:65532 (0700). Keep it outside the source tree.
+services:
+  gateway:
+    environment:
+      MCP_OAUTH_STORE: /state/grants.sqlite3
+      MCP_OAUTH_STORE_KEY: ${MCP_OAUTH_STORE_KEY:?需要独立的只读连接加密密钥}
+    volumes:
+      - type: bind
+        source: ${MCP_OAUTH_DIR:?需要预先创建私有授权目录}
+        target: /state
+        bind:
+          create_host_path: false

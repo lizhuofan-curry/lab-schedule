@@ -81,7 +81,7 @@ export function DashboardView({ semester, periods, members, courses, statusCours
   }, [clock.date, router, statusDate]);
 
   return <AppShell currentUser={currentUser} guest={guest}>
-    <PageHeader eyebrow={guest ? "游客只读访问" : `你好，${currentUser.name}`} title="课表总览" description={guest ? "你可以查看成员课表与空闲时间；注册后才能维护自己的课表。" : "这里显示数据库中的真实成员和课表，新增或修改课程后会同步更新。"} actions={<div className="dashboard-header-actions"><LiveClock initialTime={currentTimeIso} periods={periods} onBoundary={setNow} /><WeekSwitcher week={week} weekCount={semester.weekCount} semesterName={semester.name} onChange={(next) => router.push(`/dashboard?week=${next}`)} /></div>} />
+    <PageHeader eyebrow={guest ? "游客只读访问" : `你好，${currentUser.name}`} title="课表总览" description={guest ? "可查看课表与空闲时间。注册后可以维护自己的课表。" : "选择成员和周次，查看课程安排。"} actions={<div className="dashboard-header-actions"><LiveClock initialTime={currentTimeIso} periods={periods} onBoundary={setNow} /><WeekSwitcher week={week} weekCount={semester.weekCount} semesterName={semester.name} onChange={(next) => router.push(`/dashboard?week=${next}`)} /></div>} />
     <section className="stat-grid">
       <article className="stat-card"><div className="stat-icon green"><Users size={20} /></div><div><span>实验室成员</span><strong>{totalMembers}</strong><small>{guest ? "只读访问" : `${stats.registered} 人已注册`}</small></div></article>
       <article className="stat-card"><div className="stat-icon rust"><UserCheck size={20} /></div><div><span>今天全天无课</span><strong>{stats.todayInSemester ? stats.todayFree : "—"}</strong><small>{stats.todayInSemester ? "按今天实际生效课程统计" : "当前日期不在本学期"}</small></div></article>
@@ -89,7 +89,7 @@ export function DashboardView({ semester, periods, members, courses, statusCours
     </section>
     <div className="dashboard-layout">
       <section className="panel member-panel">
-        <div className="panel-heading"><div><span className="eyebrow">真实成员目录</span><h2>选择一位同学</h2></div><span className="count-badge">{filtered.length} 人</span></div>
+        <div className="panel-heading"><div><span className="eyebrow">实验室成员</span><h2>选择一位同学</h2></div><span className="count-badge">{filtered.length} 人</span></div>
         <label className="search-box"><Search size={17} /><input value={query} onChange={(event) => setQuery(event.target.value)} placeholder="搜索姓名或学号" /></label>
         <div className="grade-filter" role="group" aria-label="按年级筛选">
           {(["all", "sophomore", "junior", "postgraduate"] as const).map((value) => <button key={value} type="button" className={grade === value ? "active" : ""} onClick={() => setGrade(value)}>{value === "all" ? "全部" : memberGradeLabels[value]}</button>)}
@@ -104,7 +104,7 @@ export function DashboardView({ semester, periods, members, courses, statusCours
         <ScheduleBoard courses={selectedCourses} week={week} periods={periods} semesterStartDate={semester.startDate} compact onCourseClick={setDetailCourse} />
       </section>
     </div>
-    <section className="callout"><div><span className="eyebrow light">需要安排多人会议？</span><h2>一次找到所有人的共同空闲</h2><p>系统会从数据库读取所选成员在指定日期真正生效的课程。</p></div><Link href="/availability" className="button light">开始查询 <ArrowRight size={17} /></Link></section>
+    <section className="callout"><div><span className="eyebrow light">需要安排多人会议？</span><h2>一次找到所有人的共同空闲</h2><p>选好成员和日期，找一段大家都没课的时间。</p></div><Link href="/availability" className="button light">开始查询 <ArrowRight size={17} /></Link></section>
     <CourseDetailDialog course={detailCourse} periods={periods} memberName={selectedMember?.name} onClose={() => setDetailCourse(null)} />
   </AppShell>;
 }
