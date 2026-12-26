@@ -298,7 +298,7 @@ export function buildTasksCardMeta(params: {
         ? items.length
           ? `${periodLabel ?? "所选周期"}内你参与执行的已完成轮次共 ${items.length}${truncated ? "+" : ""} 项。`
           : `${periodLabel ?? "所选周期"}内暂无你参与执行的已完成轮次。`
-        : items.length
+        : periodLabel ? periodLabel + "的进行中任务共 " + items.length + (truncated ? "+" : "") + " 项。" : items.length
           ? `你当前参与执行的进行中任务共 ${items.length}${truncated ? "+" : ""} 项。`
           : "当前没有你参与执行的进行中任务。";
 

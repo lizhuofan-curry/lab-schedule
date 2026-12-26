@@ -8,7 +8,13 @@ export const metadata: Metadata = {
   applicationName: "HenuBCI",
   manifest: "/manifest.webmanifest",
   appleWebApp: { capable: true, title: "HenuBCI", statusBarStyle: "default" },
-  icons: { apple: { url: "/pwa/apple-touch-icon.png", sizes: "180x180", type: "image/png" } },
+  icons: {
+    icon: [
+      { url: "/favicon.ico", type: "image/x-icon", sizes: "16x16 32x32 48x48" },
+      { url: "/icon.svg", type: "image/svg+xml", sizes: "any" },
+    ],
+    apple: { url: "/pwa/apple-touch-icon.png", sizes: "180x180", type: "image/png" },
+  },
   title: "HenuBCI",
   description: "BCI实验室成员课表与共同空闲时间查询",
 };

@@ -1198,8 +1198,11 @@
 .draftGrid {
   margin: 0;
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(max(180px, 40%), 100%), 1fr));
   gap: 8px;
+}
+.draftRow:last-child:nth-child(odd), .draftRow[data-wide="true"] {
+  grid-column: 1 / -1;
 }
 .draftRow {
   padding: 9px 11px;
@@ -1309,6 +1312,7 @@
 .draftResultText {
   flex: 1;
   min-width: 160px;
+  overflow-wrap: anywhere;
 }
 .draftResultLink {
   font-size: 12.5px;
@@ -1781,12 +1785,23 @@
 .response .card { border-radius: 18px; box-shadow: var(--card-shadow, 0 5px 16px #00000008); }
 .response .cardHead, .response .followUps, .response .cardFoot { background: var(--panel); }
 .response .followBtn { border-radius: 8px !important; padding: 7px 11px; font-size: 13px; }
-.response > .followBtn { display: inline-flex; margin: 6px 6px 0 0; }
+.response > .followBtn {
+  display: inline-flex;
+  max-width: 100%;
+  margin: 6px 6px 0 0;
+  white-space: normal;
+  text-align: left;
+  overflow-wrap: anywhere;
+}
 .response .followLabel { display: none; }
 .response .cardHead h3 { font-size: 16px; }
 @media (max-width: 600px) {
   .response { padding-left: 0; }
   .roleHead { width: 27px; height: 27px; }
+  /* A receipt starts directly with its card, without a lead beside the avatar. */
+  .roleHead:has(+ .card) { clip-path: inset(50%); width: 1px; height: 1px; overflow: hidden; }
+  .draftWrap .draftGrid { grid-template-columns: minmax(0, 1fr); }
+  .cardHead:has(+ .cardBody .draftWrap) .cardHeadRight { width: auto; }
   .response > .lead, .response > .thinking, .response > .answer:first-of-type { padding-left: 35px; min-height: 30px; }
   .response > .errorText:first-of-type { padding-left: 35px; }
   .response .cardHead h3 { font-size: 14px; }

@@ -1,5 +1,16 @@
 import { z } from "zod";
+import { changeRequest } from "./assistant-plan.ts";
 import type { modelConfig } from "./assistant-model.ts";
+
+// Use one policy for quota reservation and dispatch. Clarifications about
+// write recipients and rejected actions must stay on the site.
+export function maySelectReadTool(kind: string, question = "") {
+  if (["write", "clarify", "connect", "graph"].includes(kind)) return false;
+  // Unlike local parsing, inspect the whole outgoing prompt, including titles
+  // and text after a colon. A question about a write can be answered locally.
+  const whole = question.replace(/[「」『』“”"《》：:\s]/gu, "");
+  return changeRequest(whole) === "none";
+}
 
 const prefixes = {
   courses: "个人课表",

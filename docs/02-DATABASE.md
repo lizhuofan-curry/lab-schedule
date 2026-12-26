@@ -176,4 +176,6 @@ Umami使用独立PostgreSQL服务、数据库`umami`及`umami_data`数据卷，�
 
 - 字段：`id`（`serial` 主键）、`student_id`（外键 `students.id`，`ON DELETE CASCADE`）、`kind`（`varchar(32)`，CHECK 仅允许 `create_task`/`create_work`/`mark_notifications_read`）、`status`（`varchar(16)` 默认 `'pending'`，CHECK 仅允许 `pending`/`confirmed`/`cancelled`/`expired`）、`payload`（`jsonb` 非空，保存待执行参数）、`summary`（`jsonb` 非空，保存前端预览字段）、`result_meta`（`jsonb` 可空，确认后保存回执摘要与跳转链接）、`expires_at`（`timestamptz` 非空，默认 15 分钟有效）、`confirmed_at`（`timestamptz` 可空）、`created_at`（`timestamptz` 非空）。
 - 索引：`(student_id, status, created_at)` 与 `(expires_at)`。
+- 任务草稿的 `payload` 保存目标组、各组可执行成员和合并去重的执行成员快照。确认时先取得任务关系锁，再按同一成员资格重查。名单变化或旧草稿缺少可核对快照时取消并写入原因 `targets_changed`。任务发布后继续遵循进行中轮次的成员同步规则。
+- 临时对话用 `summary.ephemeral=true` 标记草稿。到期后随新的助手提问分批清理，每批最多 100 条，跳过已加锁的行。清理包括临时草稿的回执，不影响已提交的业务数据和模型用量。无临时标志的旧草稿不参与清理。普通会话重新打开时按本人编号读取最新状态，已过期的待确认卡不再提供操作。
 - 事务与防重放边界：确认执行在单次 PostgreSQL 事务内对目标草稿行加 `FOR UPDATE` 行锁，核对归属 `student_id`、未过期且状态仍为 `pending`，校验可选微调字段后复用现有业务服务（`createTask`/`createWork`/通知已读事务）写入业务表，并将草稿原子更新为 `confirmed`，防止并发双击重复写入。取消仅更新草稿为 `cancelled`，不触碰任何业务表。

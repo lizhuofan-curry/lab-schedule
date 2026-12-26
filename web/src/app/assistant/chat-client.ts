@@ -5,6 +5,7 @@ import {
   type ActionDraftResult,
   type AssistantReply,
 } from "../../lib/assistant-card-types.ts";
+import { applyReceipt } from "../../lib/assistant-receipt.ts";
 
 export type AssistantUsage = {
   calls: number;
@@ -199,9 +200,63 @@ export class ActionDraftApiError extends Error {
   }
 }
 
+// An old stream or another browser tab can report a receipt after the user has
+// switched chats. Match by draft identity, never by the position in the chat.
+export function reconcileDraft(turns: Turn[], receipt: ActionDraftCard): Turn[] {
+  if (receipt.status === "pending") return turns;
+  return turns.map((turn) => {
+    const card = turn.reply.card;
+    if (card?.kind !== "action_draft" || card.draftId !== receipt.draftId ||
+        card.actionKind !== receipt.actionKind || card.status !== "pending") return turn;
+    return { ...turn, reply: applyReceipt(turn.reply, receipt) };
+  });
+}
+
+export function keepReceipts(previous: Turn[], current: Turn[]): Turn[] {
+  const completed = new Map<number, ActionDraftCard>();
+  for (const turn of current) {
+    const card = turn.reply.card;
+    if (card?.kind === "action_draft" && card.status !== "pending") {
+      completed.set(card.draftId, card);
+    }
+  }
+  if (!completed.size) return previous;
+  return previous.map((turn) => {
+    const card = turn.reply.card;
+    if (card?.kind !== "action_draft" || card.status !== "pending") return turn;
+    const latest = completed.get(card.draftId);
+    return latest?.actionKind === card.actionKind
+      ? { ...turn, reply: applyReceipt(turn.reply, latest) }
+      : turn;
+  });
+}
+
+function matchesDraft(value: unknown, id: number): value is ActionDraftCard {
+  return isAssistantCard(value) && value.kind === "action_draft" &&
+    value.draftId === id && ["pending", "confirmed", "cancelled", "expired"].includes(value.status) &&
+    (value.status !== "confirmed" || typeof value.result?.summary === "string");
+}
+
+export async function fetchActionDraft(draftId: number): Promise<ActionDraftCard> {
+  const res = await fetch(`/api/assistant/actions/${draftId}`, {
+    cache: "no-store",
+    redirect: "error",
+    signal: AbortSignal.timeout(8000),
+  });
+  const data = await res.json().catch(() => null);
+  if (!res.ok || !matchesDraft(data?.card, draftId)) {
+    throw new ActionDraftApiError(res.status, res.status === 401
+      ? "登录已失效，请重新登录后核对结果。"
+      : res.status === 404
+        ? "找不到这份草稿，请到对应的业务页面核对结果。"
+        : "暂时无法核对结果，请恢复网络后再查询。");
+  }
+  return data.card;
+}
+
 export async function confirmActionDraft(
   draftId: number,
-  edits?: ActionDraftEditable & { deadlineDate?: string | null },
+  edits?: ActionDraftEditable,
 ): Promise<{
   status: "confirmed";
   card: ActionDraftCard;
@@ -209,6 +264,7 @@ export async function confirmActionDraft(
 }> {
   const res = await fetch(`/api/assistant/actions/${draftId}/confirm`, {
     method: "POST",
+    signal: AbortSignal.timeout(15000),
     cache: "no-store",
     redirect: "error",
     headers: { "Content-Type": "application/json" },
@@ -220,7 +276,7 @@ export async function confirmActionDraft(
     result?: ActionDraftResult;
     error?: string;
   };
-  if (!res.ok || !data.card || !data.result) {
+  if (!res.ok || !matchesDraft(data?.card, draftId) || data.card.status !== "confirmed" || !data.result) {
     const fallback =
       res.status === 410
         ? "操作草稿已超过 15 分钟有效期，请重新发起。"
@@ -231,7 +287,7 @@ export async function confirmActionDraft(
             : res.status === 401
               ? "登录已失效，请刷新页面后重试。"
               : "执行失败，请检查内容后重试。";
-    throw new ActionDraftApiError(res.status, data.error || fallback);
+    throw new ActionDraftApiError(res.status, data?.error || fallback);
   }
   return { status: "confirmed", card: data.card, result: data.result };
 }
@@ -241,6 +297,7 @@ export async function cancelActionDraft(
 ): Promise<{ status: "cancelled"; card: ActionDraftCard }> {
   const res = await fetch(`/api/assistant/actions/${draftId}/cancel`, {
     method: "POST",
+    signal: AbortSignal.timeout(15000),
     cache: "no-store",
     redirect: "error",
   });
@@ -249,14 +306,14 @@ export async function cancelActionDraft(
     card?: ActionDraftCard;
     error?: string;
   };
-  if (!res.ok || !data.card) {
+  if (!res.ok || !matchesDraft(data?.card, draftId) || data.card.status !== "cancelled") {
     const fallback =
       res.status === 409
         ? "该操作草稿已处理。"
         : res.status === 401
           ? "登录已失效，请刷新页面后重试。"
           : "取消失败，请稍后重试。";
-    throw new ActionDraftApiError(res.status, data.error || fallback);
+    throw new ActionDraftApiError(res.status, data?.error || fallback);
   }
   return { status: "cancelled", card: data.card };
 }

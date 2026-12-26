@@ -40,6 +40,8 @@ import {
   historyFor,
   fetchConversations,
   fetchConversationTurns,
+  keepReceipts,
+  reconcileDraft,
   updateConversation,
   deleteConversation,
   type AssistantUsage,
@@ -277,7 +279,9 @@ export default function Assistant({
 
     if (id > 0) {
       const target = chats.find((c) => c.id === id);
-      if (target && target.persisted && !target.loaded) {
+      if (target?.persisted && (!target.loaded || target.turns.some(
+        (t) => t.reply.card?.kind === "action_draft" && t.reply.card.status === "pending",
+      ))) {
         setLoadingChat(true);
         fetchConversationTurns(id)
           .then((data) => {
@@ -289,7 +293,7 @@ export default function Assistant({
                       ...c,
                       title: data.conversation.title,
                       pinned: data.conversation.pinned,
-                      turns: data.turns,
+                      turns: keepReceipts(data.turns, c.turns),
                       loaded: true,
                       persisted: true,
                     }
@@ -315,35 +319,25 @@ export default function Assistant({
 
   function handleChangeChat(nextChat: Chat) {
     const prev = chats.find((c) => c.id === nextChat.id);
-    setChats((old) => old.map((c) => (c.id === nextChat.id ? nextChat : c)));
+    if (!prev) return;
+    const patch: Pick<Chat, "title" | "pinned"> = {};
+    if (prev.title !== nextChat.title && nextChat.title) patch.title = nextChat.title;
+    if (Boolean(prev.pinned) !== Boolean(nextChat.pinned)) patch.pinned = Boolean(nextChat.pinned);
+    if (!Object.keys(patch).length) return;
+    setChats(old => old.map(c => c.id === nextChat.id ? { ...c, ...patch } : c));
     if (nextChat.persisted && nextChat.id > 0) {
-      const patch: { title?: string; pinned?: boolean } = {};
-      if (prev?.title !== nextChat.title && nextChat.title) {
-        patch.title = nextChat.title;
+      // Roll back only the edited metadata. A receipt can arrive during the PATCH.
+      function settle(value: Pick<Chat, "title" | "pinned">) {
+        setChats(old => old.map(c => c.id !== nextChat.id ? c : {
+          ...c,
+          title: patch.title !== undefined && c.title === patch.title ? value.title : c.title,
+          pinned: patch.pinned !== undefined && c.pinned === patch.pinned ? value.pinned : c.pinned,
+        }));
       }
-      if (Boolean(prev?.pinned) !== Boolean(nextChat.pinned)) {
-        patch.pinned = Boolean(nextChat.pinned);
-      }
-      if (Object.keys(patch).length > 0) {
-        updateConversation(nextChat.id, patch)
-          .then((saved) => {
-            setChats((old) =>
-              old.map((c) =>
-                c.id === nextChat.id
-                  ? { ...c, title: saved.title, pinned: saved.pinned }
-                  : c,
-              ),
-            );
-          })
-          .catch(() => {
-            if (prev) {
-              setChats((old) =>
-                old.map((c) => (c.id === prev.id ? prev : c)),
-              );
-            }
-            setNotice("保存会话更改失败，请稍后重试。");
-          });
-      }
+      updateConversation(nextChat.id, patch).then(settle).catch(() => {
+        settle(prev);
+        setNotice("保存会话更改失败，请稍后重试。");
+      });
     }
   }
 
@@ -439,7 +433,7 @@ export default function Assistant({
           status,
           error,
         };
-        setEphemeralTurns([...previous, turn].slice(-40));
+        setEphemeralTurns((old) => [...keepReceipts(previous, old), turn].slice(-40));
       };
       saveEphemeral("pending");
       try {
@@ -495,7 +489,7 @@ export default function Assistant({
           pinned: existing?.pinned ?? false,
           loaded: true,
           persisted: currentPersisted,
-          turns: [...previous, turn].slice(-40),
+          turns: [...keepReceipts(previous, existing?.turns ?? []), turn].slice(-40),
         };
         return [updated, ...rest].slice(0, 50);
       });
@@ -896,7 +890,10 @@ export default function Assistant({
           {ephemeral && (
             <div className={s.ephemeralBanner} role="status">
               <EyeOff />
-              <span>当前为临时对话，不会保存到云端历史，刷新后清空。</span>
+              <span>
+                临时对话不保存到历史，刷新后清空。
+                {writesEnabled && "操作草稿暂存 15 分钟，过期后随提问清理。已确认的操作会保留。"}
+              </span>
               <button
                 type="button"
                 disabled={busy}
@@ -975,12 +972,12 @@ export default function Assistant({
                   turn={turn}
                   busy={busy}
                   retry={
-                    !busy && i === turns.length - 1 && model === turn.model
+                    !busy && i === turns.length - 1 && model === turn.model && turn.reply.card?.kind !== "action_draft"
                       ? () => void send(turn.q, turn.model, true)
                       : undefined
                   }
                   onEdit={
-                    !busy
+                    !busy && turn.reply.card?.kind !== "action_draft"
                       ? (nextQ) => {
                           setModel(turn.model);
                           void send(
@@ -1000,29 +997,14 @@ export default function Assistant({
                       : undefined
                   }
                   onCardUpdate={(nextCard) => {
+                    if (nextCard.kind !== "action_draft") return;
                     if (ephemeral) {
-                      setEphemeralTurns((old) =>
-                        old.map((t, idx) =>
-                          idx === i
-                            ? { ...t, reply: { ...t.reply, card: nextCard } }
-                            : t,
-                        ),
-                      );
+                      setEphemeralTurns((old) => reconcileDraft(old, nextCard));
                     } else {
                       setChats((old) =>
                         old.map((c) =>
                           c.id === active
-                            ? {
-                                ...c,
-                                turns: c.turns.map((t, idx) =>
-                                  idx === i
-                                    ? {
-                                        ...t,
-                                        reply: { ...t.reply, card: nextCard },
-                                      }
-                                    : t,
-                                ),
-                              }
+                            ? { ...c, turns: reconcileDraft(c.turns, nextCard) }
                             : c,
                         ),
                       );

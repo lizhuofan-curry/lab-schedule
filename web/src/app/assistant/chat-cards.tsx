@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   ArrowUpRight,
   Bell,
@@ -38,6 +38,7 @@ import {
   ActionDraftApiError,
   cancelActionDraft,
   confirmActionDraft,
+  fetchActionDraft,
 } from "./chat-client";
 import s from "./assistant.module.css";
 
@@ -380,6 +381,9 @@ function ActionDraftBody({
     null,
   );
   const [err, setErr] = useState("");
+  const [uncertain, setUncertain] = useState(false);
+  const [checking, setChecking] = useState(false);
+  const requestPending = useRef(false);
   const [title, setTitle] = useState(card.editable?.title ?? "");
   const [description, setDescription] = useState(
     card.editable?.description ?? "",
@@ -393,15 +397,63 @@ function ActionDraftBody({
 
   const isPending = card.status === "pending";
   const canEdit = isPending && Boolean(card.editable);
-  const locked = Boolean(disabled || submitting);
+  const readOnly = Boolean(disabled || submitting || uncertain);
+  const locked = readOnly || checking;
 
-  async function handleConfirm() {
-    if (locked || !isPending) return;
-    setSubmitting("confirm");
+  async function readBack(afterSubmit: boolean) {
+    if (!isPending || requestPending.current) return;
+    requestPending.current = true;
+    setChecking(true);
+    try {
+      const latest = await fetchActionDraft(card.draftId);
+      if (latest.actionKind !== card.actionKind) throw new Error("Unexpected draft");
+      setUncertain(false);
+      if (latest.status !== "pending") {
+        setErr("");
+        setEditing(false);
+        onCardUpdate?.(latest);
+      } else if (afterSubmit || uncertain) {
+        setErr("服务器仍显示待确认。请核对本卡片的状态，避免重复新建。");
+      }
+    } catch (error) {
+      setUncertain(true);
+      setErr(error instanceof ActionDraftApiError
+        ? error.message
+        : "暂时无法核对结果。请恢复网络后点「核对结果」，不要重复提交。");
+    } finally {
+      requestPending.current = false;
+      setChecking(false);
+    }
+  }
+
+  const refreshVisible = useEffectEvent(() => {
+    if (document.visibilityState === "visible") void readBack(false);
+  });
+  useEffect(() => {
+    if (!isPending) return;
+    const refresh = () => refreshVisible();
+    const expiry = window.setTimeout(refresh, Math.max(0, Date.parse(card.expiresAt) - Date.now()) + 300);
+    const interval = window.setInterval(refresh, 30000);
+    window.addEventListener("focus", refresh);
+    window.addEventListener("online", refresh);
+    document.addEventListener("visibilitychange", refresh);
+    return () => {
+      window.clearTimeout(expiry);
+      window.clearInterval(interval);
+      window.removeEventListener("focus", refresh);
+      window.removeEventListener("online", refresh);
+      document.removeEventListener("visibilitychange", refresh);
+    };
+  }, [isPending, card.expiresAt]);
+
+  async function submit(action: "confirm" | "cancel") {
+    if (locked || !isPending || requestPending.current) return;
+    requestPending.current = true;
+    setSubmitting(action);
     setErr("");
     try {
-      let edits: (ActionDraftEditable & { deadlineDate?: string | null }) | undefined;
-      if (card.editable) {
+      let edits: ActionDraftEditable | undefined;
+      if (action === "confirm" && editing && card.editable) {
         edits = {};
         if (title.trim()) edits.title = title.trim();
         if (card.actionKind === "create_task") {
@@ -412,35 +464,22 @@ function ActionDraftBody({
           edits.status = workStatus;
         }
       }
-      const res = await confirmActionDraft(card.draftId, edits);
+      const res = action === "confirm"
+        ? await confirmActionDraft(card.draftId, edits)
+        : await cancelActionDraft(card.draftId);
+      if (res.card.actionKind !== card.actionKind) throw new Error("Unexpected draft");
       setEditing(false);
       onCardUpdate?.(res.card);
     } catch (e) {
-      if (e instanceof ActionDraftApiError) {
+      if (e instanceof ActionDraftApiError && [400, 401, 403, 415, 422].includes(e.status)) {
         setErr(e.message);
-        if (e.status === 410) {
-          setEditing(false);
-          onCardUpdate?.({ ...card, status: "expired", badge: "已过期" });
-        }
       } else {
-        setErr("执行失败，请稍后重试。");
+        // A server commit may have succeeded. Only GET is retried.
+        requestPending.current = false;
+        await readBack(true);
       }
     } finally {
-      setSubmitting(null);
-    }
-  }
-
-  async function handleCancel() {
-    if (locked || !isPending) return;
-    setSubmitting("cancel");
-    setErr("");
-    try {
-      const res = await cancelActionDraft(card.draftId);
-      setEditing(false);
-      onCardUpdate?.(res.card);
-    } catch (e) {
-      setErr(e instanceof ActionDraftApiError ? e.message : "取消失败，请稍后重试。");
-    } finally {
+      requestPending.current = false;
       setSubmitting(null);
     }
   }
@@ -450,7 +489,8 @@ function ActionDraftBody({
       {card.fields.length > 0 && (
         <dl className={s.draftGrid}>
           {card.fields.map((field, idx) => (
-            <div key={`${field.label}-${idx}`} className={s.draftRow}>
+            <div key={`${field.label}-${idx}`} className={s.draftRow}
+              data-wide={card.actionKind === "create_task" && idx === 2}>
               <dt>{field.label}</dt>
               <dd className={s.num}>{field.value}</dd>
             </div>
@@ -465,9 +505,9 @@ function ActionDraftBody({
             <input
               type="text"
               aria-label="标题"
-              maxLength={80}
+              maxLength={120}
               value={title}
-              disabled={locked}
+              disabled={readOnly}
               onChange={(e) => setTitle(e.target.value)}
             />
           </label>
@@ -478,7 +518,7 @@ function ActionDraftBody({
                 type="date"
                 aria-label="截止日期"
                 value={deadlineDate}
-                disabled={locked}
+                disabled={readOnly}
                 onChange={(e) => setDeadlineDate(e.target.value)}
               />
             </label>
@@ -489,7 +529,7 @@ function ActionDraftBody({
               <select
                 aria-label="状态"
                 value={workStatus}
-                disabled={locked}
+                disabled={readOnly}
                 onChange={(e) =>
                   setWorkStatus(
                     e.target.value as "active" | "completed" | "paused",
@@ -507,42 +547,57 @@ function ActionDraftBody({
             <textarea
               aria-label="说明"
               rows={2}
-              maxLength={500}
+              maxLength={20000}
               value={description}
-              disabled={locked}
+              disabled={readOnly}
               onChange={(e) => setDescription(e.target.value)}
             />
           </label>
         </div>
       )}
 
-      {isPending && (
+      {isPending && uncertain && (
+        <div className={s.draftActions}>
+          <button type="button" className={s.draftEditBtn} disabled={checking}
+            onClick={() => void readBack(false)}>{checking ? "核对中…" : "核对结果"}</button>
+        </div>
+      )}
+      {isPending && !uncertain && (
         <div className={s.draftActions}>
           <button
             type="button"
             className={s.draftConfirmBtn}
-            disabled={locked || (editing && card.editable !== undefined && !title.trim())}
-            onClick={() => void handleConfirm()}
+            disabled={locked || (editing && (!title.trim() || !description.trim()))}
+            onClick={() => void submit("confirm")}
           >
             <Check />
-            <span>{submitting === "confirm" ? "执行中…" : "确认执行"}</span>
+            <span>{checking ? "核对中…" : submitting === "confirm" ? "执行中…" : "确认执行"}</span>
           </button>
           {canEdit && (
             <button
               type="button"
               className={s.draftEditBtn}
               disabled={locked}
-              onClick={() => setEditing((prev) => !prev)}
+              onClick={() => {
+                if (editing) {
+                  setTitle(card.editable?.title ?? "");
+                  setDescription(card.editable?.description ?? "");
+                  setDeadlineDate(card.editable?.deadlineDate ?? "");
+                  setWorkStatus(card.editable?.status ?? "active");
+                  setErr("");
+                }
+                setEditing(!editing);
+              }}
             >
               <Pencil />
-              <span>{editing ? "收起编辑" : "修改内容"}</span>
+              <span>{editing ? "放弃修改" : "修改内容"}</span>
             </button>
           )}
           <button
             type="button"
             className={s.draftCancelBtn}
             disabled={locked}
-            onClick={() => void handleCancel()}
+            onClick={() => void submit("cancel")}
           >
             <X />
             <span>{submitting === "cancel" ? "取消中…" : "取消"}</span>
@@ -573,7 +628,7 @@ function ActionDraftBody({
         </div>
       )}
 
-      {err && (
+      {isPending && err && (
         <p className={s.draftError} role="alert">
           {err}
         </p>
@@ -623,13 +678,7 @@ export function AssistantCardView({
   onFollowUp?: (question: string) => void;
   onCardUpdate?: (nextCard: AssistantCard) => void;
 }) {
-  const [localDraft, setLocalDraft] = useState<ActionDraftCard | null>(null);
-  const effectiveCard =
-    card.kind === "action_draft" &&
-    localDraft &&
-    localDraft.draftId === card.draftId
-      ? localDraft
-      : card;
+  const effectiveCard = card;
 
   const isMutedDraft =
     effectiveCard.kind === "action_draft" &&
@@ -655,11 +704,10 @@ export function AssistantCardView({
         ? { text: effectiveCard.copyNotice, label: "复制通知" }
         : null;
 
-  const effectiveSourceNote =
-    sourceNote ||
-    (effectiveCard.kind === "action_draft"
-      ? "需本人确认后才会执行写入，草稿 15 分钟内有效。"
-      : undefined);
+  const effectiveSourceNote = effectiveCard.kind !== "action_draft" ? sourceNote :
+    effectiveCard.status === "pending"
+      ? sourceNote || "需本人确认后才会执行写入，草稿 15 分钟内有效。"
+      : undefined;
 
   return (
     <section
@@ -699,12 +747,10 @@ export function AssistantCardView({
         {effectiveCard.kind === "report" && <ReportBody card={effectiveCard} />}
         {effectiveCard.kind === "action_draft" && (
           <ActionDraftBody
+            key={effectiveCard.draftId}
             card={effectiveCard}
             disabled={disabled}
-            onCardUpdate={(nextCard) => {
-              setLocalDraft(nextCard);
-              onCardUpdate?.(nextCard);
-            }}
+            onCardUpdate={onCardUpdate}
           />
         )}
       </div>

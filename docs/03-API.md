@@ -246,7 +246,7 @@ Caddy仅将`/metrics/script.js`和`/metrics/api/send`代理到独立Umami服务�
 ```
 
 - 问题最长 2000 字符，`detail` 控制详细程度，`history` 最多六轮，每轮提供 `q` 和 `text`（长对话超出上下文预算时自动保留最近完整轮次，并将更早轮次压缩为紧凑摘要段）。默认仅在站内查询，写操作不执行。
-- `conversationId`（可选正整数）指定要追加的本人会话，传入他人或不存在编号返回 `404`。`ephemeral`（可选布尔，默认 `false`）开启临时对话时绝不写入数据库，也不返回 `conversationId` / `title`；非临时对话完成后自动创建（提取首问前 24 字作为标题）或追加消息。
+- `conversationId` 指定要追加的本人会话，传入他人或不存在编号返回 `404`。`ephemeral=true` 时不保存会话或消息，不返回 `conversationId` 和 `title`。临时操作草稿单独保存，15 分钟后失效，后续提问每次最多清理 100 份已到期的临时草稿。已确认的业务数据和用量统计仍会保留。普通对话完成后自动创建或追加消息。
 - `smart` 和 `model` 不能同时开启。智能选择只发当前问题和六个只读工具定义，模型只能选一个无参数工具，服务端查询，结果不回传模型。通用问答仅发送本次问题与前端筛选的通用问答上下文，不调用业务工具。
 - 独立的 `ASSISTANT_ENDPOINT` 指向 HTTPS Chat Completions 完整地址，凭据和模型使用 `ASSISTANT_API_KEY` 和 `ASSISTANT_MODEL`，可选 `ASSISTANT_PRO_MODEL`。不沿用其他服务密钥。未配置时站内查询仍可用。
 - 消息类型为增量正文 `delta`、站内链接 `href` 与 `label`、业务结构化元信息（仅非外部模型查询输出 `lead`/`card`/`followUps`/`sourceNote`）、持久化与配额元信息（`done` 前透传 `conversationId`/`title`/`usage`）、结束 `done` 或错误 `error`。客户端需处理流中断。登录失败 401，异源或跨站 `Sec-Fetch-Site` / `OPTIONS` 预检返回 403，参数不合法 400，格式不符 415，限流或冷却返回 429，模型未配置时通用问答返回 503。响应强制携带 `Cache-Control: private, no-store`、`X-Robots-Tag: noindex, nofollow` 与 `X-Content-Type-Options: nosniff`。
@@ -260,6 +260,16 @@ Caddy仅将`/metrics/script.js`和`/metrics/api/send`代理到独立Umami服务�
 | DELETE | `/api/assistant/conversations/:id` | 本人 + 同源 | 删除本人会话并级联删除消息，跨账号或不存在返回 `404` |
 
 ### 受控写操作确认闭环（v0.15.0，默认关闭）
+
+任务按完整姓名或组名匹配，重名时选择带内部编号的候选对象。未指定对象时预填本人。草稿列出执行成员、截止时间和交付方式。日期按北京时间当天结束计算。批量已读只覆盖生成草稿时最近的 50 条本人未读通知，返回实际更新数。
+
+确认需要 JSON 对象，无修改时传 `{}`。损坏的 JSON、空请求体、无效日期或不适用的字段返回 `400`。确认前重新核对成员和小组，发生变更或旧版缺少快照时取消该任务草稿并返回 `409`，需要重新选择对象。
+
+用户重新打开会话时，服务端按本人和草稿编号批量读取最新回执。待确认卡片到期、窗口恢复焦点、网络恢复或确认响应丢失时，客户端主动核对状态。无法核对时暂停该卡片的操作，仅允许再次查询，不自动重新提交。已取消和已过期的卡片无法执行。
+
+| 方法 | 路径 | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/api/assistant/actions/:id` | 本人 | 返回最新 `{card}`，使用 `private, no-store`。关闭写入后仍可读。无效编号返回 `400`，未登录、游客和已停用账号返回 `401`，跨账号、不存在或已清理返回 `404`。查询失败时不能据此判断业务是否已执行。 |
 
 仅当服务端显式配置 `ASSISTANT_WRITES_ENABLED=1` 时启用（默认 `0` 关闭，关闭时保持 0-token 写意图拦截，确认接口返回 `403`）。支持三类受控写操作：`create_task`（布置任务）、`create_work`（记录个人工作进展）、`mark_notifications_read`（批量标记本人未读通知已读，单次上限 50 条）；其他危险写操作（如删课、改他人记录）仍直接拒绝。命中受控写意图时，`POST /api/assistant` 不直接写业务表，而是创建 15 分钟有效的 `pending` 草稿并返回 `kind: "action_draft"` 交互式确认卡片。
 

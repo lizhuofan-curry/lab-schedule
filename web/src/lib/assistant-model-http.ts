@@ -1,8 +1,9 @@
 import { plan } from "./assistant-plan.ts";
-import { selectTool } from "./assistant-model-tools.ts";
+import { maySelectReadTool, selectTool } from "./assistant-model-tools.ts";
 import {
   assistantInput,
   createBudget,
+  ModelResponseError,
   modelConfig,
   streamModel,
 } from "./assistant-model.ts";
@@ -15,10 +16,27 @@ type Services = {
     q: string,
     detail: boolean,
     history: { q: string; text: string }[],
+    fallbackNote?: string,
   ) => Promise<Reply>;
   env: Record<string, string | undefined>;
   request?: typeof fetch;
+  reserveUsage?: (studentId: number) => Promise<"member" | "global" | null>;
+  recordUsage?: (studentId: number, tokens: number) => Promise<void>;
 };
+function modelFailure(error: unknown, timedOut: boolean) {
+  if (timedOut || (error instanceof DOMException && error.name === "TimeoutError") ||
+      (error instanceof ModelResponseError && error.reason === "timeout"))
+    return "模型响应超时，请稍后重试或切换到实验室查询。";
+  if (error instanceof ModelResponseError) {
+    switch (error.reason) {
+      case "rate_limit": return "模型服务请求过多，请稍后重试或切换到实验室查询。";
+      case "length": return "回答已达到长度限制，内容不完整。请缩小问题范围后重试。";
+      case "unavailable": return "模型服务暂时不可用，请稍后重试或切换到实验室查询。";
+      case "truncated": return "模型响应中断，内容不完整。请重试或切换到实验室查询。";
+    }
+  }
+  return "模型响应中断，请重试或切换到实验室查询。";
+}
 const headers = {
   "Content-Type": "application/x-ndjson; charset=utf-8",
   "Cache-Control": "private, no-store",
@@ -50,7 +68,7 @@ async function readBody(request: Request) {
   }
 }
 
-export function assistantHandler({ member, query, env, request }: Services) {
+export function assistantHandler({ member, query, env, request, reserveUsage, recordUsage }: Services) {
   const acquire = createBudget();
   return async function POST(req: Request) {
     const origin = req.headers.get("origin");
@@ -81,24 +99,53 @@ export function assistantHandler({ member, query, env, request }: Services) {
     const data = parsed.data;
     if (data.smart && data.model) return fail(400, "请仅选择一种问答模式。");
     const local = plan(data.question, data.history);
-    const smart =
-      data.smart && !["write", "connect", "graph"].includes(local.kind);
+    const smart = data.smart && maySelectReadTool(local.kind, data.question);
     const config = data.model || smart ? modelConfig(env, data.detail) : null;
     if (data.model && !config)
       return fail(503, "通用问答暂未配置，请切换到实验室查询。");
-    let release = acquire(user.studentId, !!config);
+    // Enforce concurrency and the sliding minute before reserving a database
+    // call. Use only one authority for the daily budget.
+    let release = acquire(user.studentId, !!config && !reserveUsage);
     let canSelect = smart && !!config;
-    if (canSelect && typeof release === "string") {
+    if (canSelect && !reserveUsage && typeof release === "string") {
       canSelect = false;
       release = acquire(user.studentId, false);
     }
     if (typeof release === "string") return fail(429, release);
+    let quotaNote: string | undefined;
+    if (config && reserveUsage) {
+      if (req.signal.aborted) {
+        release();
+        return fail(408, "请求已取消。");
+      }
+      let denied: "member" | "global" | "unavailable" | null;
+      try {
+        denied = await reserveUsage(user.studentId);
+      } catch {
+        denied = "unavailable";
+      }
+      if (denied && data.model) {
+        release();
+        if (denied === "unavailable")
+          return fail(503, "暂时无法核验今日额度，请稍后重试或切换到实验室查询。");
+        return fail(429, denied === "global"
+          ? "今日全站模型额度已触发保护熔断，请切换到站内实验室只读查询。"
+          : "今日模型额度已用完，可切换到实验室查询。");
+      }
+      if (denied) {
+        canSelect = false;
+        quotaNote = denied === "unavailable"
+          ? "暂时无法核验模型额度，已改用站内查询。"
+          : "今日模型额度已用完，已改用站内查询。";
+      }
+    }
     const abort = new AbortController();
     const signal = AbortSignal.any([req.signal, abort.signal]);
     const encoder = new TextEncoder();
     let tokens = 0;
     const stream = new ReadableStream<Uint8Array>({
       async start(controller) {
+        let terminal: { done: true } | { error: string } | undefined;
         let timedOut = false;
         const timer = setTimeout(() => {
           timedOut = true;
@@ -121,8 +168,12 @@ export function assistantHandler({ member, query, env, request }: Services) {
               },
               request,
             );
+            signal.throwIfAborted();
           } else {
             let question = data.question;
+            let fallbackNote = smart
+              ? quotaNote ?? "本次未能使用智能选择，已改用站内查询。"
+              : undefined;
             if (canSelect && config) {
               const selected = await selectTool(
                 data.question,
@@ -140,32 +191,42 @@ export function assistantHandler({ member, query, env, request }: Services) {
                 (local.kind === "unknown" || local.kind === selected.name) &&
                 local.q === data.question &&
                 plan(selected.question, []).kind === selected.name
-              )
+              ) {
                 question = selected.question;
+                fallbackNote = undefined;
+              }
             }
             const reply = await query(
               user.studentId,
               question,
               data.detail,
               data.history,
+              fallbackNote,
             );
             signal.throwIfAborted();
             line({ delta: reply.text });
             if (reply.href && reply.label)
               line({ href: reply.href, label: reply.label });
           }
-          line({ done: true });
-        } catch {
-          if (timedOut) line({ error: "请求超时，请稍后重试。" });
-          else if (!signal.aborted)
-            line({
+          terminal = { done: true };
+        } catch (error) {
+          if (timedOut || !signal.aborted)
+            terminal = {
               error: data.model
-                ? "模型响应中断，请重试或切换到实验室查询。"
-                : "查询失败，请稍后重试。",
-            });
+                ? modelFailure(error, timedOut)
+                : timedOut ? "查询超时，请稍后重试。" : "查询失败，请稍后重试。",
+            };
         } finally {
           clearTimeout(timer);
+          if (recordUsage && tokens > 0) {
+            try {
+              await recordUsage(user.studentId, tokens);
+            } catch {
+              console.warn("助手模型令牌用量保存失败，调用次数已预留。");
+            }
+          }
           release(tokens);
+          if (terminal) line(terminal);
           if (controller.desiredSize !== null) controller.close();
         }
       },

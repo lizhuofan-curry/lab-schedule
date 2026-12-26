@@ -141,7 +141,8 @@ export function ChatTurn({
         </div>
       )}
 
-      {!model && reply.lead && <p className={s.lead}>{reply.lead}</p>}
+      {!model && reply.lead && (reply.card?.kind !== "action_draft" || reply.card.status === "pending") &&
+        <p className={s.lead}>{reply.lead}</p>}
 
       {hasCard && reply.card && (
         <AssistantCardView

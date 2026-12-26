@@ -17,6 +17,18 @@ jobs:
   quality:
     name: Lint, unit tests, and build
     runs-on: ubuntu-latest
+    services:
+      assistant-db:
+        image: postgres:17-alpine
+        env:
+          POSTGRES_USER: schedule
+          POSTGRES_PASSWORD: schedule-ci-password
+          POSTGRES_DB: schedule_test
+        ports:
+          - 5432/tcp
+        options: >-
+          --health-cmd "pg_isready -U schedule -d schedule_test"
+          --health-interval 5s --health-timeout 5s --health-retries 10
     defaults:
       run:
         working-directory: web
@@ -51,6 +63,15 @@ jobs:
 
       - name: Build production application
         run: npm run build
+
+      - name: Install Chromium for the assistant smoke test
+        run: ./node_modules/.bin/playwright install --with-deps chromium --only-shell
+
+      - name: Verify assistant tools and lost-response recovery
+        env:
+          ASSISTANT_TEST_PGPORT: ${{ job.services.assistant-db.ports[5432] }}
+          POSTGRES_PASSWORD: schedule-ci-password
+        run: npm run test:assistant-browser
 
   integration:
     name: PostgreSQL integration tests
