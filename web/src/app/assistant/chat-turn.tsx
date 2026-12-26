@@ -15,6 +15,7 @@ import { TaskMarkdown } from "@/components/task-markdown";
 import type { AssistantCard } from "@/lib/assistant-card-types";
 import type { Turn } from "./chat-client";
 import { AssistantCardView } from "./chat-cards";
+import { describeCard } from "./describe-card";
 import s from "./assistant.module.css";
 
 export function ChatTurn({
@@ -39,6 +40,7 @@ export function ChatTurn({
 
   const hasCard = Boolean(!model && reply.card);
   const hasAnswer = Boolean(reply.text.trim() || reply.lead || hasCard);
+  const insight = hasCard && reply.card ? describeCard(reply.card) : null;
   const showTextSummary =
     Boolean(reply.text.trim()) &&
     (!hasCard || reply.text.trim() !== (reply.lead ?? "").trim());
@@ -122,9 +124,10 @@ export function ChatTurn({
         )}
       </div>
 
+      <div className={s.response}>
       <strong className={s.roleHead}>
         <BciLogo />
-        <span>{model ? "通用问答" : "实验室助手"}</span>
+        <span className={s.srOnly}>{model ? "通用问答" : "实验室助手"}</span>
       </strong>
 
       {!hasAnswer && status === "pending" && (
@@ -153,7 +156,11 @@ export function ChatTurn({
         />
       )}
 
-      {showTextSummary && (
+      {insight ? (
+        <div className={s.insight}>
+          {insight.map(line => <p key={line}>{line}</p>)}
+        </div>
+      ) : showTextSummary && (
         <section className={hasCard ? `${s.answer} ${s.cardSummary}` : s.answer}>
           <TaskMarkdown text={reply.text} />
         </section>
@@ -165,6 +172,11 @@ export function ChatTurn({
           <span>{reply.sourceNote}</span>
         </div>
       )}
+
+      {!hasCard && reply.followUps?.map(question => (
+        <button key={question} type="button" disabled={busy || !onFollowUp}
+          className={s.followBtn} onClick={() => onFollowUp?.(question)}>{question}</button>
+      ))}
 
       {error && (
         <p className={s.errorText} role="alert">
@@ -187,7 +199,7 @@ export function ChatTurn({
               title="复制回复"
               onClick={async () => {
                 try {
-                  await navigator.clipboard.writeText(reply.text);
+                  await navigator.clipboard.writeText([reply.text, ...(insight ?? [])].join("\n\n"));
                   setCopied("已复制");
                   window.setTimeout(() => setCopied(""), 2000);
                 } catch {
@@ -214,6 +226,7 @@ export function ChatTurn({
           )}
         </footer>
       )}
+      </div>
     </article>
   );
 }

@@ -6,6 +6,7 @@ import {
   Square,
   NotebookPen,
   ArrowUpRight,
+  MessageSquarePlus,
   CalendarDays,
   CalendarClock,
   Clock3,
@@ -53,21 +54,22 @@ const tools = [
   [
     "课表与排期",
     [
-      ["课表总览", "/dashboard", CalendarRange],
-      ["我的课表", "/my-schedule", CalendarDays],
-      ["找共同空闲", "/availability", Clock3],
+      ["课表总览", "本周的课表安排怎么样？", CalendarRange],
+      ["我的课表", "今天有哪些课？", CalendarDays],
+      ["找共同空闲", "今天小组有哪些共同空闲时间？", Clock3],
     ],
   ],
   [
     "实验室协作",
     [
-      ["实验室成员", "/members", Users],
-      ["项目小组", "/groups", UsersRound],
-      ["任务协作", "/tasks", ClipboardList],
-      ["消息中心", "/notifications", Bell],
+      ["实验室成员", "已注册的实验室成员有哪些？", Users],
+      ["项目小组", "我所在的项目小组有哪些成员？", UsersRound],
+      ["任务协作", "我正在执行哪些任务？", ClipboardList],
+      ["消息中心", "我有哪些未读通知？", Bell],
     ],
   ],
-  ["外部接入", [["AI 接入中心", "/ai-connect", Plug]]],
+  ["工作记录", [["本周工作周报", "生成本周工作周报", NotebookPen]]],
+  ["外部接入", [["AI 接入中心", "怎么把课表接入 AI 客户端？", Plug]]],
 ] as const;
 
 const prompts = [
@@ -396,11 +398,20 @@ export default function Assistant({
     b.scrollTo({ top: b.scrollHeight, behavior: "smooth" });
   }
 
+  function askLab(question: string) {
+    if (busy || loadingChat || loadingHistory || controller.current) return;
+    applyMode("local");
+    setTools(false);
+    if (matchMedia("(max-width: 760px)").matches) switchSide(false);
+    void send(question, false, false, undefined, true);
+  }
+
   async function send(
     value: string,
     external = model,
     retry = false,
     baseTurns?: Turn[],
+    fromTool = false,
   ) {
     const question = value.trim();
     if (!question || controller.current || busy || (external && !modelEnabled))
@@ -413,7 +424,7 @@ export default function Assistant({
     setBusy(true);
     setNotice("");
     setPanel("");
-    if (!retry && !baseTurns) setQ("");
+    if (!retry && !baseTurns && !fromTool) setQ("");
 
     const previous =
       baseTurns ?? (retry ? (turns?.slice(0, -1) ?? []) : (turns ?? []));
@@ -437,7 +448,7 @@ export default function Assistant({
             question,
             detail,
             model: external,
-            smart: !external && smart && !retry,
+            smart: !external && smart && !retry && !fromTool,
             history: historyFor(previous, external),
             ephemeral: true,
           },
@@ -498,7 +509,7 @@ export default function Assistant({
           question,
           detail,
           model: external,
-          smart: !external && smart && !retry,
+          smart: !external && smart && !retry && !fromTool,
           history: historyFor(previous, external),
           conversationId: requestConversationId,
           ephemeral: false,
@@ -641,21 +652,19 @@ export default function Assistant({
             tools.map(([title, links]) => (
               <section key={title}>
                 <h2>{title}</h2>
-                {links.map(([label, url, Icon]) => (
-                  <a
-                    key={url}
-                    href={url}
-                    aria-disabled={busy || undefined}
-                    tabIndex={busy ? -1 : undefined}
-                    className={busy ? s.toolDisabled : undefined}
-                    onClick={(e) => {
-                      if (busy) e.preventDefault();
-                    }}
+                {links.map(([label, question, Icon]) => (
+                  <button
+                    type="button"
+                    key={label}
+                    title={question}
+                    className={s.labTool}
+                    disabled={busy || loadingChat || loadingHistory}
+                    onClick={() => askLab(question)}
                   >
                     <Icon />
                     {label}
-                    <ArrowUpRight />
-                  </a>
+                    <MessageSquarePlus aria-hidden="true" />
+                  </button>
                 ))}
               </section>
             ))
@@ -916,7 +925,7 @@ export default function Assistant({
               <h1>今天想查点什么？</h1>
               <p>
                 {writesEnabled
-                  ? "查课表、看任务、找共同空闲，也可直接说「布置任务」或「记录工作进展」（均需本人确认后执行）。"
+                  ? "查课表、看任务，或找个大家都有空的时间开组会。布置任务、记录进展和标记已读前，我会先请你确认。"
                   : "查课表、看任务，或找个大家都有空的时间开组会。"}
               </p>
               <div className={s.prompts}>
@@ -926,8 +935,7 @@ export default function Assistant({
                     key={text}
                     disabled={busy}
                     onClick={() => {
-                      setModel(false);
-                      void send(text, false);
+                      askLab(text);
                     }}
                   >
                     <Icon />
@@ -944,8 +952,7 @@ export default function Assistant({
                     key={text}
                     disabled={busy}
                     onClick={() => {
-                      setModel(false);
-                      void send(text, false);
+                      askLab(text);
                     }}
                   >
                     <Icon />
@@ -988,8 +995,7 @@ export default function Assistant({
                   onFollowUp={
                     !busy
                       ? (nextQ) => {
-                          setModel(false);
-                          void send(nextQ, false);
+                          askLab(nextQ);
                         }
                       : undefined
                   }

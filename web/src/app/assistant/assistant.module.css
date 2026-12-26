@@ -1743,3 +1743,52 @@
     animation: none !important;
   }
 }
+
+/* Keep the reply column aligned across the lead, card and interpretation. */
+.shell .labTool {
+  width: 100%;
+  padding: 10px 8px;
+  text-align: left;
+  font-size: 13px;
+  color: var(--ink-soft);
+}
+.labTool svg:last-child {
+  margin-left: auto;
+  opacity: .62;
+}
+.shell .labTool:hover, .shell .labTool:focus-visible { color: var(--ink); background: var(--surface-soft); }
+.labTool:disabled { opacity: .45; }
+.shell .tabs button[aria-pressed="true"] { background: transparent; border-radius: 0; border-bottom-color: var(--accent-text); }
+.response { position: relative; padding-left: 44px; min-width: 0; }
+.roleHead {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 32px;
+  height: 32px;
+  justify-content: center;
+  border-radius: 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+}
+.srOnly { position: absolute; height: 1px; width: 1px; overflow: hidden; clip-path: inset(50%); }
+.userBlock { margin-bottom: 19px; }
+.bubble { background: var(--panel); border-color: var(--line); }
+.userActions, .messageActions { opacity: .82; }
+.lead, .insight, .response > .answer { color: var(--ink); font-size: 15px; line-height: 1.85; }
+.lead { padding-top: 2px; }
+.insight p { margin: 10px 0 0; }
+.response .card { border-radius: 18px; box-shadow: var(--card-shadow, 0 5px 16px #00000008); }
+.response .cardHead, .response .followUps, .response .cardFoot { background: var(--panel); }
+.response .followBtn { border-radius: 8px !important; padding: 7px 11px; font-size: 13px; }
+.response > .followBtn { display: inline-flex; margin: 6px 6px 0 0; }
+.response .followLabel { display: none; }
+.response .cardHead h3 { font-size: 16px; }
+@media (max-width: 600px) {
+  .response { padding-left: 0; }
+  .roleHead { width: 27px; height: 27px; }
+  .response > .lead, .response > .thinking, .response > .answer:first-of-type { padding-left: 35px; min-height: 30px; }
+  .response > .errorText:first-of-type { padding-left: 35px; }
+  .response .cardHead h3 { font-size: 14px; }
+  .insight, .response > .answer, .lead { font-size: 14px; }
+}

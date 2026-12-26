@@ -1,16 +1,23 @@
 # 项目进度与验收
 
-更新于 2026-12-26。正式站：[HenuBCI](https://schedule.henubci.cn)。本文件集中记录状态，需求/API/运维文档不再重复开发流水。
+更新于 2026-12-27。正式站：[HenuBCI](https://schedule.henubci.cn)。本文件集中记录状态，需求/API/运维文档不再重复开发流水。
 
 ## 1. 当前进度
 
-### v0.15.0 第一期 · AI 助手受控写操作（本地开发）
+### 2026-12-27 · 网页助手会话内工具与成员开放
+
+- 9 个实验室工具入口在当前对话中提问，保留未发送的文字。卡片下方的解读根据已返回的结果生成。工具快捷入口走站内查询，不调用外部模型。
+- Compose 向网站应用传入助手配置，自托管默认关闭写入。正式站通过独立覆盖配置向已启用的注册成员开放通用问答、智能选工具和需本人确认的写操作。MCP 网关权限未变。
+- 上线后核对了网页健康状态、前端资源、未登录拦截、0018 / 0019 迁移和索引。容器内以合成问题验证模型流式回答和工具选择。登录后查询、草稿确认与取消、跨账号拦截及防重复提交只在隔离数据库中用模拟账号验证。
+- Windows 真机、三端无辅助 30 秒及 24 小时稳定性仍待验证。
+
+### v0.15.0 第一期 · AI 助手受控写操作（此前隔离验收）
 
 - 新增两阶段人机确认写操作闭环，默认由 `ASSISTANT_WRITES_ENABLED=0` 关闭（关闭时保持原有 0-token 写拦截行为零破坏）。开启后支持 `create_task`（布置任务）、`create_work`（记录个人工作进展）与 `mark_notifications_read`（批量标记本人未读通知已读，单次最多 50 条），绝不绕过本人确认直接改库；其他危险写操作仍直接拒绝。
 - 新增 Drizzle 迁移 `0019_assistant_action_drafts.sql`（`assistant_action_drafts` 表，15 分钟有效期，`FOR UPDATE` 行锁防并发双击重放，详见 docs/02-DATABASE.md）与确认/取消接口（`/api/assistant/actions/:id/confirm`、`/api/assistant/actions/:id/cancel`，详见 docs/03-API.md），复用现有 `createTask`/`createWork`/通知已读事务与权限校验。
 - 前端新增 `kind: "action_draft"` 交互式确认卡片，支持待确认态预览、原地修改（任务标题/截止日期/说明、工作标题/状态/说明）、确认执行切换绿色回执态与直达链接、以及取消/过期灰态，适配四套主题与 390px 移动端；欢迎态仅在 `writesEnabled` 为真时提示受控写操作能力。
 - 本地 `npm run lint`（0 错误 0 警告）、`npx tsc --noEmit`（0 错误）、`npm run build`（44/44 静态页）、182/182 单测（原 175 项 + 新增 `assistant-actions.test.ts` 7 组）全部通过。临时 PostgreSQL 17 tmpfs + standalone Next 端到端闭环实测通过：`0019` 迁移顺利执行；`ASSISTANT_WRITES_ENABLED=0` 保持 0-token 拦截与确认 `403`；`ASSISTANT_WRITES_ENABLED=1` 实测 `create_task`（草稿 → 跨账号 `404` → 本人原地改名确认 → `collab_tasks` +1 → 重复确认 `409`）、`create_work`（确认写入 `member_work_records` +1）、取消草稿不落库、`mark_notifications_read`（未读通知 `3 -> 0`）。
-- `ASSISTANT_WRITES_ENABLED` 默认关闭（`0`），本轮仅限本地开发与隔离验收，尚未上线或向线上开放写操作。
+- `ASSISTANT_WRITES_ENABLED` 默认关闭（`0`），该阶段仅做隔离验收，后续正式站配置见上方记录。
 
 ### v0.14.0 RC3–RC5 本地开发
 
@@ -22,7 +29,7 @@
 - 完成外部模型防反代与防薅额度服务端加固：全站每日总预算熔断（默认 300 次 / 600,000 tokens，PG 事务原子校验，触顶不阻断站内只读查询）、IP + 账号双维度速率限制与连续超限 10 分钟临时冷却、`Sec-Fetch-Site`/`Sec-Fetch-Mode` 同源特征校验与 `OPTIONS` 403 拒绝预检、`X-Robots-Tag: noindex, nofollow` 响应头，以及可选 `ASSISTANT_MODEL_ALLOWLIST` 灰度白名单。
 - 本地 `npm run lint`（0 错误 0 警告）、`npx tsc --noEmit`（0 错误）、`npm run build`（44/44 静态页）、175/175 单测（含 `assistant-store.test.ts` 11 项持久化与防反代/熔断/限流/白名单测试，以及写意图 0-token 拦截正反例测试）全部通过。隔离实机复验 `rc4qa/run.py`、`rc4qa/run.py --mock`、RC5 专项契约及全站 4 主题 × 2 视口 × 8 页面（64 组合）回归全部通过（临时 PostgreSQL 17 tmpfs + Next standalone + Chrome，零触碰线上与真实数据）。
 - 完成真实 DeepSeek（`deepseek-chat`）本地隔离联调（临时 PostgreSQL 17 tmpfs + 合成账号 + `ASSISTANT_MODEL_ALLOWLIST=demo102`，零触碰线上与真实数据）：6 类只读工具 + 多轮追问智能选择 7/7 命中（100%）；流式通用问答（快速 3 次 + 专业 2 次）TTFT `P50 = 556 ms` / `P95 = 1621 ms`，SSE 流式输出与 `usage.total_tokens` 捕获 100% 兼容；实测中止（Abort）干净回收，PG `assistant_daily_usage` 准确累计 `14` 次调用 / `4,379` tokens（估算约 ¥0.0175），非白名单账号、`OPTIONS` 预检与 `Sec-Fetch-Site: cross-site` 均返回 `403` 拦截；同步补全 `assistant-plan.ts` 对 `新建`/`创建`/`发起`/`发布` 写意图的本地 0-token 拦截（且不误拦“谁发布的任务”“发布人”等只读查询）。
-- 仍未在线上正式环境启用真实外部模型或连接生产数据，未验证 Windows 真机、三端无辅助 30 秒及 24 小时稳定性；本轮仅限本地开发与隔离验收，未发布或上线。
+- RC3–RC5 阶段的联调只使用隔离数据。后续上线情况见上方记录。
 
 ### v0.14.0-rc.1 · 远程任务、对话确认和断线恢复
 
