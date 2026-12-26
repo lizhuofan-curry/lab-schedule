@@ -11,7 +11,7 @@ export default async function AiConnect() {
   if (!member) redirect("/login?next=/ai-connect");
   const endpoint = remoteEndpoint(process.env.MCP_CONNECT_ENABLED, process.env.BETTER_AUTH_URL);
   return <AppShell currentUser={{ name: member.name, studentNo: member.studentNo }}>
-    <PageHeader eyebrow="个人设置" title="AI 接入中心" description="选择客户端，复制配置。你可以随时撤销访问权限。" />
+    <PageHeader eyebrow="个人设置" title="AI 接入中心" description="连接后，直接在对话里查课表、看待办。" />
     <Connect endpoint={endpoint} bundle={bundleLink(process.env.MCP_BUNDLE_VERSION)} />
   </AppShell>;
 }

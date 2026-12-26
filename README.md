@@ -18,11 +18,11 @@
   </p>
 </div>
 
-## AI 接入预览 · 0.13.0.dev4
+## AI 接入 · 0.13.0.dev6 开发版
 
-[网站预发布版](https://github.com/lizhuofan-curry/lab-schedule/releases/tag/mcp-preview-v0.13.0.dev4)与 [HenuBCI MCP 预发布版](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/tag/v0.13.0.dev4)配套使用。自托管团队可以在隔离环境测试客户端配置、草稿核对与回执查询。请先阅读[远程部署检查表](https://github.com/lizhuofan-curry/HenuBCI-MCP/blob/v0.13.0.dev4/docs/REMOTE-DEPLOY.md)。
+在启用了远程查询的测试站点，登录后打开「AI 接入中心」，选好客户端，将地址或配置添加到 MCP 设置。授权后，在对话里问“今天有哪些课？”或“未来 24 小时有哪些任务要交？”成员电脑无需安装 HenuBCI。
 
-此次发布未部署线上服务。远程接入、任务写入和临时对话授权均默认关闭。
+本版远程连接只读，尚未部署到正式站。配套 [HenuBCI MCP 源码](https://github.com/lizhuofan-curry/HenuBCI-MCP)提供[客户端接入说明](https://github.com/lizhuofan-curry/HenuBCI-MCP/blob/main/docs/CONNECT.md)和[隔离环境检查表](https://github.com/lizhuofan-curry/HenuBCI-MCP/blob/main/docs/REMOTE-DEPLOY.md)。远程接入、任务写入和临时对话授权默认关闭。
 
 ## 下周组会，哪天能凑齐 90 分钟？
 

@@ -18,9 +18,11 @@
   </p>
 </div>
 
-## AI connection preview · 0.13.0.dev4
+## AI connections · 0.13.0.dev6 development build
 
-Pair the [web preview](https://github.com/lizhuofan-curry/lab-schedule/releases/tag/mcp-preview-v0.13.0.dev4) with the [MCP preview](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/tag/v0.13.0.dev4) to test client setup, draft review and receipts in isolation. See the [gateway checklist](https://github.com/lizhuofan-curry/HenuBCI-MCP/blob/v0.13.0.dev4/docs/REMOTE-DEPLOY.md). This source release does not deploy a service. Remote access, task writes and temporary chat permissions are off by default.
+On a test site with remote queries enabled, sign in, open the AI connection center (AI 接入中心), and choose your client. Add the address or configuration in the client's MCP settings and authorize access. Try “What classes do I have today?” or “Which tasks are due in the next 24 hours?” Members do not need to install HenuBCI on their computers.
+
+Remote access in this build is read-only and has not been deployed to production. The companion [HenuBCI MCP repository](https://github.com/lizhuofan-curry/HenuBCI-MCP) includes [client instructions](https://github.com/lizhuofan-curry/HenuBCI-MCP/blob/main/docs/CONNECT.md) and an [isolated setup checklist](https://github.com/lizhuofan-curry/HenuBCI-MCP/blob/main/docs/REMOTE-DEPLOY.md). Remote access, task writes and temporary chat permissions are off by default.
 
 ## When can everyone meet for 90 minutes next week?
 

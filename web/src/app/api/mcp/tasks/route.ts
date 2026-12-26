@@ -3,7 +3,7 @@ import { readInput, taskError } from "@/lib/task-http";
 
 export async function POST(request: Request) {
   try {
-    const who = await identify(request);
+    const who = await identify(request, "tasks");
     const input = await readInput(request, query);
     return Response.json(
       { data: await operate(who, input) },
