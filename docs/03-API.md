@@ -236,3 +236,25 @@ Caddy仅将`/metrics/script.js`和`/metrics/api/send`代理到独立Umami服务�
 一次 workflow 接受 2 至 8 个独立步骤。确认前重新验证所有步骤，提交前再检查发起和确认会话及有效期。业务记录与回执在同一数据库事务中写入，失败整组回滚。文件传输、主动清理和外部通知投递不在组合事务内。
 
 `GET /api/task-files` 可按 offset 获取本人未关联文件，每页最多 50 项，也可按 id 精确复核。删除前重新核对归属和绑定状态。教务同步继续使用本人接口，独立终端拉取后只形成待核对的整表草稿。
+
+## AI 助手只读问答与会话持久化
+
+同源已登录启用成员向 `POST /api/assistant` 发送 JSON。服务端从会话确定成员身份。禁止传入成员编号。此接口使用 `application/x-ndjson` 流和 `Cache-Control: private, no-store`。
+
+```json
+{"question":"下周三下午有什么课？","detail":false,"model":false,"smart":false,"history":[],"conversationId":1,"ephemeral":false}
+```
+
+- 问题最长 2000 字符，`detail` 控制详细程度，`history` 最多六轮，每轮提供 `q` 和 `text`（长对话超出上下文预算时自动保留最近完整轮次，并将更早轮次压缩为紧凑摘要段）。默认仅在站内查询，写操作不执行。
+- `conversationId`（可选正整数）指定要追加的本人会话，传入他人或不存在编号返回 `404`。`ephemeral`（可选布尔，默认 `false`）开启临时对话时绝不写入数据库，也不返回 `conversationId` / `title`；非临时对话完成后自动创建（提取首问前 24 字作为标题）或追加消息。
+- `smart` 和 `model` 不能同时开启。智能选择只发当前问题和六个只读工具定义，模型只能选一个无参数工具，服务端查询，结果不回传模型。通用问答仅发送本次问题与前端筛选的通用问答上下文，不调用业务工具。
+- 独立的 `ASSISTANT_ENDPOINT` 指向 HTTPS Chat Completions 完整地址，凭据和模型使用 `ASSISTANT_API_KEY` 和 `ASSISTANT_MODEL`，可选 `ASSISTANT_PRO_MODEL`。不沿用其他服务密钥。未配置时站内查询仍可用。
+- 消息类型为增量正文 `delta`、站内链接 `href` 与 `label`、业务结构化元信息（仅非外部模型查询输出 `lead`/`card`/`followUps`/`sourceNote`）、持久化与配额元信息（`done` 前透传 `conversationId`/`title`/`usage`）、结束 `done` 或错误 `error`。客户端需处理流中断。登录失败 401，异源或跨站 `Sec-Fetch-Site` / `OPTIONS` 预检返回 403，参数不合法 400，格式不符 415，限流或冷却返回 429，模型未配置时通用问答返回 503。响应强制携带 `Cache-Control: private, no-store`、`X-Robots-Tag: noindex, nofollow` 与 `X-Content-Type-Options: nosniff`。
+- 速率、熔断与灰度保护：单进程最多 8 个并发请求，每位成员同时 1 个、每分钟最多 15 次；单 IP 默认每分钟最多 25 次、并发 3，账号或 IP 在 5 分钟内连续触限 ≥ 5 次对外部模型施加 10 分钟临时冷却（站内只读查询不受影响）。北京时间每日每人最多 60 次模型请求、120000 tokens，全站每日总预算熔断默认 300 次 / 600000 tokens（可通过 `ASSISTANT_GLOBAL_DAILY_CALLS` / `ASSISTANT_GLOBAL_DAILY_TOKENS` 调整），均基于 PostgreSQL `assistant_daily_usage` 事务原子校验，进程重启不丢失；触顶熔断后仍放行站内只读查询。可选环境变量 `ASSISTANT_MODEL_ALLOWLIST`（逗号分隔学号或内部 ID）限制仅白名单成员调用外部模型。
+
+| 方法 | 路径 | 权限 | 说明 |
+|---|---|---|---|
+| GET | `/api/assistant/conversations` | 登录成员 | 返回本人会话列表（置顶优先 + 更新时间倒序，最多 50 条）与今日 `usage`（`calls`/`callsLimit: 60`/`tokens`/`tokensLimit: 120000`），`private, no-store` |
+| GET | `/api/assistant/conversations/:id` | 本人 | 返回该会话信息与最近 40 轮消息（含三段式卡片元信息），跨账号或不存在返回 `404` |
+| PATCH | `/api/assistant/conversations/:id` | 本人 + 同源 | 更新 `title`（去空白 1～80 字）或 `pinned`，跨账号或不存在返回 `404` |
+| DELETE | `/api/assistant/conversations/:id` | 本人 + 同源 | 删除本人会话并级联删除消息，跨账号或不存在返回 `404` |

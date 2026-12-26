@@ -101,8 +101,8 @@
 .task-pdf-preview canvas { display: block; max-width: 100%; margin: auto; border: 1px solid var(--line); }
 .task-materials > small { display: block; margin: 8px 0; color: var(--ink-soft); }
 
-html[data-theme="night"] .group-load-cell.load-4 { color: #eef5f4; }
-html[data-theme="night"] .group-load-cell.load-4 > strong { color: #fff; }
+html:is([data-theme="night"],[data-theme="ink"]) .group-load-cell.load-4 { color: #eef5f4; }
+html:is([data-theme="night"],[data-theme="ink"]) .group-load-cell.load-4 > strong { color: #fff; }
 
 @media (max-width: 1180px) {
   .group-overlay-layout { grid-template-columns: 1fr; }
