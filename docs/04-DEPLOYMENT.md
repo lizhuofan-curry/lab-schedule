@@ -96,3 +96,44 @@ docker compose -f compose.yaml -f compose.analytics.yaml up -d --no-build --wait
 统计数据库备份由 `scripts/backup-analytics.sh` 独立执行，输出到 `web/backups/analytics/`，保留35天，不混入业务数据库恢复。正式定时任务 `/etc/cron.d/henubci-analytics-backup` 使用服务器系统时区；UTC服务器每日04:15相当于北京时间12:15。备份SHA检查后，可在独立临时统计库实际 `pg_restore` 并比对网站和事件数量；不得覆盖在线统计库测试恢复。业务原备份流程保持独立。
 
 撤回统计接入时先设 `ANALYTICS_ENABLED=0` 并重启网站；恢复原Caddy配置、停统计容器即可，不删除数据卷。网站和统计服务故障应分别检查，统计故障不得阻断登录、课表、任务或关系图。
+
+## 可选远程 MCP 网关（HenuBCI-MCP）
+
+远程 MCP 网关通过仓库根目录的可选叠层 `docker-compose.mcp.yml`（`profiles: ["mcp"]`）按需启用，运行 `HenuBCI-MCP` 的单进程 OAuth 网关（`mobile.gateway:factory`），通过 `internal` 网络访问 `http://app:3000` 核验网站会话。网关无新增数据库迁移，不暴露数据库端口，重启后进程内授权与个人令牌自动失效，需保持单实例单 worker（`--workers 1`）。
+
+先在 `HenuBCI-MCP` 仓库构建本地 `linux/amd64` 镜像（默认 `pull_policy: never`，不自动拉取）：
+
+```bash
+bash mobile/build.sh henubci-gateway:v0.13.0
+```
+
+在 `lab-schedule` 仓库根目录一键联合启动（与 `web/compose.yaml` 叠加，自动读取 `web/.env` 中的 `APP_DOMAIN` 等配置）：
+
+```bash
+docker compose -f web/compose.yaml -f docker-compose.mcp.yml --profile mcp up -d
+```
+
+启动前可先校验配置，启动后通过回环端口验证就绪状态：
+
+```bash
+docker compose -f web/compose.yaml -f docker-compose.mcp.yml --profile mcp config --services
+curl -fsS http://127.0.0.1:8080/healthz
+```
+
+核心环境变量（在 `web/.env` 中配置）：
+
+- `APP_DOMAIN`：必填，映射为网关 `PUBLIC_HOST`，须与正式站 HTTPS 域名一致。
+- `MCP_GATEWAY_IMAGE` / `MCP_GATEWAY_PORT`：可选，默认 `henubci-gateway:v0.13.0` 与 `8080`（仅绑定 `127.0.0.1`，不对外监听）。
+- `MCP_GATEWAY_DRAFTS`、`MCP_TASK_WRITES`、`MCP_CHAT_CREATE`：默认均为 `0`（只读查询模式）。
+- `HENUBCI_PUBLIC_CLIENTS`：可选，管理员预登记的固定 HTTPS OAuth 回调映射 JSON，默认 `{}`。
+
+反向代理路由映射（默认随叠层挂载 `web/connect.caddy` 至 Caddy）：
+
+| 路径 | 上游服务 / 入口模块 | 公网策略 | 说明 |
+| --- | --- | --- | --- |
+| `/connect/mcp`、`/connect/oauth/{authorize,consent,manage,register,token,revoke}` 及两份 `/.well-known/*` 发现文档 | `gateway:8080`（`mobile.gateway:factory`） | 白名单转发（保留原 `Host`，请求体上限 `1MB`） | 通用远程 MCP OAuth 网关；未授权返回 `401` 并指向同源发现文档 |
+| `/ai/mcp`、`/ai/oauth/*` 及根 `/.well-known/*` | Claude 专用入口（`mobile.claude:factory`，按需单独启用） | 默认不接管，启用时按白名单转发 | 与 `/connect/mcp` 隔离，`connect.caddy` 不代理该前缀 |
+| `/my-tasks`、`/mcp` | 移动浏览器任务视图（`mobile.app:factory`，按需单独启用） | 仅同源登录会话，默认不接管 | 第一方浏览器只读任务视图，不替代 OAuth 网关 |
+| `/healthz` | `gateway:8080`（本机回环 `127.0.0.1:8080/healthz`） | **禁止公网暴露** | 仅用于容器 `healthcheck` 与本机巡检，返回最小就绪 JSON，不含密钥或会话数据 |
+
+停用时去掉 `-f docker-compose.mcp.yml`（或移除 `connect.caddy` 挂载）、停止 `gateway` 容器并重新加载主站配置即可，不影响主站、数据库和附件卷。

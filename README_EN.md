@@ -18,11 +18,11 @@
   </p>
 </div>
 
-## AI connections · 0.13.0.dev6 development build
+## AI connections · v0.13.0
 
-On a test site with remote queries enabled, sign in, open the AI connection center (AI 接入中心), and choose your client. Add the address or configuration in the client's MCP settings and authorize access. Try “What classes do I have today?” or “Which tasks are due in the next 24 hours?” Members do not need to install HenuBCI on their computers.
+On a site with remote queries enabled, sign in, open the AI connection center (AI 接入中心), and choose your client. Add the address or configuration in the client's MCP settings and authorize access. Try “What classes do I have today?” or “Which tasks are due in the next 24 hours?” Members do not need to install HenuBCI on their computers.
 
-Remote access in this build is read-only and has not been deployed to production. The companion [HenuBCI MCP repository](https://github.com/lizhuofan-curry/HenuBCI-MCP) includes [client instructions](https://github.com/lizhuofan-curry/HenuBCI-MCP/blob/main/docs/CONNECT.md) and an [isolated setup checklist](https://github.com/lizhuofan-curry/HenuBCI-MCP/blob/main/docs/REMOTE-DEPLOY.md). Remote access, task writes and temporary chat permissions are off by default.
+The companion [HenuBCI MCP v0.13.0](https://github.com/lizhuofan-curry/HenuBCI-MCP/releases/tag/v0.13.0) ([repository](https://github.com/lizhuofan-curry/HenuBCI-MCP)) includes [client instructions](https://github.com/lizhuofan-curry/HenuBCI-MCP/blob/main/docs/clients/CONNECT.md) and an [isolated setup checklist](https://github.com/lizhuofan-curry/HenuBCI-MCP/blob/main/docs/maintainers/REMOTE-DEPLOY.md). Compatibility: `HenuBCI-MCP v0.13.0 ↔ lab-schedule main`. Remote access, task writes and temporary chat permissions are off by default.
 
 ## When can everyone meet for 90 minutes next week?
 
@@ -142,7 +142,7 @@ Open [localhost:3000](http://localhost:3000). Create two fictional accounts and 
 - [Henan University sync](docs/08-河大教务系统接口.md) accepts only the signed-in member's student ID. Portal passwords, timetable images, and raw OCR text are not persisted. Image imports require confirmation.
 - [MCP change previews and confirmation](docs/03-API.md) are disabled by default. Configure `MCP_TASK_WRITES=1` and a separate confirmation session as described in the API guide.
 - [One-time WeChat notifications](docs/WECHAT-REMINDERS.md) are disabled by default. Members can subscribe to assignment, deadline, submission, and review alerts individually. In-app notifications work independently.
-- The [collaboration graph](docs/11-PRD-v3.md) and [content analysis](docs/12-PRD-v3.1.md) are off by default. For the graph alone, set `V3_GRAPH_ENABLED=1` and leave `V3_ANALYSIS_ENABLED=0`. Before enabling analysis, verify a dedicated `DEEPSEEK_API_KEY` and `DEEPSEEK_MODEL`, then enable analysis and restart.
+- The [collaboration graph](docs/prd/11-PRD-v3.md) and [content analysis](docs/prd/12-PRD-v3.1.md) are off by default. For the graph alone, set `V3_GRAPH_ENABLED=1` and leave `V3_ANALYSIS_ENABLED=0`. Before enabling analysis, verify a dedicated `DEEPSEEK_API_KEY` and `DEEPSEEK_MODEL`, then enable analysis and restart.
 - Optional [self-hosted Umami](docs/04-DEPLOYMENT.md) tracks visits and key interactions. The app strips URL queries and record identifiers and excludes names, student IDs, and record contents.
 
 </details>
@@ -180,14 +180,14 @@ npm run test:graph-browser
 
 ## Documentation
 
-Most linked guides are in Chinese.
+Most linked guides are in Chinese. See the full [documentation index](docs/README.md).
 
 | Area | Resources |
 | --- | --- |
-| Product | [Timetables and availability](docs/01-PRD.md) · [Tasks and work logs](docs/09-PRD-v2.md) · [Notifications](docs/10-PRD-v2.2.md) |
+| Product | [Timetables and availability](docs/prd/01-PRD.md) · [Tasks and work logs](docs/prd/09-PRD-v2.md) · [Notifications](docs/prd/10-PRD-v2.2.md) |
 | Architecture | [System design](docs/05-ARCHITECTURE.md) · [API](docs/03-API.md) · [Database](docs/02-DATABASE.md) · [ER diagram](docs/06-ER_DIAGRAM.md) |
 | Operations | [Deployment and recovery](docs/04-DEPLOYMENT.md) · [Progress and verification](docs/07-TASKS.md) · [Releases](https://github.com/lizhuofan-curry/lab-schedule/releases) |
-| Design decisions | [Project rules](AGENTS.md) · [Task workflow](docs/09-v2-grill-decision-packet.yaml) · [Graph](docs/12-v3.1-grill-decision-packet.yaml) |
+| Design decisions | [Project rules](AGENTS.md) · [Task workflow](docs/prd/09-v2-grill-decision-packet.yaml) · [Graph](docs/prd/12-v3.1-grill-decision-packet.yaml) |
 
 Issues and pull requests are welcome in English or Chinese. Start with the [contributing guide](CONTRIBUTING.md), [availability tests](web/src/lib/availability-types.test.ts), and [permission tests](web/test/permissions.integration.test.mts).
 

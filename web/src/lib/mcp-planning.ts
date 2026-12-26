@@ -221,6 +221,8 @@ async function state(tx: TaskTx, actor: CurrentMember, taskId: number) {
   };
   return { task, round, active, ids, latest, own, actions };
 }
+export const MCP_CONTRACT_VERSION = "1.0" as const;
+
 export async function capabilities(
   tx: TaskTx,
   actor: CurrentMember,
@@ -228,6 +230,7 @@ export async function capabilities(
 ) {
   if (taskId) return (await state(tx, actor, taskId)).actions;
   return {
+    mcpContractVersion: MCP_CONTRACT_VERSION,
     memberId: actor.studentId,
     canCreate: true,
     canUpload: true,
