@@ -110,7 +110,9 @@ const host = "example.test";
         console.log("PAGE", e.message, e.stack?.slice(0, 210));
         errors.push(e.message);
       });
-      let aiHits = 0;
+      const trusted = delayed && width === 390;
+      let aiHits = 0,
+        deviceLogins = 0;
       await p.route("**/*", async (r) => {
         const url = new URL(r.request().url()),
           path = url.pathname;
@@ -128,10 +130,11 @@ const host = "example.test";
           });
         if (path.endsWith("ai.json")) {
           aiHits++;
-          const trusted = delayed && width === 390;
           assert.equal(path, trusted ? "/board/session/ai.json" : "/board/ai.json");
           assert.ok(r.request().headers()[trusted ? "x-board-key" : "authorization"]);
         }
+        if (path === "/board/session/unlock") return r.fulfill({ status: 410 });
+        if (path === "/board/session/login") deviceLogins++;
         if (path.endsWith("logout") || path.endsWith("login") || path.endsWith("lock"))
           return r.fulfill({ status: 204 });
         if (!r.request().headers()["authorization"] && !r.request().headers()["x-board-key"])
@@ -144,11 +147,28 @@ const host = "example.test";
       assert.equal(homeResponse.status(), 200);
       assert.ok(homeResponse.headers()["content-security-policy"].includes(csp));
       assert.equal(await p.isVisible("#trust"), delayed);
+      assert.equal(await p.isChecked("#trust"), false);
+      if (delayed) assert.match(await p.innerText("label.trust"), /信任此设备 30 天/);
+      if (trusted) {
+        // A saved hint can outlive the old device cookie. Require a new opt-in.
+        await p.evaluate(() => localStorage.setItem("board.trusted", "1"));
+        await p.reload();
+        assert.equal(await p.innerText("#prompt"), "快捷口令");
+        assert.equal(await p.isVisible("#trust"), false);
+        await p.fill("#pass", "123456");
+        await p.click("#enter");
+        await p.getByText("设备信任已过期，请用管理口令登录。", { exact: true }).waitFor();
+        assert.equal(await p.innerText("#prompt"), "管理口令");
+        assert.equal(await p.isChecked("#trust"), false);
+        assert.equal(await p.evaluate(() => localStorage.getItem("board.trusted")), null);
+        assert.equal(deviceLogins, 0);
+        await p.check("#trust");
+      }
       await p.fill("#pass", "synthetic-sample");
-      if (delayed && width === 390) await p.check("#trust");
       await p.click("#enter");
       if (errors.length) throw new Error(errors[0]);
       await p.waitForSelector("#trafficView .metric");
+      assert.equal(deviceLogins, trusted ? 1 : 0);
       assert.equal(aiHits, 0);
       const metrics = () => p.locator("#trafficView .metric strong").allInnerTexts();
       assert.deepEqual(await metrics(), ["91", "13", "30", delayed ? "0" : "9"]);
