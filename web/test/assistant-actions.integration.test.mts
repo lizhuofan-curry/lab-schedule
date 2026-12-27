@@ -132,6 +132,38 @@ const counts = async () => (await sql`
          (select count(*)::int from task_notifications) as notices,
          (select count(*)::int from task_notifications where read_at is not null) as reads`)[0];
 
+test("小程序请求只读，即使网页已开启写入也不生成三类草稿，会话仍限本人", async () => {
+  const member = { ...await register("移动测试", "mobile01"), clientIp: "192.0.2.21" };
+  const before = await counts();
+  const askMobile = (question: string, user: Member = member, smart = false) => {
+    const req = request(user, "/api/assistant", JSON.stringify({ question, model: false, smart, detail: false }));
+    req.headers.set("X-HenuBCI-Assistant-Mode", "read-only");
+    return assistant.POST(req);
+  };
+  for (const cookie of ["", "bci_guest_access=1"]) {
+    assert.equal((await askMobile("未读通知", { id: 0, cookie })).status, 401);
+  }
+  for (const question of [work, task, mark]) {
+    const response = await askMobile(question, member, question === task);
+    assert.equal(response.status, 200);
+    const body = await response.text();
+    assert.match(body, /未创建草稿/);
+    assert.doesNotMatch(body, /action_draft/);
+  }
+  assert.equal((await sql`select id from assistant_action_drafts where student_id=${member.id}`).length, 0);
+  assert.deepEqual(await counts(), before);
+  const answer = await askMobile("我的未读通知");
+  assert.equal(answer.status, 200);
+  const events: Event[] = (await answer.text()).trim().split("\n").map(line => JSON.parse(line));
+  assert.equal(events.find(event => event.card)?.card?.kind, "notifications");
+  const id = events.find(event => event.conversationId)?.conversationId;
+  assert.ok(id);
+  assert.equal((await reopen(id, member)).status, 200);
+  assert.equal((await reopen(id, other)).status, 404);
+  const webDraft = await draft(work, member);
+  assert.equal((await discard(webDraft.id, member)).status, 200);
+});
+
 test("关闭写入时三类操作不能准备，旧草稿不能确认，站内查询仍可用", async () => {
   const prior = await draft(work);
   const before = await counts();

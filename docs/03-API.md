@@ -241,6 +241,8 @@ Caddy仅将`/metrics/script.js`和`/metrics/api/send`代理到独立Umami服务�
 
 同源已登录启用成员向 `POST /api/assistant` 发送 JSON。服务端从会话确定成员身份。禁止传入成员编号。此接口使用 `application/x-ndjson` 流和 `Cache-Control: private, no-store`。
 
+小程序发送 `X-HenuBCI-Assistant-Mode: read-only`。该请求遇到业务写入意图时不创建操作草稿，仍按所选会话模式处理历史和用量。此请求头只能收窄本次问答的能力，不授予身份或权限。网页端原有的草稿与本人确认流程不变。
+
 ```json
 {"question":"下周三下午有什么课？","detail":false,"model":false,"smart":false,"history":[],"conversationId":1,"ephemeral":false}
 ```

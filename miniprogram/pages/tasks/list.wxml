@@ -1,11 +1,12 @@
 <block wx:if="{{sharePreview}}"><include src="../../utils/share.wxml"/></block>
 <block wx:else>
 <view class="page">
+  <view class="kicker">实验室协作</view>
   <view class="line"><view class="heading">任务协作</view><button wx:if="{{!guest}}" bindtap="create">＋ 发布任务</button></view>
   <view class="muted">{{guest?'浏览实验室任务':'分配任务、提交成果，跟进团队验收'}}</view>
   <view wx:if="{{!guest && priorities.length && !busy && !error && !query && !filter && !calendar}}" class="priorities">
     <view wx:for="{{priorities}}" wx:key="key" class="priority priority-{{item.key}}" bindtap="openPriority" data-key="{{item.key}}" aria-role="button">
-      <view class="line"><text>{{item.title}}</text><text>›</text></view>
+      <view class="line"><image class="metricIcon" src="/assets/ui/{{item.key==='todo'?'task':item.key}}.png" aria-hidden="true"/><text>{{item.title}}</text></view>
       <view class="number">{{item.value}}<text>{{item.unit}}</text></view>
       <view class="context">{{item.label}}</view>
     </view>

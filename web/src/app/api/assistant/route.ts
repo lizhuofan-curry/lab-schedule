@@ -28,6 +28,7 @@ type RequestSlot = {
   member?: { studentId: number } | null;
   reply?: AssistantReply;
   ephemeral: boolean;
+  readOnly: boolean;
   fallbackNote?: string;
   requestTime: Date;
   usage?: AssistantUsage;
@@ -97,7 +98,7 @@ async function queryWithCardCapture(
   fallbackNote?: string,
 ) {
   const slot = requestStore.getStore();
-  const reply = await queryAssistant(studentId, question, detail, history, slot?.ephemeral);
+  const reply = await queryAssistant(studentId, question, detail, history, slot?.ephemeral, slot?.readOnly);
   const note = fallbackNote ?? slot?.fallbackNote;
   if (note) reply.sourceNote = [note, reply.sourceNote].filter(Boolean).join(" ");
   if (slot) slot.reply = reply;
@@ -246,7 +247,11 @@ export async function POST(req: Request) {
     await purgeTemporaryDrafts().catch(() => {
       console.warn("助手临时草稿清理失败，将在下次提问时重试。");
     });
-    const slot: RequestSlot = { member: user, requestTime, ephemeral: data.ephemeral, fallbackNote };
+    const slot: RequestSlot = {
+      member: user, requestTime, ephemeral: data.ephemeral, fallbackNote,
+      // An opt-out only. Never grant a capability based on a client header.
+      readOnly: req.headers.get("x-henubci-assistant-mode") === "read-only",
+    };
     const res = await requestStore.run(slot, () => basePost(forwardedReq));
     if (res.status === 429 && !slot.usage) {
       abuseGuard.recordViolation({ studentId: user.studentId, ip: clientIp });

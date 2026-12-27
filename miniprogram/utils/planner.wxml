@@ -1,4 +1,5 @@
 <view class="page" bindtouchstart="startSwipe" bindtouchend="endSwipe">
+  <view class="kicker">{{tab?'课表与排期':greeting?'你好，'+greeting:'实验室排期'}}</view>
   <view class="line plannerHead">
     <view wx:if="{{tab}}" class="heading">共同空闲</view>
     <view wx:else class="heading selectTitle" aria-role="button" aria-label="切换课表成员，当前{{names[member]}}" bindtap="openMembers">
@@ -20,7 +21,7 @@
   </block>
   <include src="./choices.wxml"/>
   <view class="week" wx:if="{{days.length}}">
-    <view class="weekTitle">第 {{week}} 周<text>{{days[0].date}} – {{lastDate}}</text></view>
+    <view class="weekTitle"><image src="/assets/ui/week.png" aria-hidden="true"/>第 {{week}} 周<text>{{days[0].date}} – {{lastDate}}</text></view>
     <view class="days">
       <view wx:for="{{days}}" wx:key="iso" class="day {{selected === index ? 'active' : ''}} {{item.outside?'off':''}}" data-index="{{index}}" bindtap="selectDay" aria-role="button" aria-label="{{item.date}}{{item.outside?'，学期外':item.count?'，有课':''}}">
         <text>{{item.label}}</text><view>{{item.day}}</view><view wx:if="{{item.count}}" class="dayDot"></view>

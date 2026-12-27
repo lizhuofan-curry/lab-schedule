@@ -10,7 +10,7 @@
   </p>
   <p>
     <a href="https://schedule.henubci.cn">打开网页版</a> ·
-    <a href="https://github.com/lizhuofan-curry/lab-schedule/releases/tag/wechat-v1.0.5">微信小程序源码</a> ·
+    <a href="https://github.com/lizhuofan-curry/lab-schedule/releases/tag/wechat-v1.0.6">微信小程序源码</a> ·
     <a href="https://github.com/lizhuofan-curry/HenuBCI-MCP">MCP 与命令行</a> ·
     <a href="#local">本地运行</a> ·
     <a href="docs/04-DEPLOYMENT.md">自托管部署</a> ·
@@ -87,9 +87,11 @@
 | 📋 推进任务 | 发布公开或指定任务，分配工作，验收成果 | 从个人工作台和任务日历跟进截止日期，提交成果、查看附件、验收或退回 |
 | 💬 查看反馈 | 查看站内消息，批量清理已读通知 | 按任务检索消息，跳到对应轮次，可订阅微信提醒 |
 | 📝 记录进展 | 维护个人记录，通过关系图查看协作来源 | 更新进展，回顾本人历史和成员近期工作 |
-| 🤖 AI 助手 | 内置 AI 助手与写入确认、6 类业务卡片、会话持久化与临时对话（支持四套主题） | 暂未内置，可通过网页版或 MCP 只读查询 |
+| 🤖 AI 助手 | 内置 AI 助手与写入确认、6 类业务卡片、会话持久化与临时对话（支持四套主题） | 内置只读助手，支持 8 个工具入口、同账号历史与临时对话 |
 
-**微信小程序 1.0.5 正式版** · [下载源码与 SHA-256 校验文件](https://github.com/lizhuofan-curry/lab-schedule/releases/tag/wechat-v1.0.5)
+**微信小程序 1.0.6** · [下载源码与 SHA-256 校验文件](https://github.com/lizhuofan-curry/lab-schedule/releases/tag/wechat-v1.0.6)
+
+小程序的 15 个页面统一使用网站暖色主题。登录后从 **我的 → AI 助手** 进入，默认仅查实验室，查询课表、共同空闲、任务和消息时不调用外部模型。可主动切换到智能选工具或通用问答。临时对话不保存历史，模型调用仍计入额度。写入操作请前往相应业务页面。
 
 在微信右上角点 **「···」** 即可转发给朋友或分享到朋友圈。好友收到统一封面的卡片，朋友圈预览只展示应用介绍。分享时不会附上当前页面截图、成员信息或任务编号。接收者按自己的登录状态和权限使用小程序。
 

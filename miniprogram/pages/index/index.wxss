@@ -1,17 +1,17 @@
 @import "../tasks/common.wxss";
-.welcome{padding:9vh 42rpx 56rpx;text-align:center;min-height:100vh;box-sizing:border-box;background:linear-gradient(150deg,#e0ebff,#f7f9fd 60%)}
+.welcome{padding:9vh 42rpx 56rpx;text-align:center;min-height:100vh;box-sizing:border-box}
 .identity{display:flex;align-items:center;gap:24rpx;text-align:left;justify-content:center;margin-bottom:52rpx}
-.logo{width:114rpx;height:114rpx;overflow:hidden;border-radius:30rpx;box-shadow:0 14rpx 32rpx #21469517;background:white}
+.logo{width:114rpx;height:114rpx;overflow:hidden;border-radius:30rpx}
 .title{font-size:52rpx;margin:0;letter-spacing:-1rpx}
 .hint{margin:0;font-size:26rpx}
-.login{background:white;border-radius:36rpx;padding:38rpx 36rpx;box-shadow:0 16rpx 56rpx #253c790d}
+.login{background:var(--panel);border-radius:36rpx;padding:38rpx 36rpx;box-shadow:var(--card-shadow);border:1px solid var(--line)}
 .sub{text-align:left}
-.login input{background:#f6f8fc;text-align:left}
+.login input{background:var(--surface-soft);text-align:left}
 .login button{display:flex;align-items:center;justify-content:center;box-sizing:border-box;width:100%;max-width:none;margin:26rpx auto 0;min-height:92rpx;text-align:center}
 .login .hint{margin:26rpx 0 0;font-size:24rpx}
 
-.login .wechat{background:#087d58}
-.guide{color:#62728b;font-size:24rpx;margin-top:16rpx}
+.login .wechat{background:var(--ok-bg);color:var(--ok-text);border-color:var(--ok-border)}
+.guide{color:var(--ink-soft);font-size:24rpx;margin-top:16rpx}
 @media (max-height:620px){.welcome{padding-top:38rpx}.identity{margin-bottom:32rpx}}
 @media (min-width:600px){
   .login,.identity{max-width:490px;margin-left:auto;margin-right:auto}

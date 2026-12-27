@@ -1,3 +1,4 @@
+const {parseAssistantResponse, assistantError, modelChunks} = require('./assistant')
 const origin = 'https://schedule.henubci.cn'
 let session = ''
 let identity = null
@@ -14,7 +15,7 @@ function checkLogin(stamp) {
 }
 
 // Only retry safe queries. A failed write may already have reached the server.
-async function request(path, method = 'GET', data, binary) {
+async function request(path, method = 'GET', data, binary, observer) {
   const stamp = generation
   const deadline = Date.now() + 15000
   const query = !binary && (method === 'GET' ||
@@ -26,7 +27,7 @@ async function request(path, method = 'GET', data, binary) {
       try {
         const remaining = deadline-Date.now()
         if (attempt && remaining<1000) throw new Error('连接超时，请检查网络后重试')
-        const result = await send(path, method, data, binary, attempt ? Math.min(15000,remaining) : 15000)
+        const result = await send(path, method, data, binary, attempt ? Math.min(15000,remaining) : 15000, observer)
         checkLogin(stamp)
         return result
       } catch (err) {
@@ -40,13 +41,24 @@ async function request(path, method = 'GET', data, binary) {
   }
 }
 
-function send(path, method, data, binary, timeout=15000) {
+function send(path, method, data, binary, timeout=15000, observer) {
   return new Promise((resolve, reject) => {
-    wx.request({
-      url: origin + '/api/' + path, method, data, timeout: binary ? 60000 : timeout,
+    const assistant = path === 'assistant'
+    const chunks = assistant && data.model && observer?.preview && wx.canIUse?.('request.object.enableChunked')
+      ? modelChunks(observer.preview) : null
+    const task = wx.request({
+      // Model generation can take up to 45s. A retry could reserve quota twice.
+      url: origin + '/api/' + path, method, data, timeout: binary || assistant ? 60000 : timeout,
       responseType: binary === true ? "arraybuffer" : "text",
-      header: { ...(typeof binary === 'string' ? {'Content-Type':binary} : {}), Origin: origin, ...(session ? { Cookie: session } : {}) },
+      ...(assistant ? { dataType:'text' } : {}),
+      ...(chunks ? {enableChunked:true} : {}),
+      header: {
+        ...(typeof binary === 'string' ? {'Content-Type':binary} : {}),
+        ...(assistant ? {'Content-Type':'application/json', Accept:'application/x-ndjson', 'X-HenuBCI-Assistant-Mode':'read-only'} : {}),
+        Origin: origin, ...(session ? { Cookie: session } : {}),
+      },
       success(res) {
+        if (chunks) res.data = chunks.finish(res.data)
         const code = res.statusCode
         if (code >= 200 && code < 300) return resolve(res)
         const login = path === 'auth/sign-in/username'
@@ -56,6 +68,7 @@ function send(path, method, data, binary, timeout=15000) {
         if (login && (code === 401 || code === 400)) message = '请核对学号和 HenuBCI 密码'
         if (code === 403) message = '访问被拒绝，请检查账号权限或联系管理员'
         if (code === 429) message = '操作频繁，请稍后重试'
+        if (!expired && (assistant || path.startsWith('assistant/'))) message = assistantError(res.data) || message
         if (code === 422 && res.data && res.data.message) message = res.data.message
         if ((path.startsWith('task') || path.includes('/work')) && code >= 400 && code < 500 && res.data && res.data.message) message = res.data.message
         if (path === 'auth/wechat') {
@@ -76,6 +89,8 @@ function send(path, method, data, binary, timeout=15000) {
         }))
       }
     })
+    if (chunks && task?.onChunkReceived) task.onChunkReceived(chunks.receive)
+    if (observer?.onTask) observer.onTask(task)
   })
 }
 
@@ -163,6 +178,12 @@ module.exports = {
   file: async id => (await request('task-files/'+id,'GET',undefined,true)).data,
   attach: async (data,type) => (await request('task-files','POST',data,type)).data.data,
   workbench: (section='summary',offset=0) => read('my/workbench?section='+encodeURIComponent(section)+'&offset='+offset),
+  assistant: async (body,observer) => parseAssistantResponse((await request('assistant','POST',body,false,observer)).data,body.model),
+  assistantChats: async () => (await request('assistant/conversations')).data,
+  assistantChat: async id => {
+    if (!Number.isSafeInteger(id) || id <= 0) throw new Error('请选择有效的对话')
+    return (await request('assistant/conversations/' + id)).data
+  },
   importText: text => read('my/schedule-import/text-preview',{text}),
   importFile: async (body,type) => (await request('my/schedule-import/preview','POST',body,type)).data.data,
   importHenu: (studentId,password) => read('my/henu-sync',{studentId,password}),

@@ -2,7 +2,7 @@
 <block wx:else>
 <view class="page welcome">
   <view class="identity">
-    <image class="logo" src="/assets/logo.png" />
+    <image class="logo brandMark" src="/assets/logo.png" />
     <view><view class="title">HenuBCI</view><view class="hint">实验室时间协作</view></view>
   </view>
   <view class="login">

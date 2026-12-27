@@ -1,6 +1,7 @@
 <block wx:if="{{sharePreview}}"><include src="../../utils/share.wxml"/></block>
 <block wx:else>
 <view class="page" wx:if="{{ready}}">
+  <view class="kicker">我的课表</view>
   <view class="heading">导入检查</view>
   <view class="muted hint">按当前学期规则检查新课表内的冲突，不会覆盖已有课程。正式导入请前往网页端。</view>
   <view class="tabs">
