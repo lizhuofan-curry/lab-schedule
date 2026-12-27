@@ -10,7 +10,7 @@
   </p>
   <p>
     <a href="https://schedule.henubci.cn">打开网页版</a> ·
-    <a href="https://github.com/lizhuofan-curry/lab-schedule/releases/tag/wechat-v1.0.5-preview.2">微信小程序预览包</a> ·
+    <a href="https://github.com/lizhuofan-curry/lab-schedule/releases/tag/wechat-v1.0.5">微信小程序源码</a> ·
     <a href="https://github.com/lizhuofan-curry/HenuBCI-MCP">MCP 与命令行</a> ·
     <a href="#local">本地运行</a> ·
     <a href="docs/04-DEPLOYMENT.md">自托管部署</a> ·
@@ -79,7 +79,7 @@
 
 ## 网页版与微信小程序
 
-| 使用场景 | [网页版](https://schedule.henubci.cn) | [微信小程序 · 源码预览版](miniprogram/README.md) |
+| 使用场景 | [网页版](https://schedule.henubci.cn) | [微信小程序 · 配置指南](miniprogram/README.md) |
 | --- | --- | --- |
 | 👤 加入实验室 | 注册账号，使用学号登录 | 使用已有账号，可绑定微信快捷登录 |
 | 📚 整理课表 | 手动编辑，或从表格、河大教务、图片导入，预览后确认 | 查看上课状态，滑动切日，检查新课表内的冲突 |
@@ -89,7 +89,11 @@
 | 📝 记录进展 | 维护个人记录，通过关系图查看协作来源 | 更新进展，回顾本人历史和成员近期工作 |
 | 🤖 AI 助手 | 内置 AI 助手与写入确认、6 类业务卡片、会话持久化与临时对话（支持四套主题） | 暂未内置，可通过网页版或 MCP 只读查询 |
 
-**微信小程序 1.0.5-preview.2** 提供[源码下载与校验文件](https://github.com/lizhuofan-curry/lab-schedule/releases/tag/wechat-v1.0.5-preview.2)。课表按北京时间显示当前课程和下一节课。任务页按本人工作台数据展示即将截止和待验收的事项。动态卡片由本地规则生成，使用现有接口，不调用模型。在「共同空闲」可一次勾选多人，点选时段对比净时长。点 **查找本周最佳时段**，每天取最长的一段，最多推荐 3 天。轻点定位日期，长按复制单条或本组结果。「我的课表 → 导入检查」只预览当前学期，写入课表请使用网页端。
+**微信小程序 1.0.5 正式版** · [下载源码与 SHA-256 校验文件](https://github.com/lizhuofan-curry/lab-schedule/releases/tag/wechat-v1.0.5)
+
+在微信右上角点 **「···」** 即可转发给朋友或分享到朋友圈。好友收到统一封面的卡片，朋友圈预览只展示应用介绍。分享时不会附上当前页面截图、成员信息或任务编号。接收者按自己的登录状态和权限使用小程序。
+
+课表按北京时间显示当前课程和下一节课。任务页按本人工作台数据展示即将截止和待验收的事项。动态卡片由本地规则生成，使用现有接口，不调用模型。在「共同空闲」可一次勾选多人，点选时段对比净时长。点 **查找本周最佳时段**，每天取最长的一段，最多推荐 3 天。轻点定位日期，长按复制单条或本组结果。「我的课表 → 导入检查」只预览当前学期，写入课表请使用网页端。
 
 > [!IMPORTANT]
 > 小程序源码默认连接正式站。两端共用业务数据和消息已读状态。开发测试前，请按[小程序配置指南](miniprogram/README.md)切换到隔离环境，使用虚构数据。
