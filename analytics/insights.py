@@ -9,9 +9,10 @@ import shutil
 import subprocess
 import tempfile
 import time
+from contextlib import suppress
 from pathlib import Path
 
-from settings import APP_HOST, BASE, BOARD_HOST, OUT, model_pricing, prepare, service, site_args
+from settings import APP_HOST, BASE, BOARD_HOST, OUT, model_limits, model_pricing, prepare, service, site_args
 
 HERE = Path(__file__).resolve().parent
 ZONE = dt.timezone(dt.timedelta(hours=8))
@@ -282,6 +283,21 @@ def systems(prev):
     return obj
 
 
+def write_snapshot(dest, data):
+    tmp = tempfile.NamedTemporaryFile("w", encoding="utf-8", dir=dest.parent, delete=False)
+    try:
+        with tmp:
+            json.dump(data, tmp, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
+            tmp.flush()
+            os.fsync(tmp.fileno())
+        os.replace(tmp.name, dest)
+    except BaseException:
+        # The collector also runs on Python 3.6, before Path.unlink(missing_ok=...).
+        with suppress(FileNotFoundError):
+            os.unlink(tmp.name)
+        raise
+
+
 def collect(dest):
     os.umask(0o077)
     snap = json.loads(dest.read_text()) if dest.exists() else {}
@@ -297,25 +313,25 @@ def collect(dest):
             prev["stale"] = True
             snap[key] = prev
             failed.append(key)
-    with tempfile.NamedTemporaryFile("w", dir=dest.parent, delete=False) as tmp:
-        json.dump(snap, tmp, separators=(",", ":"))
-        tmp.flush()
-        os.fsync(tmp.fileno())
-    os.replace(tmp.name, dest)
     # One private file. Owner login and unlocked device sessions both check access.
     # Never persist identities to the aggregate files or print them to logs.
     try:
         ai = query("ai")
+        if not all(isinstance(ai.get(key), list) for key in ("members", "calls", "quota")):
+            raise ValueError("invalid AI snapshot")
         ai["pricing"] = model_pricing()
+        ai["limits"] = model_limits()
         ai["at"] = dt.datetime.now(ZONE).isoformat(timespec="seconds")
-        with tempfile.NamedTemporaryFile("w", dir=dest.parent, delete=False) as tmp:
-            json.dump(ai, tmp, ensure_ascii=False, separators=(",", ":"), allow_nan=False)
-            tmp.flush()
-            os.fsync(tmp.fileno())
-        os.replace(tmp.name, dest.with_name("ai.json"))
+        write_snapshot(dest.with_name("ai.json"), ai)
     except Exception as exc:
         print("ai unavailable", type(exc).__name__, flush=True)
         failed.append("ai")
+    # An unsuccessful refresh must not erase the last good owner snapshot.
+    snap["aiSync"] = {
+        "failed": "ai" in failed,
+        "at": dt.datetime.now(ZONE).isoformat(timespec="seconds"),
+    }
+    write_snapshot(dest, snap)
     if failed:
         raise SystemExit(1)
 

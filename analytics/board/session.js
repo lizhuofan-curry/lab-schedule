@@ -56,6 +56,7 @@ function lockAfterDenial(err) {
   clearAudit();
   if (err.message === "410") pref("trusted", false);
   auth = pageKey = "";
+  resetFrame();
   $("board").hidden = true;
   $("dialog").close();
   location.replace("/board/");
@@ -91,6 +92,7 @@ async function logout() {
   clearAudit();
   auth = "";
   epoch++;
+  resetFrame();
   $("board").hidden = true;
   $("dialog").close();
   $("entry").hidden = false;
@@ -110,14 +112,11 @@ async function logout() {
   location.replace("/board/");
 }
 $("exit").onclick = logout;
-$("exit").insertAdjacentHTML(
-  "beforebegin",
-  '<button id="lock" aria-label="锁定看板" title="锁定，保留设备信任" hidden><svg class="i" viewBox="0 0 24 24"><rect x="4" y="10" width="16" height="12" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v3"/></svg></button>',
-);
 $("lock").onclick = async () => {
   clearAudit();
   auth = "";
   epoch++;
+  resetFrame();
   $("board").hidden = true;
   $("dialog").close();
   try {

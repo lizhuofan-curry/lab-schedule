@@ -260,47 +260,10 @@ function renderDetail(m, ranked, series) {
       body.map((row) => "<tr>" + row.map((v) => "<td>" + v + "</td>").join("") + "</tr>").join("") +
       "</tbody></table>";
 }
-const actions = {
-  home: "返回访问总览",
-  refresh: "刷新数据",
-  moon: "切换深浅色",
-  save: "导出当前范围的页面或工具明细 CSV",
-  exit: "退出看板",
-};
-$("actions").innerHTML = Object.entries(actions)
-  .map(
-    ([k, v]) =>
-      '<button id="' +
-      k +
-      '" aria-label="' +
-      v +
-      '" title="' +
-      v +
-      '">' +
-      icon(k) +
-      (k === "exit" ? "<span>退出</span>" : "") +
-      "</button>",
-  )
-  .join("");
-
 $("filter").insertAdjacentHTML("afterend", icon("down"));
 $("filter").onchange = (e) => {
   filter = e.target.value;
   render();
-};
-$("moon").onclick = () => {
-  $("moon").innerHTML = icon(document.documentElement.classList.toggle("dark") ? "sun" : "moon");
-};
-$("home").onclick = () => {
-  showPage("all");
-  days = 7;
-  trafficMode = "today";
-  customRange = null;
-  render();
-  window.scrollTo(0, 0);
-};
-$("manage").onclick = () => {
-  $("dialog").showModal();
 };
 $("close").onclick = () => $("dialog").close();
 $("save").onclick = () => {
@@ -348,7 +311,7 @@ async function refresh() {
         labels[p] +
         " · " +
         (src
-          ? src.at.slice(0, 16).replace("T", " ") +
+          ? dt(src.at) +
             (src.partial ? " · 部分日期缺失" : "") +
             (!src.rows.length ? " · 暂无记录" : "")
           : "等待同步");
@@ -360,12 +323,14 @@ async function refresh() {
       system: "运行与备份",
       audience: "网站行为",
       workflow: "订阅与转化",
+      aiSync: "AI 调用",
     })) {
       const line = document.createElement("p"),
         src = insights[k];
-      line.textContent = label + " · " + dt(src?.at) + (src?.stale ? " · 上次数据" : "");
+      line.textContent = label + " · " + dt(src?.at) + (src?.failed ? " · 同步失败" : src?.stale ? " · 上次数据" : "");
       $("sources").append(line);
     }
+    $("sourceRows").replaceChildren(...Array.from($("sources").children, (item) => item.cloneNode(true)));
     if (!rows.some((r) => key(r) === filter)) filter = "";
     render();
     $("lock").hidden = auth !== "device";

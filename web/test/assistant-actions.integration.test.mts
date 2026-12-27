@@ -549,3 +549,141 @@ test("跨年并发预留全站最后一次额度，延迟返回的令牌归入�
   const today = await getDailyUsage(id, after);
   assert.deepEqual([yesterday.calls,yesterday.tokens,today.calls,today.tokens], [1,42,1,17]);
 });
+
+async function trialMembers(prefix: string, sharedNetwork: boolean) {
+  const members: Member[] = [];
+  for (let i = 0; i < 5; i++) {
+    const member = await register(prefix + "成员" + i, prefix + "00" + i);
+    members.push({ ...member, clientIp: "192.0.2." + (sharedNetwork ? 100 : 101 + i) });
+  }
+  return members;
+}
+
+test("五位模拟成员并行查课、找组会时间、修改确认与取消，回执和历史互相隔离", async () => {
+  const members = await trialMembers("trial", false);
+  const [term] = await sql`insert into semesters (name,start_date,end_date,week_count,is_current)
+    select '模拟学期', d, d+125,18,true from
+    (select date_trunc('week', now() at time zone 'Asia/Shanghai')::date as d) t returning id`;
+  await sql`insert into periods(semester_id,period_no,name,start_time,end_time)
+    values(${term.id},1,'第一节','08:00','08:45'),(${term.id},2,'第二节','09:00','09:45'),
+    (${term.id},3,'第三节','10:00','10:45')`;
+  const [group] = await sql`insert into groups(name,created_by_student_id)
+    values('模拟协作组', ${members[0].id}) returning id`;
+  for (const [i, member] of members.entries()) {
+    await sql`insert into group_members(group_id,student_id,role)
+      values(${group.id}, ${member.id}, ${i ? "member" : "leader"})`;
+    const period = 1 + (i % 2);
+    await sql`insert into courses(student_id,semester_id,name,weekday,start_period,end_period,weeks)
+      values(${member.id}, ${term.id}, ${"模拟课程" + i},
+      extract(isodow from now() at time zone 'Asia/Shanghai'),${period},${period},ARRAY[1]::smallint[])`;
+  }
+  await Promise.all(members.map(async (user, i) => {
+    const { card } = await ask(user, "今天我有哪些课？");
+    assert.ok(card?.kind === "schedule");
+    assert.deepEqual(card.days.flatMap(day => day.courses.map(course => course.name)), ["模拟课程" + i]);
+    const { card: free } = await ask(user, "模拟协作组今天共同空闲");
+    assert.ok(free?.kind === "availability");
+    assert.equal(free.memberCount, 5);
+    assert.deepEqual(free.days.flatMap(day => day.slots.map(slot => slot.startTime)), ["10:00"]);
+  }));
+  const before = await counts();
+  const actions = await Promise.all(members.map((user, i) => draft(work + i, user)));
+  assert.equal(new Set(actions.map(a => a.id)).size, members.length);
+  await Promise.all(actions.map(async (action, i) => {
+    const foreign = members[(i + 1) % members.length];
+    const denied = await Promise.all([
+      read(action.id, foreign), reopen(action.conversationId!, foreign),
+      execute(action.id, foreign), discard(action.id, foreign),
+    ]);
+    assert.deepEqual(denied.map(r => r.status), [404, 404, 404, 404]);
+  }));
+  assert.deepEqual(await counts(), before);
+  await Promise.all(members.map(async (user, i) => {
+    const action = actions[i];
+    const raw = JSON.stringify({ edits: { title: "模拟进展" + i, description: "核对结果" + i } });
+    const result = await Promise.all([execute(action.id, user, raw), execute(action.id, user, raw)]);
+    assert.deepEqual(result.map(r => r.status).sort(), [200, 409]);
+    const receipt = await read(action.id, user);
+    assert.equal(receipt.status, 200);
+    const { card } = await receipt.json();
+    assert.equal(card.status, "confirmed");
+    const history = await reopen(action.conversationId!, user);
+    assert.equal(history.status, 200);
+    assert.deepEqual((await history.json()).turns[0].reply.card, card);
+
+    const unwanted = await draft("记录一条个人工作进展：待取消" + i, user);
+    assert.equal((await discard(unwanted.id, user)).status, 200);
+    assert.equal((await execute(unwanted.id, user)).status, 409);
+    const archived = await reopen(unwanted.conversationId!, user);
+    assert.equal((await archived.json()).turns[0].reply.card.status, "cancelled");
+    const rows = await sql`select title,description from member_work_records where student_id=${user.id}`;
+    assert.deepEqual(rows.map(r => [r.title, r.description]), [["模拟进展" + i, "核对结果" + i]]);
+  }));
+  assert.deepEqual(await counts(), { ...before, work: before.work + 5 });
+});
+
+test("五位模拟成员共享出口，三个在途请求占满后其余请求不扣费，释放后均可重试", async t => {
+  const members = await trialMembers("shared", true);
+  const cfg = {
+    ASSISTANT_ENDPOINT: "https://model.invalid/chat/completions",
+    ASSISTANT_API_KEY: "synthetic", ASSISTANT_MODEL: "synthetic",
+    ASSISTANT_GLOBAL_DAILY_CALLS: "100",
+    ASSISTANT_MODEL_ALLOWLIST: members.map(m => m.id).join(","),
+  };
+  const initial = Object.keys(cfg).map(k => [k, process.env[k]] as const);
+  Object.assign(process.env, cfg);
+  t.after(() => {
+    for (const [k, v] of initial) {
+      if (v === undefined) delete process.env[k];
+      else process.env[k] = v;
+    }
+  });
+  const release = Promise.withResolvers<void>();
+  let attempts = 0;
+  t.mock.method(globalThis, "fetch", async (_url: string, init: RequestInit) => {
+    const marker = /SIM_[0-4]/.exec(String(init.body))?.[0];
+    assert.ok(marker);
+    attempts++;
+    await release.promise;
+    const data = { choices: [{delta: {content: marker}, finish_reason: "stop"}], usage: {total_tokens: 7} };
+    return new Response("data: " + JSON.stringify(data) + "\n\ndata: [DONE]\n\n",
+      { headers: { "content-type": "text/event-stream" } });
+  });
+  const run = (user: Member, i: number) => assistant.POST(request(user, "/api/assistant", JSON.stringify({
+    question: "模拟通用问答 SIM_" + i, model: true, smart: false, detail: false, ephemeral: true,
+  })));
+  const responses: Response[] = [];
+  try {
+    responses.push(...await Promise.all(members.map(run)));
+    assert.deepEqual(responses.map(r => r.status).sort(), [200, 200, 200, 429, 429]);
+    for (const [i, res] of responses.entries()) {
+      if (res.status !== 429) continue;
+      assert.match(await res.text(), /网络并发请求过多/);
+      const usage = await sql`select * from assistant_daily_usage where student_id=${members[i].id}`;
+      assert.equal(usage.length, 0);
+    }
+  } finally {
+    release.resolve();
+  }
+  async function checkAnswer(res: Response, i: number) {
+    assert.equal(res.status, 200);
+    const text = await res.text();
+    assert.match(text, /"done":true/);
+    assert.deepEqual([...new Set(text.match(/SIM_\d/g))], ["SIM_" + i]);
+  }
+  await Promise.all(responses.map((r, i) => r.ok ? checkAnswer(r, i) : null));
+  // The streaming response can be returned before its model request has started.
+  assert.equal(attempts, 3);
+  await Promise.all(responses.map(async (r, i) => {
+    if (!r.ok) await checkAnswer(await run(members[i], i), i);
+  }));
+  assert.equal(attempts, 5);
+  for (const user of members) {
+    const usage = await sql`select model_calls,total_tokens from assistant_daily_usage where student_id=${user.id}`;
+    assert.deepEqual(usage.map(r => [r.model_calls, r.total_tokens]), [[1, 7]]);
+    const logs = await sql`select * from assistant_model_calls where student_id=${user.id}`;
+    assert.deepEqual(logs.map(r => [r.outcome, r.total_tokens]), [["ok", 7]]);
+    assert.doesNotMatch(JSON.stringify(logs), /SIM_|模拟通用问答|model.invalid/);
+    assert.equal((await sql`select id from assistant_messages where student_id=${user.id}`).length, 0);
+  }
+});

@@ -546,11 +546,12 @@ function system() {
         mcp: "本机 MCP",
         traffic: "网站活跃",
         activity: "协作分析",
+        aiSync: "AI 调用",
         system: "资源采样",
       })
         .map(([k, v]) => {
           const rec = insights[k] || snap[k];
-          return item(v, dt(rec?.at) + (rec?.stale ? " · 上次数据" : ""));
+          return item(v, dt(rec?.at) + (rec?.failed ? " · 同步失败" : rec?.stale ? " · 上次数据" : ""));
         })
         .join(""),
       "北京时间。资源读数为最近一次采样，MCP 在本机数据变化后同步。" +
@@ -567,18 +568,19 @@ function showPage(k) {
 }
 function layout() {
   $("pageTitle").textContent = menu[page];
-  tabs("nav", menu, page, showPage, true);
-  const activeButton = $("nav").querySelector("[aria-pressed=true]");
-  if (activeButton && $("nav").scrollWidth > $("nav").clientWidth)
-    $("nav").scrollLeft = activeButton.offsetLeft - $("nav").clientWidth / 2 + activeButton.clientWidth / 2;
+  for (const button of $("nav").querySelectorAll("[data-page]"))
+    button.setAttribute("aria-pressed", String(button.dataset.page === page));
+  $("home").setAttribute("aria-pressed", String(page === "all"));
+  $("quickAI").setAttribute("aria-pressed", String(page === "ai"));
   $("trafficView").hidden = page !== "all";
+  if (page !== "all") $("trafficView").replaceChildren();
   const overview = page === "all",
     m = page === "mcp",
     original = overview || m;
   $("primary").hidden = !original;
   $("platform").hidden = !overview;
   $("save").hidden = !original;
-  $("range").hidden = original;
+  $("rangeRow").hidden = original;
   $("extra").hidden = overview;
   if (overview) {
     $("primary").hidden = true;
@@ -589,8 +591,10 @@ function layout() {
   if (page === "ai") {
     $("primary").hidden = true;
     $("save").hidden = true;
-    tabs("range", { 7: "近 7 天", 30: "近 30 天" }, days, (v) => {
+    tabs("range", { 7: "近 7 天", 30: "近 30 天" }, filters.range ? "" : days, (v) => {
       days = +v;
+      filters.range = null;
+      filters.pendingRange = null;
       filters.offset = 0;
     });
     aiView();

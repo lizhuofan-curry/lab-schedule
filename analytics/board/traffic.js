@@ -121,7 +121,7 @@ function smoothPath(values, x, y) {
   }
   return path;
 }
-function trendPlot(dates, lines) {
+function trendPlot(dates, lines, formatTick = num) {
   const numbers = lines.flatMap((l) => l.values.filter(valid));
   if (!numbers.length) return '<div class="empty">这个时段还没有可用的统计数据。</div>';
   const peak = Math.max(1, ...numbers),
@@ -135,7 +135,7 @@ function trendPlot(dates, lines) {
     y = (n) => 100 * (1 - n / top);
   let html = '<div class="chartArea"><div class="chartGrid' + (dates.length > 7 ? " dense" : "") + '">';
   for (let i = 0; i <= 4; i++)
-    html += '<div class="gridLine" style="top:' + i * 25 + '%"><span>' + num(top - i * tick) + "</span></div>";
+    html += '<div class="gridLine" style="top:' + i * 25 + '%"><span>' + formatTick(top - i * tick) + "</span></div>";
   html += '<svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true"><defs>';
   let areas = "",
     strokes = "";
@@ -171,7 +171,7 @@ function trendPlot(dates, lines) {
     "　" +
     lines
       .map(
-        (l) => l.label + " " + (valid(l.values[i]) ? num(l.values[i]) + " 次" : pointMissing(l.name, dates[i])),
+        (l) => l.label + " " + pointText(l, i, dates[i]),
       )
       .join("　");
   dates.forEach((d, i) => {
@@ -207,6 +207,10 @@ function trendPlot(dates, lines) {
     tip(dates.length - 1) +
     "</output>"
   );
+}
+function pointText(track, i, date) {
+  if (track.format) return track.format(i);
+  return valid(track.values[i]) ? num(track.values[i]) + " 次" : pointMissing(track.name, date);
 }
 function pointMissing(p, d) {
   if (p === "mini") {
@@ -448,11 +452,14 @@ function trafficView() {
           render();
         }),
     );
-  const points = [...$("trafficView").querySelectorAll(".point")];
+  bindTrend($("trafficView"), dates, tracks);
+}
+function bindTrend(root, dates, tracks) {
+  const points = [...root.querySelectorAll(".point")];
   if (!points.length) return;
   const grid = points[0].parentElement,
-    tip = $("dataTip"),
-    read = $("trendRead");
+    tip = root.querySelector(".dataTip"),
+    read = root.querySelector(".trendRead");
   function selectPoint(i) {
     const btn = points[i];
     for (const p of points) p.classList.toggle("picked", p === btn);
@@ -466,13 +473,13 @@ function trafficView() {
       "</b>" +
       tracks
         .map(
-          ({ name, label, values }) =>
+          (track) =>
             '<div><span class="legendItem ' +
-            name +
+            track.name +
             '">' +
-            label +
+            track.label +
             "</span><strong>" +
-            (valid(values[i]) ? num(values[i]) + " 次" : pointMissing(name, dates[i])) +
+            pointText(track, i, dates[i]) +
             "</strong></div>",
         )
         .join("");

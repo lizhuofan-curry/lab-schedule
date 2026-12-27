@@ -56,6 +56,7 @@ if (delayed) {
   usage.mini.analysis.pendingPages = [day(1)];
 }
 const insights = {
+  aiSync: { at: stamp, failed: delayed },
   traffic: {
     at: stamp,
     date: day(0),
@@ -72,23 +73,25 @@ const insights = {
 };
 const ai = {
   at: stamp,
+  date: day(0),
+  limits: { memberCalls: 60, memberTokens: 120000, globalCalls: 65, globalTokens: 600000 },
   members: [
     [1, "演示成员 A"],
     [2, "演示成员 B"],
     [3, "<img src=x onerror=window.bad=1>"],
   ],
-  quota: [[1, day(1), 5, 999]],
+  quota: [[1, day(1), 5, 999], [2, day(1), 60, 500], [3, day(0), 2, 120000]],
   calls: Array.from({ length: 21 }, (_, i) => [
     1 + (i % 3),
-    day(0),
-    day(0) + " 09:12:30",
+    day(Math.floor(i / 3)),
+    day(Math.floor(i / 3)) + " 09:12:30",
     i === 0 ? "unpriced-model" : "synthetic-model",
     i % 2 ? "chat" : "selector",
     false,
-    i % 3 || i % 2 === 0 ? "ok" : "fallback",
-    200,
+    i === 2 ? "rate_limit" : i % 3 || i % 2 === 0 ? "ok" : "fallback",
+    i === 2 ? 429 : 200,
     1400 + i,
-    i % 2 ? 205 : null,
+    i === 0 ? 10 : i % 2 ? 205 : null,
     ...(i === 1 || i === 3 ? [155, 50, 0] : []),
   ]),
   pricing: { "synthetic-model": { yuan_per_million_total: 4 } },
@@ -103,7 +106,7 @@ const host = "example.test";
     args: ["--disable-background-networking"],
   });
   try {
-    for (const width of [1440, 390, 320, 820]) {
+    for (const width of [1440, 390, 320, 820, 1024]) {
       const ctx = await b.newContext({ viewport: { width, height: 940 }, timezoneId: "America/Los_Angeles" });
       const p = await ctx.newPage(),
         errors = [];
@@ -113,7 +116,7 @@ const host = "example.test";
         errors.push(e.message);
       });
       const trusted = delayed && width === 390;
-      let aiHits = 0, denySession = false, deniedFile = "",
+      let aiHits = 0, denySession = false, deniedFile = "", missingAI = false,
         deviceLogins = 0;
       await p.route("**/*", async (r) => {
         const url = new URL(r.request().url()),
@@ -134,6 +137,7 @@ const host = "example.test";
           aiHits++;
           assert.equal(path, trusted ? "/board/session/ai.json" : "/board/ai.json");
           assert.ok(r.request().headers()[trusted ? "x-board-key" : "authorization"]);
+          if (missingAI) return r.fulfill({status:404});
         }
         if (path === "/board/session/unlock") return r.fulfill({ status: r.request().postData() === "111111" ? 401 : 410 });
         if (path.endsWith("usage.json") && denySession) return r.fulfill({status:410});
@@ -209,7 +213,7 @@ const host = "example.test";
             b = document.createRange();
           b.selectNodeContents(document.querySelector("#pageTitle"));
           const title = b.getBoundingClientRect();
-          return title.right < a.left || title.bottom <= a.top;
+          return title.right < a.left || title.bottom <= a.top || a.bottom <= title.top;
         });
         assert.ok(clear, "title overlaps actions on " + width);
       };
@@ -217,10 +221,67 @@ const host = "example.test";
       const shot = async (section) => {
         if (process.env.BOARD_TEST_SHOTS && [1440,390].includes(width)) {
           await p.evaluate(() => window.scrollTo(0, 0));
-          await p.screenshot({path:require("node:path").join(process.env.BOARD_TEST_SHOTS, section + "-" + width + ".png")});
+          await p.screenshot({animations:"disabled",path:require("node:path").join(process.env.BOARD_TEST_SHOTS, section + "-" + width + ".png")});
         }
       };
       await shot("overview");
+      const mobile = width <= 960;
+      const openRail = async () => {
+        if (!await p.isVisible("#rail")) await p.click("#railToggle");
+        assert.ok(await p.isVisible("#rail"));
+        assert.equal(await p.isVisible("#shade"), mobile);
+        assert.equal(await p.locator("#stage").evaluate(el => el.inert), mobile);
+      };
+      const visit = async (name) => {
+        await openRail();
+        await p.locator("#nav").getByText(name, {exact:true}).click();
+        assert.equal(await p.isVisible("#rail"), !mobile);
+        assert.equal(await p.locator("#stage").evaluate(el => el.inert), false);
+        assert.equal(await p.innerText("#pageTitle"), name);
+      };
+      assert.equal(await p.isVisible("#home"), mobile);
+      await openRail();
+      if (mobile) {
+        await shot("drawer");
+        await p.keyboard.press("Shift+Tab");
+        assert.ok(await p.locator(".backToSite").evaluate(el => el === document.activeElement));
+        await p.keyboard.press("Tab");
+        assert.ok(await p.locator("#closeRail").evaluate(el => el === document.activeElement));
+        await p.keyboard.press("Escape");
+        assert.ok(await p.locator("#railToggle").evaluate(el => el === document.activeElement));
+        await openRail();
+        await p.mouse.click(width - 6, 200);
+        assert.equal(await p.isVisible("#rail"), false);
+        await openRail();
+      }
+      await p.click("#sourceTab");
+      assert.ok(await p.isVisible("#sourceRows > :first-child"));
+      assert.equal((await p.innerText("#sourceRows")).includes("同步失败"), delayed);
+      assert.equal(aiHits, 0);
+      await p.click("#sourceHelp");
+      await p.click("#close");
+      await p.click("#directory");
+      await p.click("#closeRail");
+      assert.ok(await p.isVisible("#quickAI"));
+      if (!mobile) await openRail();
+      await p.click("#settings");
+      assert.equal(await p.isVisible("#lock"), trusted);
+      await p.check("#auto");
+      await p.keyboard.press("Escape");
+      await p.click("#settings");
+      assert.equal(await p.isChecked("#auto"), true);
+      await p.uncheck("#auto");
+      await p.click("#manage");
+      await p.click("#close");
+      if (width === 390) {
+        await openRail();
+        await p.setViewportSize({ width: 1070, height: 730 });
+        await p.waitForFunction(() => !document.querySelector("#stage").inert);
+        assert.ok(await p.isVisible("#rail"));
+        await p.setViewportSize({ width, height: 940 });
+        await p.waitForSelector("#rail", {state:"hidden"});
+        assert.ok(await p.isVisible("#home"));
+      }
       const linePaths = await p
         .locator(".chartGrid .seriesLine")
         .evaluateAll((paths) => paths.map((l) => l.getAttribute("d")));
@@ -273,13 +334,44 @@ const host = "example.test";
       await p.click("#trafficDays button:last-child");
       assert.equal(await p.locator(".point").count(), 30);
       for (const name of ["活跃留存", "功能排行", "任务协作", "MCP 分析", "运行监控", "AI 调用"]) {
-        await p.locator("#nav").getByText(name, { exact: true }).click();
+        await visit(name);
         if (name === "AI 调用") await p.waitForSelector("#byMember");
         await check();
       }
       assert.equal(aiHits, 1);
       assert.equal(await p.innerText("#estimate"), "0.0082 元");
       assert.match(await p.innerText(".costSummary"), /10 \/ 21/);
+      assert.equal(await p.locator("#aiTrend .aiTrendRow").count(), 30);
+      assert.match(await p.innerText("#aiTrend"), /费用与调用趋势/);
+      assert.match(await p.innerText("#aiAnomalies"), /无法估价/);
+      assert.match(await p.innerText("#aiAnomalies"), /缺少 Token/);
+      assert.match(await p.innerText("#aiAnomalies"), /模型限流 1 次/);
+      assert.match(await p.innerText("#aiAnomalies"), /个人额度用尽/);
+      assert.match(await p.innerText("#aiAnomalies"), /全站额度用尽/);
+      assert.equal((await p.innerText("#aiAnomalies")).includes("最近一次同步失败"), delayed);
+      assert.equal(await p.locator("#aiTrend path.seriesLine").count(), 1);
+      await p.locator("#aiTrend .point").last().focus();
+      assert.match(await p.innerText("#trendRead"), /估算.*0\.0008 元/);
+      await p.selectOption("#aiSeries", "active");
+      assert.match(await p.innerText("#trendRead"), /活跃 3 人/);
+      await p.selectOption("#aiSeries", "calls");
+      assert.match(await p.innerText("#trendRead"), /调用 3 次/);
+      await p.selectOption("#byPurpose", "chat");
+      assert.equal(await p.inputValue("#aiSeries"), "calls");
+      await p.selectOption("#byPurpose", "");
+      await p.selectOption("#aiSeries", "cost");
+      await shot("ai-trend");
+      const csvDownloadPromise = p.waitForEvent("download");
+      await p.click("#exportAI");
+      const csvDownload = await csvDownloadPromise;
+      assert.match(csvDownload.suggestedFilename(), /^ai-calls-\d{4}-\d{2}-\d{2}-to-\d{4}-\d{2}-\d{2}\.csv$/);
+      const csvPath = await csvDownload.path();
+      const csvText = fs.readFileSync(csvPath, "utf8");
+      assert.equal(csvText.charCodeAt(0), 0xfeff);
+      assert.equal(csvText.split("\r\n").length, 22);
+      assert.match(csvText, /started_at/);
+      assert.match(csvText, /estimated_cost_cny/);
+      assert.doesNotMatch(csvText, /提问|回答|工具参数/);
       assert.match(await p.innerText(".aiTable"), /缓存 0/);
       assert.equal(await p.locator(".aiTable img").count(), 0);
       await p.locator(".callGroups summary").last().click();
@@ -302,29 +394,80 @@ const host = "example.test";
       assert.match(await p.innerText("#extra .tiles"), /成功率 57.1%/);
       assert.equal(await p.innerText("#estimate"), "0.0025 元");
       assert.equal(await p.locator(".aiTable tbody tr").count(), 7);
+      assert.doesNotMatch(await p.innerText("#aiAnomalies"), /个人额度用尽/);
+      assert.match(await p.innerText("#aiAnomalies"), /全站额度用尽/);
+      await p.fill("#aiStart", day(1));
+      await p.selectOption("#byMember", "2");
+      assert.equal(await p.inputValue("#aiStart"), day(1));
+      assert.ok(await p.isDisabled("#exportAI"));
+      await p.selectOption("#byMember", "1");
+      assert.match(await p.innerText("#aiDateProblem"), /请先应用/);
+      await p.fill("#aiEnd", day(2));
+      await p.click("#applyAI");
+      assert.match(await p.innerText("#aiDateProblem"), /开始日/);
+      assert.ok(await p.isDisabled("#exportAI"));
+      await p.fill("#aiEnd", day(1));
+      await p.click("#applyAI");
+      assert.equal(await p.locator(".aiTable tbody tr").count(), 1);
+      assert.equal(await p.locator(".aiTrendRow").count(), 1);
+      const [download] = await Promise.all([p.waitForEvent("download"), p.click("#exportAI")]);
+      assert.equal(download.suggestedFilename(), "ai-calls-" + day(1) + "-to-" + day(1) + ".csv");
+      const subset = fs.readFileSync(await download.path(), "utf8").split("\r\n");
+      assert.equal(subset.length, 2);
+      assert.ok(subset[1].includes(day(1)) && subset[1].includes("演示成员 A"));
+      assert.doesNotMatch(subset[1], /演示成员 B|<img/);
+      await p.locator("#range").getByText("近 7 天").click();
+      assert.equal(await p.locator(".aiTrendRow").count(), 7);
       await p.locator(".callGroups summary").last().click();
       await shot("ai");
       await p.selectOption("#byPurpose", "chat");
       assert.equal(await p.locator(".aiTable tbody tr").count(), 3);
       await p.selectOption("#byOutcome", "ok");
       assert.equal(await p.locator(".aiTable tbody tr").count(), 0);
+      assert.ok(await p.isDisabled("#exportAI"));
       await p.selectOption("#byOutcome", "fallback");
       assert.equal(await p.evaluate(() => !!window.bad), false);
       assert.equal(await p.locator(".aiTable").evaluate((e) => e.scrollWidth === e.clientWidth), true);
       assert.ok((await p.innerText("#stamp")).includes(day(0).slice(5).replace("-", "/")));
       await p.evaluate(() => window.scrollTo(0, 0));
-      await p.click("#moon");
-      await check();
-      await p.getByRole("button", { name: "访问总览", exact: true }).click();
+      for (const theme of ["white", "night", "warm", "ink"]) {
+        await p.click("#palette");
+        await p.click('[data-theme-choice="' + theme + '"]');
+        assert.equal(await p.getAttribute("html", "data-theme"), theme);
+        assert.equal(await p.evaluate(() => localStorage.getItem("board.theme")), theme);
+        assert.equal(await p.inputValue("#byOutcome"), "fallback");
+        await check();
+      }
+      if (mobile) await p.click("#home");
+      else await visit("访问总览");
+      await shot("ink");
       assert.equal(await p.locator("#byMember").count(), 0);
+      assert.equal(await p.locator("#exportAI, #aiStart, #aiEnd").count(), 0);
+      if (width === 390) {
+        missingAI = true;
+        await p.click("#quickAI");
+        await p.waitForSelector('#extra [role="alert"]');
+        assert.match(await p.innerText("#extra"), delayed ? /最近一次同步失败/ : /暂时无法读取/);
+        assert.equal(await p.locator("#exportAI").count(), 0);
+        missingAI = false;
+        await p.click("#refresh");
+        await p.waitForSelector("#exportAI");
+        assert.equal(await p.inputValue("#byMember"), "");
+        await check();
+      }
       if (width === 1440 || width === 820) {
         deniedFile = width === 1440 ? "insights.json" : "ai.json";
         await Promise.all([
           p.waitForEvent("framenavigated", (frame) => frame === p.mainFrame()),
-          width === 1440 ? p.click("#refresh") : p.getByRole("button", {name:"AI 调用", exact:true}).click(),
+          width === 1440 ? p.click("#refresh") : p.click("#quickAI"),
         ]);
-      } else await p.click("#exit");
+      } else {
+        await p.click("#settings");
+        await p.click(trusted ? "#lock" : "#exit");
+      }
       await p.waitForSelector("#entry");
+      assert.equal(await p.getAttribute("html", "data-theme"), "ink");
+      if (trusted) assert.equal(await p.innerText("#prompt"), "快捷口令");
       assert.equal(await p.isVisible("#board"), false);
       console.log(width, "ok");
       await ctx.close();

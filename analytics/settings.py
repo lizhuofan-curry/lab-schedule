@@ -48,8 +48,7 @@ def prepare():
         folder.mkdir(mode=0o700, parents=True, exist_ok=True)
 
 
-def config():
-    keys = ("UMAMI_WEBSITE_ID", "WECHAT_MINI_APP_ID", "WECHAT_MINI_APP_SECRET")
+def config(keys=("UMAMI_WEBSITE_ID", "WECHAT_MINI_APP_ID", "WECHAT_MINI_APP_SECRET")):
     values = {}
     env_file = BASE / ".env"
     if env_file.is_file():
@@ -59,6 +58,23 @@ def config():
                 values[key] = value.strip().strip('"').strip("'")
     values.update({key: os.environ[key] for key in keys if key in os.environ})
     return values
+
+
+def model_limits():
+    """Match web/src/lib/assistant-store.ts and export only the four numeric limits."""
+    keys = ("ASSISTANT_GLOBAL_DAILY_CALLS", "ASSISTANT_GLOBAL_DAILY_TOKENS")
+    env = config(keys)
+
+    def positive(key, default):
+        value = env.get(key, "").strip()
+        return int(value) if re.fullmatch(r"[1-9][0-9]{0,9}", value) else default
+
+    return {
+        "memberCalls": 60,
+        "memberTokens": 120000,
+        "globalCalls": positive(keys[0], 300),
+        "globalTokens": positive(keys[1], 600000),
+    }
 
 
 def site_args():

@@ -1,16 +1,17 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-theme="warm">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="referrer" content="no-referrer">
 <title>统计看板 · HenuBCI</title>
-<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Crect rx=%226%22 width=%2224%22 height=%2224%22 fill=%22%23126b60%22/%3E%3Cpath stroke=%22white%22 stroke-width=%222.5%22 stroke-linecap=%22round%22 d=%22M6 18v-6m6 6V6m6 12V9%22/%3E%3C/svg%3E">
+<meta name="theme-color" content="#f5f3ec">
+<link rel="icon" href="data:image/svg+xml,{{ICON}}">
 <style>
 {{STYLE}}</style>
 <body>
 <section id="entry">
 <form id="signin" method="post">
-<span class="brandMark"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path stroke="currentColor" stroke-linecap="round" stroke-width="3" d="M5 19v-7m7 7V5m7 14V9"/></svg></span>
+<span class="brandMark" aria-hidden="true">{{LOGO}}</span>
 <h1>HenuBCI 统计看板</h1>
 <p><span class="emoji" aria-hidden="true">👋</span>登录后查看实验室使用情况</p>
 <label id="prompt" for="pass">管理口令</label>
@@ -25,11 +26,89 @@
 </form>
 </section>
 <main id="board" hidden>
-<aside id="rail"><div class="brand"><span class="brandMark"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path stroke="currentColor" stroke-linecap="round" stroke-width="3" d="M5 19v-7m7 7V5m7 14V9"/></svg></span><div>HenuBCI<small>统计看板</small></div></div><nav id="nav" aria-label="统计范围"></nav><small>实验室内部使用</small></aside>
-<div id="workspace"><header><div><h1 id="pageTitle">访问总览</h1><span id="stamp" class="muted"></span></div><div class="actions" id="actions"></div></header>
-<div id="alert" role="alert" hidden></div><div id="notice"><span id="status"></span><label><input type="checkbox" id="auto">每 10 分钟刷新</label><button id="manage">数据来源 →</button></div>
+<div id="shade" hidden aria-hidden="true"></div>
+<aside id="rail" aria-label="看板侧栏" hidden>
+  <div class="brand">
+    <span class="brandMark" aria-hidden="true">{{LOGO}}</span>
+    <div>HenuBCI 看板<small>访问与实验室协作</small></div>
+    <button id="closeRail" class="plainIcon" aria-label="收起侧栏" data-icon="close"></button>
+  </div>
+  <div id="nav">
+    <div class="railQuick">
+      <button data-page="all" data-icon="all">访问总览</button>
+      <button data-page="ai" data-icon="ai">AI 调用</button>
+    </div>
+    <div class="railTabs">
+      <button id="directory" data-icon="chart" aria-pressed="true" aria-controls="sections">统计分析</button>
+      <button id="sourceTab" data-icon="database" aria-pressed="false" aria-controls="sourceList">数据来源</button>
+    </div>
+    <nav id="sections" aria-label="统计分析">
+      <h3>访问与协作</h3>
+      <button data-page="people" data-icon="people">活跃留存</button>
+      <button data-page="features" data-icon="features">功能排行</button>
+      <button data-page="tasks" data-icon="tasks">任务协作</button>
+      <h3>工具与服务</h3>
+      <button data-page="mcp" data-icon="mcp">MCP 分析</button>
+      <button data-page="system" data-icon="system">运行监控</button>
+    </nav>
+    <section id="sourceList" aria-label="数据来源" hidden>
+      <h3>最近同步 · 北京时间</h3>
+      <div id="sourceRows"></div>
+      <button id="sourceHelp" data-icon="info">查看统计口径</button>
+    </section>
+  </div>
+  <a class="backToSite" href="https://schedule.henubci.cn/dashboard" data-icon="home">返回课表总览</a>
+</aside>
+<div id="stage">
+  <div id="topbar">
+    <button id="railToggle" class="plainIcon" aria-label="展开侧栏" aria-controls="rail" aria-expanded="false" data-icon="panel"></button>
+    <div class="quickLinks">
+      <button id="home" data-icon="home" aria-label="返回访问总览">总览</button>
+      <button id="quickAI" data-icon="ai" aria-label="查看 AI 调用">AI 调用</button>
+    </div>
+    <div id="actions">
+      <button id="refresh" class="plainIcon" aria-label="刷新数据" title="刷新数据" data-icon="refresh"></button>
+      <div class="popover">
+        <button id="palette" class="plainIcon" aria-label="切换主题" aria-expanded="false" aria-controls="themePanel" data-icon="palette"></button>
+        <section id="themePanel" class="flyout" aria-label="切换主题" hidden>
+          <h2>主题</h2>
+          <div class="swatches">
+            <button data-theme-choice="warm">纸面黄</button>
+            <button data-theme-choice="ink">夜墨黄</button>
+            <button data-theme-choice="night">极夜蓝</button>
+            <button data-theme-choice="white">素白灰</button>
+          </div>
+        </section>
+      </div>
+      <div class="popover">
+        <button id="settings" class="plainIcon" data-icon="settings" aria-label="看板设置" aria-expanded="false" aria-controls="prefs"></button>
+        <section id="prefs" class="flyout" aria-label="看板设置" hidden>
+          <h2>看板设置</h2>
+          <label><input type="checkbox" id="auto">每 10 分钟刷新</label>
+          <button id="manage" data-icon="database">数据来源与统计口径</button>
+          <button id="lock" hidden data-icon="lock" title="锁定，保留设备信任">锁定看板</button>
+          <button id="exit" data-icon="exit">退出看板</button>
+        </section>
+      </div>
+    </div>
+  </div>
+<div id="workspace">
+  <div class="pageIntro">
+    <div class="introLabel">HenuBCI 统计看板</div>
+    <div class="pageHeading"><h1 id="pageTitle" tabindex="-1">访问总览</h1>
+      <button id="save" class="soft" data-icon="save" aria-label="导出当前范围的页面或工具明细 CSV">导出 CSV</button>
+      <div id="aiDownload"></div>
+    </div>
+    <div id="notice"><span id="status"></span><span id="stamp"></span></div>
+  </div>
+  <div id="alert" role="alert" hidden></div>
 
-<div id="trafficView" hidden></div><div id="range" class="tabs" hidden></div><div id="primary"><div id="platform" class="tabs"></div><div class="filter"><select id="filter" aria-label="筛选功能或工具"></select></div>
+<div id="trafficView" hidden></div>
+<div id="rangeRow" class="cluster" hidden>
+  <div id="range" class="tabs"></div>
+  <div id="aiDates" class="cluster" hidden></div>
+</div>
+<div id="primary"><div id="platform" class="tabs"></div><div class="filter"><select id="filter" aria-label="筛选功能或工具"></select></div>
 <details id="digest" open><summary>数据摘要</summary><p id="digestText"></p></details><div class="tiles" id="tiles"></div>
 <div class="panels">
 <article><div class="heading"><h2 id="trend"></h2><div id="measure"></div><div class="tabs" id="period"></div></div>
@@ -41,10 +120,11 @@
 </div>
 <article><div class="heading"><h2 id="distTitle"></h2><span id="distNum" class="muted"></span></div><div class="distribution" id="dist"></div><div id="distNote" class="note"></div></article>
 <article><div class="heading"><h2 id="detailTitle"></h2><div id="detailAction"></div></div><div id="detail"></div></article>
-</div><div id="extra" hidden></div><div id="analysis"></div><footer>HenuBCI　·　北京时间 UTC+8　·　内部统计</footer></div>
+</div><div id="extra" hidden></div><div id="analysis"></div><footer>HenuBCI　·　北京时间 UTC+8　·　内部统计</footer></div></div>
 </main>
-<dialog id="dialog"><div class="between"><h2>数据来源</h2><button class="soft" id="close" aria-label="关闭">✕</button></div>
+<dialog id="dialog" aria-labelledby="sourcesHeading"><div class="between"><h2 id="sourcesHeading">数据来源与统计口径</h2><button class="soft" id="close" aria-label="关闭">✕</button></div>
 <div id="sources"></div>
+<p>AI 调用只统计实际发给模型的请求。一次提问可能产生多次调用，站内查询不计入。费用按已返回的用量估算，缺少单价或用量时留空。导出的 CSV 包含所选范围内所有页的匹配记录，不含对话正文。</p>
 <p>网站浏览来自 Umami，点击单独计数。小程序优先使用微信日趋势，缺失时使用已有页面明细。切换平台默认沿用同一北京日期范围。可选择截至最近出数日或自选日期。同日对比只计双方都有数据的完整日期。</p>
 <p>MCP 仅统计已连接此看板的本机个人客户端，按工具成功返回或抛出异常计数。耗时包含桥接与上游等待，排除模型生成时间。P95 按每次调用的耗时计算。</p><p>卡片小图显示逐日读数，运维卡片显示近期小时采样。箭头表示最近两个相邻采样值的差，包含当日未完结的数据。点击或悬停可查看数值。</p></dialog>
 <div id="toast" hidden role="status"></div>
