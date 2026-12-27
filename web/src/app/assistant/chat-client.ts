@@ -43,6 +43,7 @@ export type Chat = {
 };
 
 export type StreamMeta = {
+  local?: boolean;
   conversationId?: number;
   title?: string;
   usage?: AssistantUsage;
@@ -352,6 +353,8 @@ export async function streamAnswer(
     return res.status === 401
       ? "登录已失效，请刷新页面并重新登录。"
       : "响应格式不正确，请稍后重试。";
+  const local = res.headers.get("X-HenuBCI-Response-Mode") === "local";
+  if (local) onMeta?.({ local: true });
   const reader = res.body.pipeThrough(new TextDecoderStream()).getReader();
   const reply: Turn["reply"] = { text: "" };
   let buffer = "";
@@ -401,7 +404,7 @@ export async function streamAnswer(
           onMeta(meta);
         }
 
-        if (!input.model) {
+        if (!input.model || local) {
           if (
             typeof part.href === "string" &&
             /^\/(?![\/\\])/.test(part.href) &&

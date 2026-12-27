@@ -241,7 +241,7 @@ Caddy仅将`/metrics/script.js`和`/metrics/api/send`代理到独立Umami服务�
 
 同源已登录启用成员向 `POST /api/assistant` 发送 JSON。服务端从会话确定成员身份。禁止传入成员编号。此接口使用 `application/x-ndjson` 流和 `Cache-Control: private, no-store`。
 
-网页和小程序发送 `X-HenuBCI-Assistant-Mode: task-confirm-v1` 时共用任务草稿与本人确认流程。该请求头不授予身份或权限，服务端仍以登录成员、写入开关和业务权限为准。需要布置任务、提交成果、重新提交、通过或退回时，助手只生成待确认草稿，客户端展示内容后由本人确认或取消。明确使用 `read-only` 的客户端仍会拦截写入意图并保持只读。
+小程序发送 `X-HenuBCI-Assistant-Mode: task-confirm-v1` 时与网页共用任务草稿与本人确认流程。通用问答请求若收到 `X-HenuBCI-Response-Mode: local`，客户端按站内回答展示卡片，并从外部模型上下文排除该轮。该请求头不授予身份或权限，服务端仍以登录成员、写入开关和业务权限为准。需要布置任务、提交成果、重新提交、通过或退回时，助手只生成待确认草稿，客户端展示内容后由本人确认或取消。明确使用 `read-only` 的客户端仍会拦截写入意图并保持只读。
 
 ```json
 {"question":"下周三下午有什么课？","detail":false,"model":false,"smart":false,"history":[],"conversationId":1,"ephemeral":false}
@@ -249,7 +249,7 @@ Caddy仅将`/metrics/script.js`和`/metrics/api/send`代理到独立Umami服务�
 
 - 问题最长 2000 字符，`detail` 控制详细程度，`history` 最多六轮，每轮提供 `q` 和 `text`（长对话超出上下文预算时自动保留最近完整轮次，并将更早轮次压缩为紧凑摘要段）。默认仅在站内查询，写操作不执行。
 - `conversationId` 指定要追加的本人会话，传入他人或不存在编号返回 `404`。`ephemeral=true` 时不保存会话或消息，不返回 `conversationId` 和 `title`。临时操作草稿单独保存，15 分钟后失效，后续提问每次最多清理 100 份已到期的临时草稿。已确认的业务数据和用量统计仍会保留。普通对话完成后自动创建或追加消息。
-- `smart` 和 `model` 不能同时开启。智能选择只发当前问题和六个只读工具定义，模型只能选一个无参数工具，服务端查询，结果不回传模型。通用问答仅发送本次问题与前端筛选的通用问答上下文，不调用业务工具。
+- `smart` 和 `model` 不能同时开启。智能选择只发当前问题和六个只读工具定义，模型只能选一个无参数工具，服务端查询，结果不回传模型。站内任务意图优先在本地处理。进入外部模型的通用问答仅发送本次问题与前端筛选的通用问答上下文，不调用业务工具。
 - 独立的 `ASSISTANT_ENDPOINT` 指向 HTTPS Chat Completions 完整地址，凭据和模型使用 `ASSISTANT_API_KEY` 和 `ASSISTANT_MODEL`，可选 `ASSISTANT_PRO_MODEL`。不沿用其他服务密钥。未配置时站内查询仍可用。
 - 消息类型为增量正文 `delta`、站内链接 `href` 与 `label`、业务结构化元信息（仅非外部模型查询输出 `lead`/`card`/`followUps`/`sourceNote`）、持久化与配额元信息（`done` 前透传 `conversationId`/`title`/`usage`）、结束 `done` 或错误 `error`。客户端需处理流中断。登录失败 401，异源或跨站 `Sec-Fetch-Site` / `OPTIONS` 预检返回 403，参数不合法 400，格式不符 415，限流或冷却返回 429，模型未配置时通用问答返回 503。响应强制携带 `Cache-Control: private, no-store`、`X-Robots-Tag: noindex, nofollow` 与 `X-Content-Type-Options: nosniff`。
 - 速率、熔断与灰度保护：单进程最多 8 个并发请求，每位成员同时 1 个、每分钟最多 15 次；单 IP 默认每分钟最多 25 次、并发 3，账号或 IP 在 5 分钟内连续触限 ≥ 5 次对外部模型施加 10 分钟临时冷却（站内只读查询不受影响）。北京时间每日每人最多 60 次模型请求、120000 tokens，全站每日总预算熔断默认 300 次 / 600000 tokens（可通过 `ASSISTANT_GLOBAL_DAILY_CALLS` / `ASSISTANT_GLOBAL_DAILY_TOKENS` 调整），均基于 PostgreSQL `assistant_daily_usage` 事务原子校验，进程重启不丢失；触顶熔断后仍放行站内只读查询。可选环境变量 `ASSISTANT_MODEL_ALLOWLIST`（逗号分隔学号或内部 ID）限制仅白名单成员调用外部模型。
@@ -263,7 +263,7 @@ Caddy仅将`/metrics/script.js`和`/metrics/api/send`代理到独立Umami服务�
 
 ### 受控写操作确认闭环（v0.15.0，默认关闭）
 
-任务按完整姓名或组名匹配，重名时选择带内部编号的候选对象。未指定对象时预填本人。草稿列出执行成员、截止时间和交付方式。日期按北京时间当天结束计算。批量已读只覆盖生成草稿时最近的 50 条本人未读通知，返回实际更新数。
+任务按完整姓名或组名匹配，重名时选择带内部编号的候选对象。未指定执行对象时请先补充对象。草稿列出执行成员、截止时间和交付方式。日期按北京时间当天结束计算。批量已读只覆盖生成草稿时最近的 50 条本人未读通知，返回实际更新数。
 
 确认需要 JSON 对象，无修改时传 `{}`。损坏的 JSON、空请求体、无效日期或不适用的字段返回 `400`。确认前重新核对成员和小组，发生变更或旧版缺少快照时取消该任务草稿并返回 `409`，需要重新选择对象。
 

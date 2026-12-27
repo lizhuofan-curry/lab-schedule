@@ -3,7 +3,7 @@ const api = require('../../utils/api')
 const {historyFor, turnView, resultLink, quota} = require('../../utils/assistant')
 
 const modes = [
-  {key:'local', label:'仅查实验室', hint:'站内只读查询，不调用外部模型。'},
+  {key:'local', label:'仅查实验室', hint:'站内查询和任务草稿，不调用外部模型。'},
   {key:'smart', label:'智能选工具', hint:'可能向外部模型发送本次问题。查询结果留在站内。'},
   {key:'model', label:'通用问答', hint:'本次问题与通用问答上下文发给外部模型，请勿输入敏感信息。'},
 ]
@@ -207,35 +207,34 @@ Page(withSharing({
     const extra = card?.kind === 'report' ? card.markdown : card?.kind === 'availability' ? card.copyNotice : ''
     wx.setClipboardData({data:extra || text,fail:()=>wx.showToast({title:'复制失败，请长按文字复制',icon:'none'})})
   },
-  async confirmDraft(e) {
+  draftInput(e) {
     if (!this.current() || this.data.busy) return
-    const index = Number(e.currentTarget.dataset.index)
-    const item = this.records[index]
-    const id = item?.reply?.card?.kind === 'action_draft' ? item.reply.card.draftId : 0
-    if (!id || item.reply.card.status !== 'pending') return
-    this.setData({busy:true,error:''})
-    try {
-      const result = await api.assistantActionConfirm(id)
-      if (!this.current()) return
-      if (!result?.card || result.card.draftId !== id) throw new Error('确认回执格式异常，请到网页助手核对')
-      item.reply.card = result.card
-      this.setData({...this.latest(),busy:false})
-    } catch (err) {
-      if (this.current()) this.handleError(err,'error')
-    }
+    const item = this.records[Number(e.currentTarget.dataset.index)]
+    if (item?.reply?.card?.status === 'pending') item.draftText = e.detail.value
   },
-  async cancelDraft(e) {
+  confirmDraft(e) { return this.decide(e,true) },
+  cancelDraft(e) { return this.decide(e,false) },
+  async decide(e,confirm) {
     if (!this.current() || this.data.busy) return
     const index = Number(e.currentTarget.dataset.index)
     const item = this.records[index]
-    const id = item?.reply?.card?.kind === 'action_draft' ? item.reply.card.draftId : 0
-    if (!id || item.reply.card.status !== 'pending') return
+    if (!item || item.model) return
+    const view = turnView(item,index)
+    if (!view.actionPending) return
+    const id = view.actionId
+    const description = view.description.trim()
+    if (confirm && view.editLabel && !description)
+      return this.setData({error:'请先填写' + view.editLabel})
     this.setData({busy:true,error:''})
     try {
-      const result = await api.assistantActionCancel(id)
+      const result = confirm ? await api.assistantActionConfirm(id,view.editLabel ? {description} : {}) :
+        await api.assistantActionCancel(id)
       if (!this.current()) return
-      if (!result?.card || result.card.draftId !== id) throw new Error('取消回执格式异常，请刷新后重试')
-      item.reply.card = result.card
+      if (result?.card?.draftId !== id || result.card.actionKind !== item.reply.card.actionKind ||
+          result.card.status !== (confirm ? 'confirmed' : 'cancelled'))
+        throw new Error('回执异常，请重新打开历史或查看任务核对结果')
+      delete item.draftText
+      item.reply = {card:result.card,text:result.card.result?.summary || ''}
       this.setData({...this.latest(),busy:false})
     } catch (err) {
       if (this.current()) this.handleError(err,'error')
@@ -245,6 +244,9 @@ Page(withSharing({
     if (this.data.busy || this.data.mode === 'model') return
     const question = e.currentTarget.dataset.text
     if (!question) return
+    if (question === '填写任务信息' && !this.data.input.trim()) {
+      return this.setData({input:'给【成员姓名】发布任务：【任务名称】，明天18:00截止'})
+    }
     if (this.data.input.trim()) return wx.showToast({title:'请先发送或清空输入框',icon:'none'})
     // Generated follow-ups may contain lab member or group names. Keep them on site.
     return this.ask(question, e.currentTarget.dataset.local ? 'local' : this.data.mode)
@@ -253,7 +255,7 @@ Page(withSharing({
     return this.ask(this.data.input, this.data.mode)
   },
   stop() {
-    if (!this.current() || !this.data.busy) return
+    if (!this.current() || !this.data.busy || !this.data.pending) return
     ++this.ticket
     this.task?.abort?.()
     this.task = null
@@ -281,7 +283,7 @@ Page(withSharing({
         },
       })
       if (!this.current() || ticket !== this.ticket) return
-      this.records = this.records.slice(-39).concat({q:question,model,reply,status:'ok'})
+      this.records = this.records.slice(-39).concat({q:question,model:model && !reply.local,reply,status:'ok'})
       this.setData({...this.latest(),pending:'',partial:'',busy:false,
         conversationId:ephemeral ? 0 : reply.conversationId || conversationId,
         unsaved:this.data.unsaved || (!ephemeral && !reply.conversationId),

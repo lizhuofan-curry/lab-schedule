@@ -109,13 +109,15 @@ function cardView(card) {
   let insight = ''
   const items = list(card.items)
   switch (card.kind) {
+    case 'delivery':
     case 'action_draft': {
       for (const field of list(card.fields)) {
         if (typeof field.label === 'string' && typeof field.value === 'string')
           rows.push({title:field.label, note:field.value})
       }
+      if (card.kind === 'delivery') break
       insight = card.status === 'pending' ? '请核对下面内容。确认后才会执行，草稿 15 分钟内有效。' :
-        card.status === 'confirmed' ? '已执行。' : card.status === 'expired' ? '草稿已过期，未执行。' :
+        card.status === 'confirmed' ? card.result?.summary || '已执行。' : card.status === 'expired' ? '草稿已过期，未执行。' :
         card.status === 'cancelled' ? '草稿已取消，未执行。' : '这条旧草稿请在网页版继续确认。'
       break
     }
@@ -190,7 +192,10 @@ function turnView(turn, index) {
     const card = cardView(reply.card)
     const legacy = !card ? '这条旧草稿请在网页版继续确认。' : ''
     return {...view, card, text:card?.insight || legacy || reply.text, lead:reply.lead || '',
-      actionPending:reply.card.status === 'pending', actionId:reply.card.draftId,
+      actionPending:Boolean(card && reply.card.status === 'pending' && Number.isSafeInteger(reply.card.draftId) && reply.card.draftId > 0),
+      actionId:reply.card.draftId, editLabel:reply.card.actionKind === 'submit_result' ? '本次汇报' :
+        reply.card.actionKind === 'return_result' ? '退回原因' : '',
+      description:turn.draftText ?? reply.card.editable?.description ?? '',
       copyLabel:undefined, source:reply.sourceNote || ''}
   }
   if (model) return {...view,text:reply.text,copyLabel:'复制'}
@@ -199,7 +204,7 @@ function turnView(turn, index) {
   const copyLabel = reply.card?.kind === 'report' && reply.card.markdown ? '复制周报' :
     reply.card?.kind === 'availability' && reply.card.copyNotice ? '复制时段' : '复制'
   const suggestions = Array.isArray(reply.followUps) ? reply.followUps.filter(q => typeof q === 'string' && q.trim() && q.length <= 2000) : []
-  return {...view, lead:card ? reply.lead || '' : '', card, text:card ? card.insight : reply.text,
+  return {...view, lead:card ? reply.lead || '' : '', card, text:card?.insight || reply.text,
     copyLabel, linkLabel:link?.label || '', source:reply.sourceNote || '',
     followUps:[...new Set(suggestions)].slice(0,3)}
 }

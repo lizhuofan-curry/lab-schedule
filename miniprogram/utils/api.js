@@ -178,7 +178,14 @@ module.exports = {
   file: async id => (await request('task-files/'+id,'GET',undefined,true)).data,
   attach: async (data,type) => (await request('task-files','POST',data,type)).data.data,
   workbench: (section='summary',offset=0) => read('my/workbench?section='+encodeURIComponent(section)+'&offset='+offset),
-  assistant: async (body,observer) => parseAssistantResponse((await request('assistant','POST',body,false,observer)).data,body.model),
+  assistant: async (body,observer) => {
+    const res = await request('assistant','POST',body,false,observer)
+    const local = Object.entries(res.header || {}).some(([k,v]) =>
+      k.toLowerCase() === 'x-henubci-response-mode' && v === 'local')
+    const reply = parseAssistantResponse(res.data,body.model && !local)
+    if (local) reply.local = true
+    return reply
+  },
   assistantActionConfirm: async (id, edits={}) => (await request('assistant/actions/'+encodeURIComponent(id)+'/confirm','POST',{edits})).data,
   assistantActionCancel: async id => (await request('assistant/actions/'+encodeURIComponent(id)+'/cancel','POST',{})).data,
   assistantChats: async () => (await request('assistant/conversations')).data,

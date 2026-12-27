@@ -224,6 +224,9 @@ export function buildActionDraftEditable(
   kind: ActionDraftKind,
   payload: Record<string, unknown>,
 ): ActionDraftEditable | undefined {
+  if (kind === "submit_result" || kind === "return_result") {
+    return { description: String(payload.summary ?? "") };
+  }
   if (kind === "create_task") {
     const p = payload as CreateTaskPayload;
     return {
@@ -258,7 +261,7 @@ export function buildActionDraftCard(params: {
     mark_notifications_read: "未读消息批量已读确认",
   };
   const subtitleMap: Record<ActionDraftKind, string> = {
-    submit_result: "检查汇报和本次选定的附件，确认后才提交",
+    submit_result: "核对本次汇报后确认提交，添加附件请前往任务详情",
     approve_result: "仅发布者本人可确认通过这版成果",
     return_result: "填写具体修改意见后再确认退回",
     create_task: "核对目标、截止日期与要求后点击确认发布",

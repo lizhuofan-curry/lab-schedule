@@ -42,7 +42,7 @@
           <view class="resultHead"><text>{{turn.card.title}}</text><text wx:if="{{turn.card.badge}}" class="chip">{{turn.card.badge}}</text></view>
           <view wx:if="{{turn.card.subtitle}}" class="caption subtitle">{{turn.card.subtitle}}</view>
           <block wx:for="{{turn.card.rows}}" wx:for-item="row" wx:for-index="n" wx:key="id">
-            <block wx:if="{{n<4 || turn.expanded}}">
+            <block wx:if="{{turn.actionPending || n<4 || turn.expanded}}">
               <view class="group" wx:if="{{row.group}}">{{row.group}}</view>
               <view class="resultRow">
                 <view class="rowTitle"><text user-select>{{row.title}}</text><text wx:if="{{row.tag}}" class="status {{row.urgent?'urgent':''}}">{{row.tag}}</text></view>
@@ -50,8 +50,12 @@
               </view>
             </block>
           </block>
-          <button class="expand" wx:if="{{turn.card.rows.length>4}}" data-pos="{{pos}}" bindtap="expand">{{turn.expanded?'收起':'展开全部 '+turn.card.rows.length+' 条'}}</button>
+          <button class="expand" wx:if="{{!turn.actionPending && turn.card.rows.length>4}}" data-pos="{{pos}}" bindtap="expand">{{turn.expanded?'收起':'展开全部 '+turn.card.rows.length+' 条'}}</button>
           <view wx:if="{{turn.source}}" class="source">{{turn.source}}</view>
+        </view>
+        <view wx:if="{{turn.actionPending && turn.editLabel}}" class="result">
+          <view>{{turn.editLabel}}</view>
+          <textarea auto-height maxlength="2000" disabled="{{busy}}" value="{{turn.description}}" data-index="{{turn.index}}" bindinput="draftInput" placeholder="请填写后确认"/>
         </view>
         <view wx:if="{{turn.actionPending}}" class="actions">
           <button class="go" data-index="{{turn.index}}" bindtap="confirmDraft" disabled="{{busy}}">确认执行</button>
@@ -88,7 +92,7 @@
           {{mode==='local'?'仅查实验室':mode==='smart'?'智能选工具':'通用问答'}}<image class="down" src="/assets/ui/down.png"/>
         </button>
         <button class="pill" bindtap="openMenu" data-menu="detail" disabled="{{busy}}" aria-label="选择回答详略">{{detail?'详细':'快速'}}<image class="down" src="/assets/ui/down.png"/></button>
-        <button wx:if="{{busy}}" bindtap="stop" class="send" aria-label="停止接收">停止</button>
+        <button wx:if="{{busy}}" disabled="{{!pending}}" bindtap="stop" class="send" aria-label="停止接收">停止</button>
         <button wx:else bindtap="send" class="send" disabled="{{!input}}" aria-label="{{error?'重试':'发送'}}">
           <block wx:if="{{error}}">重试</block><image wx:else src="/assets/ui/send.png"/>
         </button>

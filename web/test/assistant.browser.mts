@@ -41,6 +41,8 @@ async function ready() {
 
 async function context(browser: Browser, width: number) {
   const ctx = await browser.newContext({
+    // Separate synthetic client addresses for two independent 15-request journeys.
+    extraHTTPHeaders: { "X-Real-IP": width === 390 ? "192.0.2.2" : "192.0.2.1" },
     baseURL: origin, viewport: {width, height: width === 390 ? 844 : 900}, serviceWorkers: "block",
   });
   await ctx.route("**/*", route =>
@@ -236,6 +238,35 @@ async function verify(browser: Browser, ctx: BrowserContext, username: string, w
   await expect(confirm).toBeVisible();
   const [history] = await sql`select count(*)::int n from assistant_messages where question like '%临时草稿%'`;
   assert.equal(history.n,0);
+  await page.unroute("**/actions/*/confirm");
+  const taskTitle = "模拟发布" + width;
+  if (mobile) await page.getByTitle("展开侧栏").click();
+  await taskButton.click();
+  await taskDialog.getByLabel("任务名称").fill(taskTitle);
+  await taskDialog.getByLabel("任务要求").fill("请补充原始数据表");
+  await taskDialog.getByRole("checkbox", {name:mobile ? /模拟乙/ : /模拟甲/}).check();
+  await taskDialog.getByText("生成草稿").click();
+  await expect(article).toContainText("请补充原始数据表");
+  await expect(confirm).toBeVisible();
+  const tasks = () => sql`select task_id from task_rounds where title=${taskTitle}`;
+  assert.equal((await tasks()).length, 0);
+  await confirm.click();
+  await expect(article.getByRole("status")).toContainText("已发布任务");
+  const published = await tasks();
+  assert.equal(published.length, 1);
+  const target = "任务 #" + published[0].task_id;
+  await page.getByTitle("切换问答模式").click();
+  await page.getByRole("button",{name:/通用问答.*接入通用模型/}).click();
+  await ask("查看" + target + " 的成果");
+  await expect(article.locator("dd")).toContainText(["请补充原始数据表"]);
+  assert.equal(sent.at(-1)?.model,true);
+  await ask("提交" + target + "：补充表格");
+  await expect(article.getByLabel("说明",{exact:true})).toHaveValue("补充表格");
+  assert.deepEqual((sent.at(-1) as {history?: unknown[]}).history, []);
+  await confirm.click();
+  await expect(article.getByRole("status")).toContainText("已提交");
+  await fits(page);
+  console.log(width, "task form, publish, general mode delivery, history isolation and submit OK");
   assert.deepEqual(pageErrors, []);
   console.log(width, "4 themes, interrupted responses + retry, edits, cancel, lost confirmation, history, temporary chat OK");
   await ctx.close();
@@ -255,6 +286,7 @@ try {
     NODE_ENV:"production", HOSTNAME:host, PORT:String(address.port), NEXT_TELEMETRY_DISABLED:"1",
     DATABASE_URL:"postgresql://schedule:" + encodeURIComponent(password) + "@" + host + ":" + port + "/" + database,
     BETTER_AUTH_URL:origin, BETTER_AUTH_SECRET:randomUUID()+randomUUID(), ASSISTANT_WRITES_ENABLED:"1",
+    ASSISTANT_MODEL:"test", ASSISTANT_ENDPOINT:"https://model.invalid/test", ASSISTANT_API_KEY:randomUUID(),
   }});
   await ready();
   browser = await chromium.launch({
