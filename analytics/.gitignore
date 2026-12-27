@@ -1,0 +1,11 @@
+/private/
+/dist/
+/state/
+__pycache__/
+*.py[cod]
+.env*
+*.json
+!allowed.json
+*.csv
+*.dump
+*.pem

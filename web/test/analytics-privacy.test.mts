@@ -19,6 +19,12 @@ test("统计仅发送归类路径与固定事件，不发送身份、标题、�
   const unknown = window.henuAnalyticsBeforeSend("event", { ...payload, url: "/members/真实姓名", name: undefined });
   assert.ok(unknown);
   assert.equal(unknown.url, "/other");
+  for (const path of ["/assistant", "/mcp", "/ai-connect"]) {
+    const page = window.henuAnalyticsBeforeSend("event", { ...payload, name: undefined, url: path + "/?token=x#private" });
+    assert.ok(page);
+    assert.equal(page.url, path);
+    assert.doesNotMatch(JSON.stringify(page), /token|private/);
+  }
 });
 
 test("点击统计在收集接口不响应时不等待或阻止导航", async () => {

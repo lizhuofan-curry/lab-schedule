@@ -1,3 +1,4 @@
+import { callMetrics, type ModelAttempt } from "./assistant-call-metrics.ts";
 import { plan } from "./assistant-plan.ts";
 import { maySelectReadTool, selectTool } from "./assistant-model-tools.ts";
 import {
@@ -21,6 +22,7 @@ type Services = {
   env: Record<string, string | undefined>;
   request?: typeof fetch;
   reserveUsage?: (studentId: number) => Promise<"member" | "global" | null>;
+  recordAttempt?: (studentId: number, attempt: ModelAttempt) => Promise<void>;
   recordUsage?: (studentId: number, tokens: number) => Promise<void>;
 };
 function modelFailure(error: unknown, timedOut: boolean) {
@@ -68,7 +70,7 @@ async function readBody(request: Request) {
   }
 }
 
-export function assistantHandler({ member, query, env, request, reserveUsage, recordUsage }: Services) {
+export function assistantHandler({ member, query, env, request, reserveUsage, recordUsage, recordAttempt }: Services) {
   const acquire = createBudget();
   return async function POST(req: Request) {
     const origin = req.headers.get("origin");
@@ -143,6 +145,13 @@ export function assistantHandler({ member, query, env, request, reserveUsage, re
     const signal = AbortSignal.any([req.signal, abort.signal]);
     const encoder = new TextEncoder();
     let tokens = 0;
+    const metrics = config && (data.model || canSelect)
+      ? callMetrics(config.model, data.model ? "chat" : "selector", data.detail, request ?? fetch)
+      : undefined;
+    function meter(total: number) {
+      tokens = total;
+      metrics?.tokens(total);
+    }
     const stream = new ReadableStream<Uint8Array>({
       async start(controller) {
         let terminal: { done: true } | { error: string } | undefined;
@@ -163,27 +172,24 @@ export function assistantHandler({ member, query, env, request, reserveUsage, re
               config,
               signal,
               (delta) => line({ delta }),
-              (total) => {
-                tokens = total;
-              },
-              request,
+              meter,
+              metrics?.request,
             );
             signal.throwIfAborted();
+            metrics?.finish("ok");
           } else {
             let question = data.question;
             let fallbackNote = smart
               ? quotaNote ?? "本次未能使用智能选择，已改用站内查询。"
               : undefined;
             if (canSelect && config) {
+              const selectionSignal = AbortSignal.any([signal, AbortSignal.timeout(10000)]);
               const selected = await selectTool(
-                data.question,
-                config,
-                AbortSignal.any([signal, AbortSignal.timeout(10000)]),
-                (total) => {
-                  tokens = total;
-                },
-                request,
-              ).catch(() => null);
+                data.question, config, selectionSignal, meter, metrics?.request,
+              ).catch((error) => {
+                metrics?.fail(error, selectionSignal, timedOut);
+                return null;
+              });
               signal.throwIfAborted();
               // Preserve local follow-up context and avoid dispatching a different tool on ambiguous input.
               if (
@@ -195,6 +201,7 @@ export function assistantHandler({ member, query, env, request, reserveUsage, re
                 question = selected.question;
                 fallbackNote = undefined;
               }
+              metrics?.finish(fallbackNote ? "fallback" : "ok");
             }
             const reply = await query(
               user.studentId,
@@ -210,6 +217,7 @@ export function assistantHandler({ member, query, env, request, reserveUsage, re
           }
           terminal = { done: true };
         } catch (error) {
+          metrics?.fail(error, signal, timedOut);
           if (timedOut || !signal.aborted)
             terminal = {
               error: data.model
@@ -223,6 +231,14 @@ export function assistantHandler({ member, query, env, request, reserveUsage, re
               await recordUsage(user.studentId, tokens);
             } catch {
               console.warn("助手模型令牌用量保存失败，调用次数已预留。");
+            }
+          }
+          const attempt = metrics?.read();
+          if (attempt && recordAttempt) {
+            try {
+              await recordAttempt(user.studentId, attempt);
+            } catch {
+              console.warn("助手调用指标写入失败。");
             }
           }
           release(tokens);

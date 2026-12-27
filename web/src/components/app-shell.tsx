@@ -107,7 +107,7 @@ export function AppShell({ children, currentUser, guest = false, connectEnabled 
           </button>
         </div>
         <nav className="nav-list" id="workspace-links" aria-label="主要导航">
-          {!guest && <Link href="/assistant" className={assistantActive ? "nav-item assistant-entry active" : "nav-item assistant-entry"} aria-label="AI 助手" title="AI 助手" aria-current={assistantActive ? "page" : undefined} onClick={() => setOpen(false)}>
+          {!guest && <Link href="/assistant" data-analytics-event="nav_assistant" className={assistantActive ? "nav-item assistant-entry active" : "nav-item assistant-entry"} aria-label="AI 助手" title="AI 助手" aria-current={assistantActive ? "page" : undefined} onClick={() => setOpen(false)}>
             <Sparkles size={19} strokeWidth={1.8} /><span>AI 助手</span>
           </Link>}
           {["课表与排期", "实验室协作"].map(group => (
@@ -125,7 +125,7 @@ export function AppShell({ children, currentUser, guest = false, connectEnabled 
             </div>
           ))}
           {!guest && (
-            <Link href="/ai-connect" title="AI 接入" aria-label="AI 接入" onClick={() => setOpen(false)}
+            <Link href="/ai-connect" data-analytics-event="nav_ai-connect" title="AI 接入" aria-label="AI 接入" onClick={() => setOpen(false)}
               className={pathname === "/ai-connect" ? "nav-item active" : "nav-item"}>
               <Plug size={19} strokeWidth={1.8} /><span>AI 接入</span>
             </Link>

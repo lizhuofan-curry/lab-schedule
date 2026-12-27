@@ -468,6 +468,12 @@ test("模拟模型计量与降级，智能查询失效时回到站内，失败�
   assert.deepEqual({...row},{model_calls:2,total_tokens:24});
   const failedHistory = await sql`select id from assistant_messages where student_id=${user.id} and model`;
   assert.equal(failedHistory.length,0);
+  const entries = await sql`select * from assistant_model_calls where student_id=${user.id} order by id`;
+  assert.deepEqual(entries.map(r => [r.purpose, r.outcome, r.total_tokens, r.http_status]), [
+    ["selector","fallback",13,200], ["chat","truncated",11,200],
+  ]);
+  assert.ok(entries.every(r => r.duration_ms >= 0 && r.model === "synthetic"));
+  assert.doesNotMatch(JSON.stringify(entries), /模拟通用问答|片段|未读通知|model.invalid|Bearer/);
 });
 
 test("同一成员在处理请求时被限流的第二次请求不占用数据库模型额度", async t => {
@@ -512,6 +518,11 @@ test("同一成员在处理请求时被限流的第二次请求不占用数据�
   assert.equal(calls,1);
   const [row] = await sql`select model_calls, total_tokens from assistant_daily_usage where student_id=${user.id}`;
   assert.deepEqual({...row},{model_calls:1,total_tokens:7});
+  const callsLogged = await sql`select * from assistant_model_calls where student_id=${user.id}`;
+  assert.equal(callsLogged.length,1);
+  assert.equal(callsLogged[0].outcome,"ok");
+  assert.equal(callsLogged[0].total_tokens,7);
+  assert.doesNotMatch(JSON.stringify(callsLogged), /模拟通用问答|合成回答|model.invalid/);
 });
 
 test("跨年并发预留全站最后一次额度，延迟返回的令牌归入原请求日", async () => {

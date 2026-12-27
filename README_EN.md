@@ -151,6 +151,7 @@ Open [localhost:3000](http://localhost:3000). Create two fictional accounts and 
 - [One-time WeChat notifications](docs/WECHAT-REMINDERS.md) are disabled by default. Members can subscribe to assignment, deadline, submission, and review alerts individually. In-app notifications work independently.
 - The [collaboration graph](docs/prd/11-PRD-v3.md) and [content analysis](docs/prd/12-PRD-v3.1.md) are off by default. For the graph alone, set `V3_GRAPH_ENABLED=1` and leave `V3_ANALYSIS_ENABLED=0`. Before enabling analysis, verify a dedicated `DEEPSEEK_API_KEY` and `DEEPSEEK_MODEL`, then enable analysis and restart.
 - Optional [self-hosted Umami](docs/04-DEPLOYMENT.md) tracks visits and key interactions. The app strips URL queries and record identifiers and excludes names, student IDs, and record contents.
+- The [analytics board](analytics/README.md) compares site and mini program traffic. Only the board owner can view per-member model usage metrics. Analytics excludes conversation content.
 
 </details>
 

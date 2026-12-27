@@ -128,6 +128,14 @@ const basePost = assistantHandler({
     slot.usage = quota.usage;
     return quota.ok ? null : quota.reason ?? "member";
   },
+  async recordAttempt(studentId, attempt) {
+    const slot = requestStore.getStore();
+    if (!slot || slot.member?.studentId !== studentId) throw new Error("Missing request context");
+    const [{ db }, { assistantModelCalls }] = await Promise.all([import("@/db"), import("@/db/schema")]);
+    await db.insert(assistantModelCalls).values({
+      ...attempt, studentId, usageDate: shanghaiUsageDate(slot.requestTime),
+    });
+  },
   // Both model adapters already validate usage. Store the final cumulative
   // total once, even when the stream ends early, on the reservation's date.
   async recordUsage(studentId, total) {

@@ -151,6 +151,7 @@ npm run dev
 - [微信一次性任务提醒](docs/WECHAT-REMINDERS.md)默认关闭，可分别订阅指派、截止、交付和验收提醒。站内消息独立保留。
 - [工作关系图](docs/prd/11-PRD-v3.md)与[内容关联](docs/prd/12-PRD-v3.1.md)的开关彼此独立，默认都关闭。只启用图谱时设置 `V3_GRAPH_ENABLED=1`，保留 `V3_ANALYSIS_ENABLED=0`。启用分析前请使用独立的 `DEEPSEEK_API_KEY` 和 `DEEPSEEK_MODEL` 验证配置，再打开分析开关并重启。
 - [自托管 Umami](docs/04-DEPLOYMENT.md)统计启用后的访问和主要交互，发送前移除 URL 查询参数和业务编号，不采集姓名、学号或业务正文。
+- [统计看板](analytics/README.md)独立部署，汇总网站和小程序浏览趋势。仅看板所有者可查看按成员统计的模型调用指标，不采集对话正文。
 
 </details>
 

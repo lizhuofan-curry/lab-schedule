@@ -747,3 +747,29 @@ export const assistantActionDrafts = pgTable(
     ),
   ],
 );
+
+// Only completed provider attempts. No conversation link, prompt, answer or raw upstream error.
+export const assistantModelCalls = pgTable(
+  "assistant_model_calls",
+  {
+    id: serial("id").primaryKey(),
+    studentId: bigint("student_id", { mode: "number" }).notNull()
+      .references(() => students.id, { onDelete: "cascade" }),
+    startedAt: timestamp("started_at", { withTimezone: true }).notNull(),
+    usageDate: date("usage_date", { mode: "string" }).notNull(),
+    model: varchar("model", { length: 128 }).notNull(),
+    purpose: varchar("purpose", { length: 16 }).notNull(),
+    detail: boolean("detail").notNull(),
+    outcome: varchar("outcome", { length: 20 }).notNull(),
+    httpStatus: smallint("http_status"),
+    durationMs: integer("duration_ms").notNull(),
+    totalTokens: integer("total_tokens"),
+  },
+  (t) => [
+    index("assistant_calls_student_time_idx").on(t.studentId, t.startedAt),
+    index("assistant_calls_date_idx").on(t.usageDate, t.id),
+    check("assistant_calls_kind", sql`${t.purpose} in ('chat','selector')`),
+    check("assistant_calls_result", sql`${t.outcome} in ('ok','fallback','cancelled','timeout','rate_limit','unavailable','truncated','length','error')`),
+    check("assistant_calls_values", sql`${t.durationMs} >= 0 and ${t.totalTokens} >= 0 and ${t.httpStatus} between 100 and 599`),
+  ],
+);

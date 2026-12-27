@@ -1,0 +1,51 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="referrer" content="no-referrer">
+<title>统计看板 · HenuBCI</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 24 24%22%3E%3Crect rx=%226%22 width=%2224%22 height=%2224%22 fill=%22%23126b60%22/%3E%3Cpath stroke=%22white%22 stroke-width=%222.5%22 stroke-linecap=%22round%22 d=%22M6 18v-6m6 6V6m6 12V9%22/%3E%3C/svg%3E">
+<style>
+{{STYLE}}</style>
+<body>
+<section id="entry">
+<form id="signin" method="post">
+<span class="brandMark"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path stroke="currentColor" stroke-linecap="round" stroke-width="3" d="M5 19v-7m7 7V5m7 14V9"/></svg></span>
+<h1>HenuBCI 统计看板</h1>
+<p><span class="emoji" aria-hidden="true">👋</span>登录后查看实验室使用情况</p>
+<label id="prompt" for="pass">管理口令</label>
+<div class="pwd"><input id="pass" type="password" autocomplete="current-password" placeholder="请输入看板口令" maxlength="100" required><button type="button" aria-label="显示口令" id="reveal"></button></div>
+<label class="trust"><input type="checkbox" id="trust">信任此设备 7 天，下次用快捷口令</label>
+<button type="button" id="alternate" hidden>改用管理口令</button>
+<div id="problem" role="alert"></div>
+<button id="enter" type="submit" class="primary"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="12" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v3"/></svg>进入看板</button>
+<a href="https://schedule.henubci.cn/">返回 HenuBCI</a>
+</form>
+</section>
+<main id="board" hidden>
+<aside id="rail"><div class="brand"><span class="brandMark"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path stroke="currentColor" stroke-linecap="round" stroke-width="3" d="M5 19v-7m7 7V5m7 14V9"/></svg></span><div>HenuBCI<small>统计看板</small></div></div><nav id="nav" aria-label="统计范围"></nav><small>实验室内部使用</small></aside>
+<div id="workspace"><header><div><h1 id="pageTitle">访问总览</h1><span id="stamp" class="muted"></span></div><div class="actions" id="actions"></div></header>
+<div id="alert" role="alert" hidden></div><div id="notice"><span id="status"></span><label><input type="checkbox" id="auto">每 10 分钟刷新</label><button id="manage">数据来源 →</button></div>
+
+<div id="trafficView" hidden></div><div id="range" class="tabs" hidden></div><div id="primary"><div id="platform" class="tabs"></div><div class="filter"><select id="filter" aria-label="筛选功能或工具"></select></div>
+<details id="digest" open><summary>数据摘要</summary><p id="digestText"></p></details><div class="tiles" id="tiles"></div>
+<div class="panels">
+<article><div class="heading"><h2 id="trend"></h2><div id="measure"></div><div class="tabs" id="period"></div></div>
+<div class="between muted"><span id="sum"></span><span id="focus"></span></div>
+<div id="bars" role="group" aria-label="逐日趋势"></div><div id="axis"></div>
+<div class="between summary" id="summary"></div>
+<div class="note" id="footnote"></div></article>
+<article><div class="heading"><h2 id="popular"></h2><div class="tabs" id="sort"></div></div><div id="ranking"></div></article>
+</div>
+<article><div class="heading"><h2 id="distTitle"></h2><span id="distNum" class="muted"></span></div><div class="distribution" id="dist"></div><div id="distNote" class="note"></div></article>
+<article><div class="heading"><h2 id="detailTitle"></h2><div id="detailAction"></div></div><div id="detail"></div></article>
+</div><div id="extra" hidden></div><div id="analysis"></div><footer>HenuBCI　·　北京时间 UTC+8　·　内部统计</footer></div>
+</main>
+<dialog id="dialog"><div class="between"><h2>数据来源</h2><button class="soft" id="close" aria-label="关闭">✕</button></div>
+<div id="sources"></div>
+<p>网站浏览来自 Umami，点击单独计数。小程序采用微信日趋势的浏览量，缺少日趋势时使用已有页面明细。双端概览按同一北京日期范围分别汇总，单看微信时以最近出数日为准。仅同日对比与占比使用双方都有数据的日期。</p>
+<p>MCP 仅统计已连接此看板的本机个人客户端，按工具成功返回或抛出异常计数。耗时包含桥接与上游等待，排除模型生成时间。P95 按每次调用的耗时计算。</p><p>卡片小图显示逐日读数，运维卡片显示近期小时采样。箭头表示最近两个相邻采样值的差，包含当日未完结的数据。点击或悬停可查看数值。</p></dialog>
+<div id="toast" hidden role="status"></div>
+<script>{{SCRIPT}}</script>
+</body>
+</html>
