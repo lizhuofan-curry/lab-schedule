@@ -455,3 +455,37 @@ test('底栏选项可取消，切换不立即发送，点击发送才使用新�
   assert.equal(requests[0].model,true)
   assert.equal(requests[0].detail,true)
 })
+
+test('通用问答按本站响应头展示成果和草稿，下一轮通用聊天不带任务资料',async t=>{
+  const real = api.assistant
+  const {p,requests}=pageFor(t)
+  p.chooseMode(mode('model'))
+  const fields = [{label:'验收意见',value:'补充附件'}]
+  const card = {kind:'delivery',title:'模拟工作',fields}
+  const answer = async payload => {
+    global.wx.request = opts => opts.success({statusCode:200,header:{'X-HenuBCI-Response-Mode':'local'},
+      data:lines({delta:'站内回复',card},{done:true})})
+    return real(payload)
+  }
+  api.assistant.mock.mockImplementationOnce(answer)
+  await query(p,'查看任务 #3 的成果')
+  assert.equal(p.data.turns[0].card.rows[0].note,'补充附件')
+  Object.assign(card,{kind:'action_draft',actionKind:'submit_result',status:'pending',draftId:51,editable:{description:''}})
+  api.assistant.mock.mockImplementationOnce(answer)
+  await query(p,'提交任务 #3')
+  assert.equal(p.data.turns[1].actionPending,true)
+  const tap = event({index:1})
+  t.mock.method(api,'assistantActionConfirm',async(id,edits)=>{
+    assert.equal(id,51)
+    assert.equal(edits.description,'已补充')
+    return {card:{...card,status:'confirmed',result:{summary:'交付完成'}}}
+  })
+  await p.confirmDraft(tap)
+  assert.equal(api.assistantActionConfirm.mock.callCount(),0)
+  p.draftInput({...tap,detail:{value:'已补充'}})
+  await Promise.all([p.confirmDraft(tap),p.confirmDraft(tap)])
+  assert.equal(api.assistantActionConfirm.mock.callCount(),1)
+  assert.equal(p.data.turns[1].text,'交付完成')
+  await query(p,'通用问题')
+  assert.deepEqual(requests.at(-1).history,[])
+})

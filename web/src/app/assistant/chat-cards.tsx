@@ -396,6 +396,7 @@ function ActionDraftBody({
   >(card.editable?.status ?? "active");
 
   const isPending = card.status === "pending";
+  const deliveryEdit = card.actionKind === "submit_result" || card.actionKind === "return_result";
   const canEdit = isPending && Boolean(card.editable);
   const readOnly = Boolean(disabled || submitting || uncertain);
   const locked = readOnly || checking;
@@ -453,9 +454,10 @@ function ActionDraftBody({
     setErr("");
     try {
       let edits: ActionDraftEditable | undefined;
-      if (action === "confirm" && editing && card.editable) {
+      if (action === "confirm" && (editing || deliveryEdit) && card.editable) {
         edits = {};
-        if (title.trim()) edits.title = title.trim();
+        if (deliveryEdit) edits.description = description.trim();
+        else if (title.trim()) edits.title = title.trim();
         if (card.actionKind === "create_task") {
           edits.description = description.trim();
           edits.deadlineDate = deadlineDate.trim() || null;
@@ -498,9 +500,9 @@ function ActionDraftBody({
         </dl>
       )}
 
-      {isPending && editing && card.editable && (
+      {isPending && (editing || deliveryEdit) && card.editable && (
         <div className={s.draftEditForm}>
-          <label className={s.draftField}>
+          {!deliveryEdit && <label className={s.draftField}>
             <span>标题</span>
             <input
               type="text"
@@ -510,7 +512,7 @@ function ActionDraftBody({
               disabled={readOnly}
               onChange={(e) => setTitle(e.target.value)}
             />
-          </label>
+          </label>}
           {card.actionKind === "create_task" && (
             <label className={s.draftField}>
               <span>截止日期</span>
@@ -543,7 +545,7 @@ function ActionDraftBody({
             </label>
           )}
           <label className={s.draftField}>
-            <span>{card.actionKind === "create_task" ? "任务要求" : "详细说明"}</span>
+            <span>{card.actionKind === "submit_result" ? "本次汇报" : card.actionKind === "return_result" ? "退回原因" : card.actionKind === "create_task" ? "任务要求" : "详细说明"}</span>
             <textarea
               aria-label="说明"
               rows={2}
@@ -567,13 +569,13 @@ function ActionDraftBody({
           <button
             type="button"
             className={s.draftConfirmBtn}
-            disabled={locked || (editing && (!title.trim() || !description.trim()))}
+            disabled={locked || (deliveryEdit && !description.trim()) || (editing && (!title.trim() || !description.trim()))}
             onClick={() => void submit("confirm")}
           >
             <Check />
             <span>{checking ? "核对中…" : submitting === "confirm" ? "执行中…" : "确认执行"}</span>
           </button>
-          {canEdit && (
+          {canEdit && !deliveryEdit && (
             <button
               type="button"
               className={s.draftEditBtn}
@@ -643,6 +645,7 @@ function CardIcon({ card }: { card: AssistantCard }) {
       return <CalendarDays />;
     case "availability":
       return <Clock3 />;
+    case "delivery":
     case "tasks":
       return <ClipboardList />;
     case "groups":
@@ -745,6 +748,15 @@ export function AssistantCardView({
           <NotificationsBody card={effectiveCard} />
         )}
         {effectiveCard.kind === "report" && <ReportBody card={effectiveCard} />}
+        {effectiveCard.kind === "delivery" && (
+          <dl className={s.draftGrid}>
+            {effectiveCard.fields.map((field, i) => (
+              <div className={s.draftRow} data-wide="true" key={i}>
+                <dt>{field.label}</dt><dd>{field.value}</dd>
+              </div>
+            ))}
+          </dl>
+        )}
         {effectiveCard.kind === "action_draft" && (
           <ActionDraftBody
             key={effectiveCard.draftId}

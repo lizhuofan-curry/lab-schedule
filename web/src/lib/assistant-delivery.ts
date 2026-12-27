@@ -150,8 +150,10 @@ export async function deliveryReply(actor: CurrentMember, q: string, writable: b
       const summary = command.summary || (command.kind === "return_result" ? suggestion : "");
       const op = submitting ? "提交第 " + version + " 版" : command.kind === "return_result" ? "退回修改" : "通过验收";
       fields.unshift(field("任务", round.title + " · " + ref), field("本次操作", op));
-      if (submitting) fields.push(field("提交范围", "只提交本次填写的汇报和勾选的附件，不继承上一版。"));
+      if (submitting) fields.push(field("提交范围", "本次提交不继承上一版附件。"));
       if (command.kind === "approve_result") fields.push(field("请确认", "通过后可能自动完成本轮任务。"));
+      if (command.kind !== "approve_result")
+        fields.push(field(submitting ? "本次汇报" : "退回原因", summary || "请在确认前填写"));
       const payload: DeliveryPayload = { taskId: task.id, roundId: round.id, revision: task.revision, submissionId, fields, version, summary };
       const [draft] = await tx.insert(assistantActionDrafts).values({
         kind: command.kind, studentId: actor.studentId, status: "pending", payload,
@@ -182,7 +184,7 @@ export async function executeDelivery(tx: TaskTx, actor: CurrentMember, kind: Ac
     reject("操作已不可用，请重新核对。");
   if (expiresAt.getTime() <= Date.now()) reject("草稿已过期，请重新准备。","EXPIRED",410);
   await commandTask(p.taskId, action.cmd, actor, tx);
-  const fields = [...p.fields];
+  const fields = p.fields.filter(f => f.label !== "本次汇报" && f.label !== "退回原因");
   if (summary) fields.push(field(submitting ? "本次汇报" : "退回原因", summary));
   if (action.preview.action === "submit" && action.preview.files.length)
     fields.push(field("已提交附件", action.preview.files.map(f => f.name).join("、")));

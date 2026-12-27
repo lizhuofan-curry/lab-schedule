@@ -457,6 +457,7 @@ export default function Assistant({
             saveEphemeral("pending");
           },
           (meta) => {
+            if (meta.local) external = false;
             if (meta.usage) setUsage(meta.usage);
           },
         );
@@ -520,6 +521,7 @@ export default function Assistant({
           save("pending");
         },
         (meta) => {
+          if (meta.local) external = false;
           if (meta.usage) setUsage(meta.usage);
           if (meta.title && !currentTitle) currentTitle = meta.title;
           if (meta.conversationId && meta.conversationId !== currentId) {
@@ -588,7 +590,8 @@ export default function Assistant({
           prepare={(taskForm) => {
             setTaskComposerOpen(false);
             applyMode("local");
-            void send("准备发布任务", false, false, undefined, false, taskForm);
+            if (matchMedia("(max-width: 760px)").matches) switchSide(false);
+            void send("准备发布任务", false, false, undefined, true, taskForm);
           }}
         />
       )}
@@ -817,7 +820,7 @@ export default function Assistant({
                   <p>
                     {modelEnabled
                       ? "通用问答将把本次输入和当前对话最近六轮通用问答发给站点配置的模型，不会附带实验室查询记录。请勿输入敏感信息。"
-                      : "当前仅提供实验室只读查询，站点未配置通用模型。"}
+                      : "当前仅提供站内功能，站点未配置通用模型。"}
                   </p>
                   <label>
                     通用问答
@@ -1020,7 +1023,8 @@ export default function Assistant({
                   onFollowUp={
                     !busy
                       ? (nextQ) => {
-                          askLab(nextQ);
+                          if (nextQ === "填写任务信息" && writesEnabled) setTaskComposerOpen(true);
+                          else askLab(nextQ);
                         }
                       : undefined
                   }
@@ -1171,7 +1175,7 @@ export default function Assistant({
                     <Database />
                     <div>
                       <strong>仅查实验室</strong>
-                      <small>本地只读查课表、任务与小组，数据不出站</small>
+                      <small>站内查询和任务草稿，数据不出站</small>
                     </div>
                     {currentMode === "local" && <Check />}
                   </button>
