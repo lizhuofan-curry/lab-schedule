@@ -438,10 +438,12 @@ test("模拟模型计量与降级，智能查询失效时回到站内，失败�
     calls++;
     assert.equal(url, config.ASSISTANT_ENDPOINT);
     const { stream } = JSON.parse(String(init.body));
-    if (!stream) return Response.json({choices:[], usage:{total_tokens:13}});
+    if (!stream) return Response.json({choices:[], usage:{total_tokens:13, prompt_tokens:10,
+      completion_tokens:3, prompt_cache_hit_tokens:6, prompt_cache_miss_tokens:4}});
     const lines = [
       {choices:[{delta:{content:"片段"}}], usage:{total_tokens:4}},
-      {choices:[], usage:{total_tokens:11}},
+      {choices:[], usage:{total_tokens:11, prompt_tokens:7, completion_tokens:4,
+        prompt_tokens_details:{cached_tokens:2}}},
     ].map(chunk => "data: " + JSON.stringify(chunk) + "\n").join("");
     return new Response(lines,{headers:{"content-type":"text/event-stream"}});
   });
@@ -473,6 +475,9 @@ test("模拟模型计量与降级，智能查询失效时回到站内，失败�
     ["selector","fallback",13,200], ["chat","truncated",11,200],
   ]);
   assert.ok(entries.every(r => r.duration_ms >= 0 && r.model === "synthetic"));
+  assert.deepEqual(entries.map(r => [r.prompt_tokens, r.completion_tokens, r.cached_tokens]), [
+    [10,3,6], [7,4,2],
+  ]);
   assert.doesNotMatch(JSON.stringify(entries), /模拟通用问答|片段|未读通知|model.invalid|Bearer/);
 });
 
@@ -522,6 +527,7 @@ test("同一成员在处理请求时被限流的第二次请求不占用数据�
   assert.equal(callsLogged.length,1);
   assert.equal(callsLogged[0].outcome,"ok");
   assert.equal(callsLogged[0].total_tokens,7);
+  assert.equal(callsLogged[0].prompt_tokens,null);
   assert.doesNotMatch(JSON.stringify(callsLogged), /模拟通用问答|合成回答|model.invalid/);
 });
 

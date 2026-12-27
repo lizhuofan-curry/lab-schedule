@@ -7,6 +7,7 @@ import {
   ModelResponseError,
   modelConfig,
   streamModel,
+  type ProviderUsage,
 } from "./assistant-model.ts";
 
 type Reply = { text: string; label?: string; href?: string };
@@ -148,9 +149,9 @@ export function assistantHandler({ member, query, env, request, reserveUsage, re
     const metrics = config && (data.model || canSelect)
       ? callMetrics(config.model, data.model ? "chat" : "selector", data.detail, request ?? fetch)
       : undefined;
-    function meter(total: number) {
+    function meter(total: number, usage: ProviderUsage) {
       tokens = total;
-      metrics?.tokens(total);
+      metrics?.tokens(total, usage);
     }
     const stream = new ReadableStream<Uint8Array>({
       async start(controller) {

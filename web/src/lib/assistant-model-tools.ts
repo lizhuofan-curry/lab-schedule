@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { changeRequest } from "./assistant-plan.ts";
-import type { modelConfig } from "./assistant-model.ts";
+import { providerUsage, type modelConfig, type TokenMeter } from "./assistant-model.ts";
 
 // Use one policy for quota reservation and dispatch. Clarifications about
 // write recipients and rejected actions must stay on the site.
@@ -49,16 +49,14 @@ const selection = z.object({
     )
     .length(1),
 });
-const usage = z.object({
-  usage: z.object({ total_tokens: z.number().int().nonnegative() }),
-});
+const usage = z.object({ usage: providerUsage });
 
 // The model chooses only a function name. Parameters, permissions and results stay on the server.
 export async function selectTool(
   question: string,
   config: NonNullable<ReturnType<typeof modelConfig>>,
   signal: AbortSignal,
-  meter: (tokens: number) => void,
+  meter: TokenMeter,
   request = fetch,
 ) {
   const response = await request(config.url, {
@@ -119,7 +117,7 @@ export async function selectTool(
   }
   const body: unknown = JSON.parse(raw + decoder.decode());
   const billed = usage.safeParse(body);
-  if (billed.success) meter(billed.data.usage.total_tokens);
+  if (billed.success) meter(billed.data.usage.total_tokens, billed.data.usage);
   const result = selection.safeParse(body);
   if (!result.success) return null;
   const name = result.data.choices[0].message.tool_calls[0].function.name;

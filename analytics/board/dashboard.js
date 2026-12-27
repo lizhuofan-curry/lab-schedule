@@ -294,6 +294,8 @@ $("moon").onclick = () => {
 $("home").onclick = () => {
   showPage("all");
   days = 7;
+  trafficMode = "today";
+  customRange = null;
   render();
   window.scrollTo(0, 0);
 };
@@ -303,7 +305,9 @@ $("manage").onclick = () => {
 $("close").onclick = () => $("dialog").close();
 $("save").onclick = () => {
   if (!selection.length) return toast("当前筛选没有数据可导出");
-  download(csv(selection), "HenuBCI-明细-" + scope + "-" + days + "天");
+  const dates = page === "all" ? trafficDates(trafficSeries()) : null;
+  const range = dates ? dates[0] + "_" + dates.at(-1) : days + "天";
+  download(csv(selection), "HenuBCI-明细-" + scope + "-" + range);
 };
 let snap = {};
 async function refresh() {
@@ -314,7 +318,10 @@ async function refresh() {
   try {
     const data = await api("usage.json", token),
       parsed = [];
-    const extra = await api("insights.json", token).catch(() => ({}));
+    const extra = await api("insights.json", token).catch((err) => {
+      if (accessDenied(err)) throw err;
+      return {};
+    });
     if (version !== epoch) return;
     insights = extra;
     for (const p of ["web", "mini", "mcp"]) {
@@ -362,25 +369,26 @@ async function refresh() {
     if (!rows.some((r) => key(r) === filter)) filter = "";
     render();
     $("lock").hidden = auth !== "device";
-    if (page === "ai") void queryAI();
+    if (page === "ai" && !loading) void queryAI();
     $("board").hidden = false;
     $("entry").hidden = true;
     $("problem").textContent = "";
   } catch (err) {
     if (version !== epoch) return;
+    const denied = accessDenied(err);
     if ($("board").hidden) {
-      if (auth === "device" && err.message === "401") {
-        pref("trusted", false);
-        auth = "";
-        $("problem").textContent = "设备信任已失效，请重新登录。";
-        return;
-      }
+      const device = auth === "device";
       auth = "";
-      $("problem").textContent = err.message === "401" ? "口令不正确，请重试。" : "连接失败，请稍后重试。";
+      pageKey = "";
+      if (device && denied) deviceExpired();
+      else $("problem").textContent = ({
+        401: "管理口令不正确，请重试。",
+        403: "当前凭据无权查看，请联系看板维护者。",
+        429: "尝试过多，请稍后再试。",
+      })[err.message] || "连接失败，请稍后重试。";
       $("pass").focus();
-    } else if (err.message === "401") {
-      location.replace("/board/");
-    } else $("status").textContent = "刷新失败，请稍后重试 · 保留上次数据";
+    } else if (denied) lockAfterDenial(err);
+    else $("status").textContent = "刷新失败，请稍后重试 · 保留上次数据";
   } finally {
     if (version === epoch) $("refresh").disabled = false;
   }

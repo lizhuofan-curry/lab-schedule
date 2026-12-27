@@ -764,6 +764,9 @@ export const assistantModelCalls = pgTable(
     httpStatus: smallint("http_status"),
     durationMs: integer("duration_ms").notNull(),
     totalTokens: integer("total_tokens"),
+    promptTokens: integer("prompt_tokens"),
+    completionTokens: integer("completion_tokens"),
+    cachedTokens: integer("cached_tokens"),
   },
   (t) => [
     index("assistant_calls_student_time_idx").on(t.studentId, t.startedAt),
@@ -771,5 +774,12 @@ export const assistantModelCalls = pgTable(
     check("assistant_calls_kind", sql`${t.purpose} in ('chat','selector')`),
     check("assistant_calls_result", sql`${t.outcome} in ('ok','fallback','cancelled','timeout','rate_limit','unavailable','truncated','length','error')`),
     check("assistant_calls_values", sql`${t.durationMs} >= 0 and ${t.totalTokens} >= 0 and ${t.httpStatus} between 100 and 599`),
+    check("assistant_calls_breakdown", sql`(
+      (${t.promptTokens} is null and ${t.completionTokens} is null and ${t.cachedTokens} is null)
+      or (${t.totalTokens} is not null and ${t.promptTokens} is not null and ${t.completionTokens} is not null
+        and ${t.promptTokens} >= 0 and ${t.completionTokens} >= 0
+        and ${t.promptTokens}::bigint + ${t.completionTokens} = ${t.totalTokens}
+        and (${t.cachedTokens} is null or ${t.cachedTokens} between 0 and ${t.promptTokens}))
+    )`),
   ],
 );

@@ -278,6 +278,20 @@ export function createAbuseGuard(options: AbuseGuardOptions = {}) {
   return { acquire, recordViolation };
 }
 
+// A provider may only return a total. Optional metadata must not break a reply.
+const tokenCount = z.number().int().nonnegative().max(2147483647);
+const optionalCount = tokenCount.nullish().catch(null);
+export const providerUsage = z.object({
+  total_tokens: tokenCount,
+  prompt_tokens: optionalCount,
+  completion_tokens: optionalCount,
+  prompt_cache_hit_tokens: optionalCount,
+  prompt_cache_miss_tokens: optionalCount,
+  prompt_tokens_details: z.object({ cached_tokens: optionalCount }).nullish().catch(null),
+});
+export type ProviderUsage = z.infer<typeof providerUsage>;
+export type TokenMeter = (total: number, usage: ProviderUsage) => void;
+
 const eventSchema = z.object({
   choices: z
     .array(
@@ -287,7 +301,7 @@ const eventSchema = z.object({
       }),
     )
     .max(1),
-  usage: z.object({ total_tokens: z.number().int().nonnegative() }).nullish(),
+  usage: providerUsage.nullish(),
 });
 
 function compactSnippet(text: string, maxLen: number) {
@@ -369,7 +383,7 @@ export async function streamModel(
   config: Config,
   signal: AbortSignal,
   emit: (value: string) => void,
-  usage: (tokens: number) => void,
+  usage: TokenMeter,
   request = fetch,
 ) {
   // Only the current general-chat context is supplied. No session, tools or DB rows.
@@ -440,7 +454,7 @@ export async function streamModel(
           return;
         }
         const chunk = eventSchema.parse(JSON.parse(data));
-        if (chunk.usage) usage(chunk.usage.total_tokens);
+        if (chunk.usage) usage(chunk.usage.total_tokens, chunk.usage);
         const choice = chunk.choices[0];
         if (!choice) continue;
         const text = choice.delta?.content;

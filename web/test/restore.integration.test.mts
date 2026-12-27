@@ -200,6 +200,10 @@ test("助手备份恢复后保留历史、用量和工作回执，旧待确认�
       values(${owner},'合成进展','已完成检查')`;
     await source.sql`insert into assistant_daily_usage(student_id,usage_date,model_calls,total_tokens)
       values(${owner},'2026-12-27',2,34)`;
+    await source.sql`insert into assistant_model_calls
+      (student_id,started_at,usage_date,model,purpose,detail,outcome,duration_ms,total_tokens,prompt_tokens,completion_tokens,cached_tokens)
+      values (${owner},now(),'2026-12-27','test','chat',false,'ok',21,30,18,12,6),
+             (${owner},now(),'2026-12-27','test','selector',false,'fallback',7,4,null,null,null)`;
     await source.sql`insert into assistant_conversations(student_id,title) values(${owner},'恢复对话')`;
     await source.sql`insert into assistant_messages(conversation_id,student_id,question,reply_text,reply_meta)
       values(1,${owner},'记录工作','待确认','{"card":{"kind":"action_draft","draftId":1,"actionKind":"create_work","status":"pending"}}')`;
@@ -211,6 +215,11 @@ test("助手备份恢复后保留历史、用量和工作回执，旧待确认�
     const dump = pg("pg_dump", source.name, undefined, ["--format=custom","--no-owner","--no-privileges"]);
     pg("pg_restore", target.name, dump, ["--no-owner","--no-privileges","--exit-on-error"]);
     console.log("助手合成库备份和恢复耗时（毫秒）", Math.round(performance.now()-start));
+    for (const name of ["students", "assistant_daily_usage", "assistant_conversations", "assistant_messages",
+      "assistant_action_drafts", "assistant_model_calls", "member_work_records"]) {
+      const read = (sql: typeof source.sql) => sql`select to_jsonb(t) as row from ${sql(name)} t order by to_jsonb(t)`;
+      assert.deepEqual(Array.from(await read(target.sql)), Array.from(await read(source.sql)), name);
+    }
     process.env.DATABASE_URL = url(target.name);
     const {sqlClient} = await import("@/db");
     try {

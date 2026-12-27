@@ -43,7 +43,18 @@ fixtures = (
     + Path("../web/drizzle/0020_assistant_model_calls.sql").read_text()
     + """
  INSERT INTO assistant_model_calls (student_id,started_at,usage_date,model,purpose,detail,outcome,http_status,duration_ms,total_tokens) VALUES
- (5,now(),current_date,'sample','chat',false,'ok',200,288,96),(6,now(),current_date,'sample','selector',true,'rate_limit',429,14,null),(6,now()-interval '31 days',current_date-31,'ancient','chat',false,'ok',200,5,1);
+ (5,now(),current_date,'sample','chat',false,'ok',200,288,96),(6,now()-interval '31 days',current_date-31,'ancient','chat',false,'ok',200,5,1);
+ """
+    + Path("../web/drizzle/0021_assistant_token_breakdown.sql").read_text()
+    + """
+ INSERT INTO assistant_model_calls (student_id,started_at,usage_date,model,purpose,detail,outcome,http_status,duration_ms,total_tokens)
+ VALUES (6,now(),current_date,'sample','selector',true,'rate_limit',429,14,null);
+ INSERT INTO assistant_model_calls (student_id,started_at,usage_date,model,purpose,detail,outcome,http_status,duration_ms,total_tokens,prompt_tokens,completion_tokens,cached_tokens)
+ VALUES (5,now(),current_date,'split','chat',true,'ok',200,11,50,40,10,0);
+ DO $$ BEGIN
+   UPDATE assistant_model_calls SET cached_tokens = 41 WHERE model='split';
+   RAISE EXCEPTION 'cache overflow accepted';
+ EXCEPTION WHEN check_violation THEN NULL; END $$;
 
  CREATE TEMP TABLE audit_logs(actor_user_id int,created_at timestamptz,action text);
  CREATE TEMP TABLE task_rounds(id int,kind text,outcome text,created_at timestamptz,deadline timestamptz,ended_at timestamptz);
@@ -79,12 +90,13 @@ assert (
 assert a["daily"][0][1] == 3 and a["depth"]["7"]["visits"] == 1
 assert (
     set(ai) == {"calls", "members", "quota", "date"}
-    and len(ai["calls"]) == 2
-    and ai["calls"][0][4:] == ["selector", True, "rate_limit", 429, 14, None]
-    and ai["calls"][1][-1] == 96
+    and len(ai["calls"]) == 3
+    and ai["calls"][0][9:] == [50, 40, 10, 0]
+    and ai["calls"][1][4:] == ["selector", True, "rate_limit", 429, 14, None, None, None, None]
+    and ai["calls"][2][9:] == [96, None, None, None]
     and ai["quota"][0][-2:] == [3, 800]
 )
-assert all(len(r) == 10 for r in ai["calls"])
+assert all(len(r) == 13 for r in ai["calls"])
 print(
     "Web PV/UV/sessions, synthetic SQL snapshots, quotas separate, HTTP failures and missing tokens OK"
 )

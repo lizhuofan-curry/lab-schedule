@@ -14,8 +14,10 @@
 <h1>HenuBCI 统计看板</h1>
 <p><span class="emoji" aria-hidden="true">👋</span>登录后查看实验室使用情况</p>
 <label id="prompt" for="pass">管理口令</label>
-<div class="pwd"><input id="pass" type="password" autocomplete="current-password" placeholder="请输入看板口令" maxlength="100" required><button type="button" aria-label="显示口令" id="reveal"></button></div>
+<div class="pwd"><input id="pass" type="password" aria-describedby="loginHint problem" autocomplete="current-password" placeholder="请输入看板管理口令" maxlength="100" required><button type="button" aria-label="显示口令" id="reveal"></button></div>
+<small id="loginHint">口令由看板所有者设置，忘记时请联系维护者重置。</small>
 <label class="trust"><input type="checkbox" id="trust">信任此设备 30 天，下次用快捷口令</label>
+<small id="trustHint" hidden>仅在私人设备勾选。锁定保留信任，退出会撤销信任。</small>
 <button type="button" id="alternate" hidden>改用管理口令</button>
 <div id="problem" role="alert"></div>
 <button id="enter" type="submit" class="primary"><svg class="i" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="10" width="16" height="12" rx="2"/><path d="M7 10V7a5 5 0 0 1 10 0v3M12 15v3"/></svg>进入看板</button>
@@ -43,7 +45,7 @@
 </main>
 <dialog id="dialog"><div class="between"><h2>数据来源</h2><button class="soft" id="close" aria-label="关闭">✕</button></div>
 <div id="sources"></div>
-<p>网站浏览来自 Umami，点击单独计数。小程序采用微信日趋势的浏览量，缺少日趋势时使用已有页面明细。双端概览按同一北京日期范围分别汇总，单看微信时以最近出数日为准。仅同日对比与占比使用双方都有数据的日期。</p>
+<p>网站浏览来自 Umami，点击单独计数。小程序优先使用微信日趋势，缺失时使用已有页面明细。切换平台默认沿用同一北京日期范围。可选择截至最近出数日或自选日期。同日对比只计双方都有数据的完整日期。</p>
 <p>MCP 仅统计已连接此看板的本机个人客户端，按工具成功返回或抛出异常计数。耗时包含桥接与上游等待，排除模型生成时间。P95 按每次调用的耗时计算。</p><p>卡片小图显示逐日读数，运维卡片显示近期小时采样。箭头表示最近两个相邻采样值的差，包含当日未完结的数据。点击或悬停可查看数值。</p></dialog>
 <div id="toast" hidden role="status"></div>
 <script>{{SCRIPT}}</script>
