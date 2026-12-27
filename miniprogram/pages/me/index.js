@@ -39,6 +39,9 @@ Page(withSharing({
   showInbox(){
     if(!this.data.guest) wx.navigateTo({url:'/pages/inbox/index',fail:()=>wx.showToast({title:'消息中心打开失败，请重试',icon:'none'})})
   },
+  assistant(){
+    if(!this.data.guest) wx.navigateTo({url:'/pages/assistant/index',fail:()=>wx.showToast({title:'AI 助手打开失败，请重试',icon:'none'})})
+  },
   onHide(){ this.settingsStamp=(this.settingsStamp||0)+1; overview.forgetOverview.call(this); this.closePanel() },
   onUnload(){this.settingsStamp=(this.settingsStamp||0)+1;this.secret='';overview.forgetOverview.call(this)},
   workbench(e){

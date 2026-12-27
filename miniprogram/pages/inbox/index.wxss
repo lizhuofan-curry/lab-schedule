@@ -1,15 +1,18 @@
 @import "../tasks/common.wxss";
-.banner{background:linear-gradient(120deg,#203f96,#406edc);padding:32rpx;color:white;border-radius:28rpx}
-.caption{color:#e4ebff;font-size:25rpx;margin-top:10rpx}
-.pill{padding:6rpx 20rpx;background:#ffffff25;border-radius:40rpx}
-.filters{margin:30rpx 0;color:#62728b}
+.banner{padding-bottom:12rpx}
+.caption{color:var(--ink-soft);font-size:25rpx;margin-top:10rpx}
+.pill{padding:6rpx 20rpx;background:var(--accent-soft);color:var(--accent-text);border-radius:40rpx}
+.filters{margin:30rpx 0;color:var(--ink-soft)}
 .filters text,.foot text{padding:12rpx 18rpx}
-.action,.selected{color:#2551b6;font-weight:600}
-.selected{background:#e5edff;border-radius:16rpx}
-.fresh{box-shadow:inset 6rpx 0 #3862ce}
+.action,.selected{color:var(--accent-text);font-weight:600}
+.selected{background:var(--accent-soft);border-radius:16rpx}
+.fresh{box-shadow:inset 6rpx 0 var(--accent-text)}
 .sub{margin:18rpx 0 8rpx}
-.foot{border-top:1rpx solid #edf0f6;padding-top:14rpx;font-size:26rpx}
+.foot{border-top:1rpx solid var(--line);padding-top:14rpx;font-size:26rpx}
 .empty{padding:90rpx 0;text-align:center}
-button.cleanup{background:transparent;color:#62728b;font-size:25rpx}
-.tools{background:white;padding:23rpx 22rpx;margin-top:22rpx;border-radius:20rpx;font-size:26rpx}
+.page button.cleanup{background:transparent;color:var(--ink-soft);font-size:25rpx}
+.tools{background:var(--panel);border:1px solid var(--line);padding:23rpx 22rpx;margin-top:22rpx;border-radius:20rpx;font-size:26rpx}
 .tools view{flex:1}
+@media(min-width:600px){
+  .caption,.tools,.foot,.page button.cleanup{font-size:16px}
+}

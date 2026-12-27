@@ -1,6 +1,7 @@
 <block wx:if="{{sharePreview}}"><include src="../../utils/share.wxml"/></block>
 <block wx:else>
 <view class="page">
+  <view class="kicker">消息中心</view>
   <view class="banner">
     <view class="line"><view class="heading">任务消息</view><view class="pill">{{unread}} 未读</view></view>
     <view class="caption">指派、提交和验收动态 · 下拉刷新</view>

@@ -10,7 +10,7 @@
   </p>
   <p>
     <a href="https://schedule.henubci.cn">Web app</a> ·
-    <a href="https://github.com/lizhuofan-curry/lab-schedule/releases/tag/wechat-v1.0.5">WeChat source</a> ·
+    <a href="https://github.com/lizhuofan-curry/lab-schedule/releases/tag/wechat-v1.0.6">WeChat source</a> ·
     <a href="https://github.com/lizhuofan-curry/HenuBCI-MCP">MCP and CLI</a> ·
     <a href="#local">Run locally</a> ·
     <a href="docs/04-DEPLOYMENT.md">Self-hosting</a> ·
@@ -87,9 +87,11 @@ Select Lin Xiaoman to see her groups, tasks she created, assignments, and work l
 | Track tasks | Publish open or assigned tasks, distribute work, and review submissions | Track deadlines in the dashboard and calendar, submit work, view files, approve reports, or request changes |
 | Follow up | Read notifications and clear read messages in bulk | Search by task, jump to a specific round, and opt in to WeChat reminders |
 | Log progress | Maintain work logs and explore their connections in the graph | Update progress, review personal history, and see recent work by others |
-| AI assistant | Built-in AI assistant with confirmed actions, 6 structured cards, synced history & ephemeral mode across 4 themes | Not built in; use the web app or read-only MCP clients |
+| AI assistant | Built-in AI assistant with confirmed actions, 6 structured cards, synced history & ephemeral mode across 4 themes | Built-in read-only assistant with eight tool shortcuts, synced history and temporary chats |
 
-**WeChat Mini Program 1.0.5** · [Download source and SHA-256 checksum](https://github.com/lizhuofan-curry/lab-schedule/releases/tag/wechat-v1.0.5)
+**WeChat Mini Program 1.0.6** · [Download source and SHA-256 checksum](https://github.com/lizhuofan-curry/lab-schedule/releases/tag/wechat-v1.0.6)
+
+All 15 pages use the warm theme from the website. Sign in and open **我的 → AI 助手**. By default, the assistant queries lab data without calling an external model. Members can switch to smart tool selection or general chat. Temporary chats stay out of history. Model calls still count toward the daily quota. Use the relevant app page to make changes.
 
 Open **···** in WeChat to send a card to friends or share to Moments. Chat cards use a fixed cover, and the Moments preview shows a public introduction. Neither includes a screenshot of the current page, member details, or task IDs. Recipients use their own account or guest access.
 

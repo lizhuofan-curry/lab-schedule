@@ -1,0 +1,101 @@
+.assistant{display:flex;flex-direction:column;height:100vh;margin:auto;line-height:1.55;font-size:15px;word-break:break-word;overflow-wrap:anywhere}
+.assistant button{color:inherit;background:transparent;display:flex;align-items:center;gap:8px;width:auto;min-width:0;max-width:100%;margin:0;padding:0;line-height:1.45;font-size:inherit;font-weight:inherit;text-align:left;white-space:normal;word-break:break-word;border-radius:0}
+.assistant image{display:block;flex:none;width:19px;height:19px}
+.assistant .iconBtn{width:40px;height:40px;justify-content:center}
+.assistant .pill{padding:9px 14px;border-radius:24px;border:1px solid var(--line);background:var(--panel);font-weight:600;font-size:14px}
+.toolbar,.drawerHead,.drawerTabs,.drawerActions,.notice,.byline,.actions,.controls,.resultHead,.rowTitle{display:flex;align-items:center;gap:10px}
+.toolbar{flex:none;padding:8px 16px;border-bottom:1px solid var(--line);background:var(--panel)}
+.toolbar .privacy{margin-left:auto;border:1px solid var(--line);border-radius:50%}
+.assistant .active{background:var(--accent-soft);border-color:var(--accent-border);color:var(--accent-text)}
+.feed,.drawerList{flex:1;min-height:0;height:0;width:100%}
+.dock,.content,.toolbar{width:100%;max-width:760px;margin:auto}
+.content{padding:20px 17px 16px}
+.welcome{padding:12px 0}
+.welcome .brandMark{width:56px;height:56px;margin-bottom:18px}
+.heading{font-size:31px;font-weight:700;letter-spacing:-1px;line-height:1.35;margin:8px 0 11px}
+.intro,.caption,.source,.quiet,.minor,.inputShadow,.placeholder{color:var(--ink-soft);font-weight:400;font-size:13px}
+.intro{font-size:16px;line-height:1.8}
+.prompts{border-top:1px solid var(--line);margin-top:21px}
+.assistant .prompt{width:100%;min-height:59px;gap:12px;padding:12px 10px;border-bottom:1px solid var(--line);font-size:15px;font-weight:600}
+.prompt text,.tool text{flex:1;min-width:0}
+.prompt .arrow{width:16px;height:16px;opacity:.72}
+.minor{font-weight:600;font-size:14px;margin:19px 0 11px}
+.shortcuts,.follow{display:flex;flex-wrap:wrap;gap:8px}
+.shortcuts .pill,.follow button{padding:9px 11px;border-radius:24px;background:var(--panel);border:1px solid var(--line);color:var(--ink);font-size:13px;font-weight:500;gap:6px}
+.shortcuts image{width:16px;height:16px}
+.notice{border:1px dashed var(--accent-border);border-radius:15px;background:#fcf7df;padding:13px;margin:0 0 16px;font-size:13px;color:var(--ink-soft)}
+.notice text{flex:1;min-width:0}
+.notice .pill{flex:none;font-size:13px;border-radius:10px;padding:7px;color:var(--ink)}
+.turn{padding:6px 0 18px}
+.question{width:fit-content;max-width:88%;margin:0 0 16px auto;padding:10px 15px;background:var(--accent-soft);border-radius:16px 16px 4px 16px;white-space:pre-wrap}
+.byline{margin:0 0 8px;font-size:14px;font-weight:600;color:var(--accent-text)}
+.byline image{width:30px;height:30px;border-radius:9px;border:1px solid var(--line);background:var(--panel)}
+.lead,.answer{display:block;white-space:pre-wrap;line-height:1.75;font-size:16px}
+.result{margin:12px 0 5px;padding:14px 15px 8px;background:var(--panel);border:1px solid var(--line);border-radius:16px;box-shadow:var(--card-shadow)}
+.resultHead,.rowTitle{justify-content:space-between;gap:10px;align-items:baseline;font-size:16px;font-weight:600}
+.resultHead{padding-bottom:8px}
+.chip,.status{flex:none;font-weight:500;font-size:12px;color:var(--accent-text)}
+.chip{padding:4px 8px;border-radius:10px;background:var(--accent-soft)}
+.status{color:var(--ok-text)}
+.status.urgent{color:var(--ember-text)}
+.subtitle{padding-bottom:8px}
+.group{color:var(--accent-text);font-size:13px;padding:9px 0 4px;font-weight:600}
+.resultRow{padding:10px 0;border-top:1px solid var(--line);line-height:1.5}
+.group+.resultRow{border:0;padding-top:3px}
+.rowTitle{font-size:15px;font-weight:500}
+.note{margin-top:4px}
+.source{font-size:12px;padding:8px 0 5px}
+.result .source{border-top:1px solid var(--line)}
+.result .expand,.content .paging{justify-content:center;padding:10px 0;color:var(--accent-text);font-size:14px;width:100%}
+.actions{flex-wrap:wrap;font-size:14px;color:var(--ink-soft)}
+.actions button{padding:12px 10px 12px 0}
+.actions .go{color:var(--accent-text)}
+.dock{flex:none;padding:7px 14px 14px;padding-bottom:calc(14px + env(safe-area-inset-bottom))}
+.hint{padding:2px 4px 8px;font-size:12px}
+.composer{padding:16px 14px 10px;box-shadow:var(--card-shadow);border:1px solid var(--line-dark);border-radius:22px;background:var(--panel)}
+.composer.temporary,.composer:focus-within{border-color:var(--accent-border);box-shadow:0 0 0 3px var(--accent-soft)}
+.composer textarea,.inputShadow{display:block;width:100%;height:57px;line-height:1.6;font-size:16px;padding:0 5px;box-sizing:border-box}
+.composer textarea{color:var(--ink)}
+.inputShadow{overflow:hidden}
+.composer .placeholder,.inputShadow{font-size:16px;color:#827e76}
+.controls{gap:7px;margin-top:6px}
+.controls .pill{gap:6px;font-size:14px;padding:8px 12px;background:var(--surface-soft)}
+.controls .down{width:15px;height:15px}
+.controls .send{border-radius:14px;min-width:43px;background:var(--accent);color:var(--on-accent);height:43px;font-weight:600;justify-content:center;font-size:14px;margin-left:auto}
+.send image{width:21px;height:21px}
+.controls .send[disabled]{background:var(--accent-soft);opacity:1}
+.send[disabled] image{opacity:.38}
+.shade,.drawer,.options{position:fixed;bottom:0;left:0;z-index:5}
+.shade{top:0;right:0;background:rgba(23,23,16,.35)}
+.options,.drawer{display:flex;flex-direction:column;background:#faf9f5;border:1px solid var(--line);padding:14px;padding-bottom:calc(12px + env(safe-area-inset-bottom))}
+.drawer{top:0;width:81%;max-width:380px}
+.drawerHead{font-size:17px;font-weight:650}
+.drawerHead .brandMark{width:46px;height:46px}
+.drawerHead .iconBtn{margin-left:auto;flex:none}
+.drawerActions{margin:22px 0 10px}
+.drawerActions .pill{border-radius:11px;font-size:15px;padding:12px}
+.drawerActions .pill:first-child{flex:1;border-color:var(--line-dark);box-shadow:var(--card-shadow)}
+.drawerTabs{border-bottom:1px solid var(--line);color:var(--ink-soft);gap:0}
+.drawerTabs button{flex:1;font-size:14px;justify-content:center;padding:15px 0;border-bottom:2px solid transparent}
+.drawerTabs .selected{color:var(--ink);font-weight:650;border-color:var(--accent-text)}
+.drawerList .minor{margin-top:23px}
+.drawerList .caption{font-size:14px;line-height:1.8;margin-bottom:12px}
+.drawerList .tool,.drawerList .chatItem{gap:10px;min-height:47px;padding:10px 5px;width:100%;font-size:15px;color:var(--ink-soft)}
+.drawer .backHome{border-top:1px solid var(--line);padding:15px 5px 5px;color:var(--ink-soft)}
+.drawerList .current,.drawerList .tool:active{background:var(--accent-soft);border-radius:10px}
+.chatTitle{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.quiet{text-align:center;padding:20px}
+.assistant .failure{border-radius:11px;padding:8px 10px;margin-bottom:6px;background:var(--ember-soft);color:var(--ember-text);font-size:13px}
+.options{width:100%;max-width:550px;right:0;margin:auto;border-radius:20px 20px 0 0;gap:10px;max-height:88vh;overflow:auto}
+.options .option{display:block;padding:12px;border-radius:14px;font-size:15px;font-weight:600;flex:none}
+.options .caption{margin-top:5px}
+@media(max-width:360px){
+  .toolbar{gap:6px;padding:7px 10px}.toolbar .pill,.controls .pill{padding:8px 10px;font-size:13px;gap:4px}
+  .dock{padding-left:9px;padding-right:9px}.composer{padding:12px 10px 10px}
+  .drawer{width:88%}.drawerActions .pill{padding:11px 8px}
+  .heading{font-size:27px}.intro{font-size:15px}.notice{flex-wrap:wrap}.notice text{min-width:75%}
+}
+@media(min-width:600px){
+  .content{padding:28px 24px}.toolbar{padding:10px 24px}.drawer{padding:20px}
+  .heading{font-size:37px}.prompt text,.drawerList button{font-size:16px}
+}

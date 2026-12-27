@@ -207,6 +207,7 @@ export async function queryAssistant(
   detail: boolean,
   history: { q: string; text: string }[],
   ephemeral = false,
+  readOnly = false,
 ): Promise<Reply> {
   const { kind, q } = plan(question, history);
   const now = new Date(),
@@ -219,6 +220,9 @@ export async function queryAssistant(
     return { text: "暂时无法判断你指的是哪条通知。请在消息中心核对这条通知的已读状态。", href: "/notifications", label: "查看消息中心" };
   }
   if (kind === "write") {
+    if (readOnly) {
+      return { text: "当前对话只支持查询，未创建草稿或修改记录。需要操作时，请前往对应页面。" };
+    }
     if (!isAssistantWritesEnabled(process.env)) {
       return { text: "助手目前只支持查询，未修改任何记录。" };
     }

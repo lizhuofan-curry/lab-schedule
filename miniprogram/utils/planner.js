@@ -113,7 +113,11 @@ module.exports = function planner(tab) {
       const {week,selected}=user.planner
       const extra = this.data.extra.filter(i=>i!==member)
       const changed = this.data.member!==member || this.data.week!==week || this.data.selected!==selected
-      this.setData({...(this.names===names?{}:{names}),member,extra,ownTerm:!tab && !user.guest && this.ids[member]===user.id})
+      this.setData({
+        greeting:!tab && !user.guest ? user.name || '' : '',
+        ...(this.names===names?{}:{names}),member,extra,
+        ownTerm:!tab && !user.guest && this.ids[member]===user.id,
+      })
       this.names=names
       if (this.data.busy) {
         const choice=this.requested

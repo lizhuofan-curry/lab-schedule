@@ -13,12 +13,14 @@
     "pages/inbox/explore",
     "pages/reminders/index",
     "pages/workbench/index",
+    "pages/assistant/index",
     "pages/me/index"
   ],
   "window": {
     "navigationBarTextStyle": "black",
     "navigationBarTitleText": "HenuBCI",
-    "navigationBarBackgroundColor": "#f5f7fc"
+    "navigationBarBackgroundColor": "#fdfcf8",
+    "backgroundColor": "#f5f3ec"
   },
   "style": "v2",
   "componentFramework": "glass-easel",
@@ -26,9 +28,9 @@
   "lazyCodeLoading": "requiredComponents",
   "tabBar": {
     "custom": true,
-    "color": "#69788F",
-    "selectedColor": "#2957C7",
-    "backgroundColor": "#FFFFFF",
+    "color": "#5f5b52",
+    "selectedColor": "#7a5200",
+    "backgroundColor": "#fdfcf8",
     "borderStyle": "white",
     "list": [
       {
