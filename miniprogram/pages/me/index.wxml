@@ -49,6 +49,6 @@
   </view>
   <button class="{{guest?'':'light'}}" bindtap="logout" disabled="{{busy}}" loading="{{busy}}">{{guest?'退出游客并登录':'退出登录'}}</button>
   <view class="hint">小程序与网页版共用数据</view>
-  <view class="version">HenuBCI · v1.0.6</view>
+  <view class="version">HenuBCI · v1.0.7</view>
 </view>
 </block>
