@@ -268,6 +268,7 @@
   gap: 6px;
 }
 .mobileQuick {
+  white-space: nowrap;
   display: none;
   font-size: 12px;
   font-weight: 600;
@@ -1808,38 +1809,59 @@
   .insight, .response > .answer, .lead { font-size: 14px; }
 }
 
-.taskDialog {
-  width: min(464px, calc(100% - 24px));
-  max-height: 92dvh;
-  margin: auto;
-  background: var(--panel);
-  color: var(--ink);
-  border: 1px solid var(--line);
-  border-radius: 20px;
-  padding: clamp(16px, 4vw, 24px);
-  box-shadow: 0 16px 55px #0002;
-  overscroll-behavior: contain;
+@media (max-width: 359px) {
+  .bar, .barLeft, .barRight { gap: 2px; }
+  .bar { padding-inline: 4px; }
+  .bar .mobileQuick { padding-inline: 6px !important; }
+  .bar .mobileQuick svg { display: none; }
+  .draftActions { gap: 4px; }
+  .draftActions button { padding-inline: 7px !important; }
 }
-.taskDialog::backdrop { background: #18171465; }
-.taskDialog form { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
-.taskHeading, .taskFooter, .roster label, .fileChoice {
-  display: flex; align-items: center; gap: 8px;
+.create, .ephemeralBtn { white-space: nowrap; }
+.clientSteps { font-size: 14px; line-height: 1.8; overflow-wrap: anywhere; }
+.clientSteps label, .clientSteps > div { display:flex; align-items:center; flex-wrap:wrap; gap:10px; }
+.clientSteps select { border:1px solid var(--line); background:var(--panel); color:var(--ink); padding:8px; border-radius:10px; max-width:100%; }
+.clientSteps ol { list-style:decimal; padding-left:22px; }
+.clientSteps li { margin:12px 0; }
+.clientSteps b { display:block; }
+.clientSteps details { color:var(--ink-soft); }
+.clientSteps summary { cursor:pointer; }
+.clientSteps a { color:var(--accent-text); display:inline-flex; align-items:center; gap:4px; padding:8px 0; }
+.clientSteps svg { width:15px; }
+.taskGuide {
+  margin: 0 0 8px;
+  padding: 6px 10px 10px;
+  border-radius: 12px;
+  background: var(--surface-soft);
+  font-size: 13px;
+  color: var(--ink-soft);
+  line-height: 1.6;
 }
-.taskHeading { font-size: 18px; }
-.taskHeading button { margin-left: auto; padding: 8px; }
-.taskFooter { justify-content: space-between; font-size: 12px; color: var(--ink-soft); }
-.taskFooter button { min-height: 40px; }
-.roster {
-  display: flex; gap: 4px 14px; flex-wrap: wrap; align-content: start;
-  max-height: min(154px, 22dvh); overflow: auto; font-size: 13px;
+.taskGuide div, .taskGuide button { display: flex; align-items: center; gap: 6px; }
+.taskGuide strong { margin-right: auto; color: var(--ink); }
+.taskGuide button { padding: 8px 4px; color: var(--accent-text); font-weight: 600; }
+.taskGuide svg { width: 16px; height: 16px; }
+.chatDraft { margin:0; font-size:13px; }
+.chatDraft .draftRow {
+  display:grid; grid-template-columns:7.5em minmax(0,1fr); gap:8px;
+  padding:4px 0; border:0; border-radius:0; background:transparent; line-height:1.6;
 }
-.roster label, .fileChoice { min-height: 36px; overflow-wrap: anywhere; cursor: pointer; }
-.roster input, .fileChoice input { flex: 0 0 16px; height: 16px; accent-color: var(--accent); }
-.timePair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
-.timePair > * { min-width: 0; }
+.chatDraft .draftRow dt { font-size:12px; margin:0; padding-top:1px; }
+.chatDraft .draftRow dd { font-weight:500; }
+.chatDraft [data-part="title"] dd { font-size:15px; font-weight:700; }
+.chatDraft [data-part="title"] dt { font-weight:600; color:var(--accent-text); }
+.chatDraft [data-part="title"]:not(:first-child) { border-top:1px solid var(--line); margin-top:14px; padding-top:14px; }
+.chatDraft [data-part="body"] {
+  display:block; border-radius:12px; padding:10px 14px; margin-top:6px;
+  background:color-mix(in srgb, var(--surface-soft) 72%, var(--panel));
+}
+.chatDraft [data-part="body"] dt { font-size:11px; letter-spacing:.05em; }
+@media(max-width:480px) {
+  .chatDraft .draftRow { grid-template-columns:5em minmax(0,1fr); gap:4px; }
+}
 .draftRow dd { white-space: pre-wrap; overflow-wrap: anywhere; }
+.draftRow dd :global(.task-markdown) { white-space: normal; font: inherit; }
+.draftRow dd :global(.task-markdown) h2 { font-size: 1em; margin: .5em 0; }
 @media(max-width: 760px) {
-  .taskDialog .draftField :is(input,select,textarea) { font-size: 16px; min-width: 0; }
   .draftRow { grid-column: 1 / -1; }
-  .taskDialog { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
 }

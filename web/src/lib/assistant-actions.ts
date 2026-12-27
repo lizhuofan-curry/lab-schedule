@@ -8,6 +8,7 @@ import type {
   ActionDraftStatus,
   AssistantReply,
 } from "./assistant-card-types";
+import { advanceTask, taskItems } from "./assistant-task-chat.ts";
 import { changeRequest, instructionOf } from "./assistant-plan.ts";
 import {
   DraftClarification,
@@ -66,6 +67,7 @@ export function classifyWriteIntent(q: string): WriteIntentKind {
 
 export const actionConfirmBodySchema = z
   .strictObject({
+    scope: z.string().max(48).optional(),
     edits: z
       .strictObject({
         fileIds: z.array(z.string().uuid()).max(5).refine(ids => new Set(ids).size === ids.length).optional(),
@@ -165,6 +167,27 @@ export function buildActionDraftFields(
 ): ActionDraftField[] {
   if (kind === "create_task") {
     const p = payload as CreateTaskPayload;
+    if (p.chat) {
+      const items = taskItems(p);
+      return items.flatMap((item, i) => {
+        const roster = item.targetSnapshot ?? [];
+        const count = roster.length;
+        const names = roster.map(m => m.name + (roster.some(o => o.id !== m.id && o.name === m.name) ? "#" + m.id : ""));
+        const selected = items.length > 1 && p.selected === i;
+        const start = item.startsAt?.slice(0,16).replace("T"," ") || "立即开始";
+        const end = !item.chat?.deadlineSet ? "截止待定" : item.deadlineDate
+          ? item.deadlineDate + " " + (item.deadlineTime || "23:59") + " 截止" : "不设截止时间";
+        return [
+          {label: "任务 " + (i+1) + (selected ? " · 当前" : ""), value: item.title || "待补充任务名称"},
+          {label: "执行人", value: count ? count + " 人 · " + names.join("、") +
+            (item.groupSnapshot?.length ? "（含" + item.groupSnapshot.map(g => g.name).join("、") + "）" : "") : "待选择"},
+          {label:"时间 · 北京时间", value:start + " → " + end},
+          {label:"交付", value:item.delivery === "shared" ? "共同提交" : "分别提交"},
+          ...(item.attachments?.length ? [{label:"附件",value:item.attachments.map((f,n) => (n+1) + ". " + f.name).join("\n")}] : []),
+          ...(item.title || item.chat?.requirements ? [{label:"README", value:item.description}] : []),
+        ];
+      });
+    }
     const roster = p.targetSnapshot ?? [];
     const counts = new Map<string, number>();
     for (const { name } of roster) counts.set(name, (counts.get(name) ?? 0) + 1);
@@ -183,6 +206,11 @@ export function buildActionDraftFields(
           m.name + (counts.get(m.name) === 1 ? "" : "#" + m.id)
         ).join("、"),
       }] : []),
+      {
+        label: "开始时间",
+        value: p.startsAt ? p.startsAt.slice(0, 16).replace("T", " ") + "（北京时间）" : "确认后立即开始",
+      },
+      ...(p.attachments?.length ? [{ label: "任务附件", value: p.attachments.map((f,i) => (i+1) + ". " + f.name).join("\n") }] : []),
       {
         label: "截止时间",
         value: p.deadlineDate ? `${p.deadlineDate} ${p.deadlineTime ?? "23:59"}（北京时间）` : "不限截止时间",
@@ -278,20 +306,25 @@ export function buildActionDraftCard(params: {
       ? (params.resultMeta as ActionDraftResult)
       : undefined;
 
+  const payload = params.payload as CreateTaskPayload;
+  const chat = params.kind === "create_task" && payload.chat;
+  const incomplete = !!chat && taskItems(payload).some(t => t.chat?.incomplete);
+  const count = 1 + (payload.others?.length ?? 0);
   return {
     kind: "action_draft",
+    ...(chat ? { taskChat: { previous: chat.previous, incomplete, count, selected: (payload.selected ?? 0) + 1 } } : {}),
     draftId: params.id,
     actionKind: params.kind,
     status: params.status,
-    title: params.status === "pending" ? titleMap[params.kind] :
+    title: params.status === "pending" ? incomplete ? "补充任务信息" : chat ? "待发布任务 · " + count + " 项" : titleMap[params.kind] :
       ({ submit_result: "提交成果", approve_result: "验收通过", return_result: "退回修改", create_task: "任务发布", create_work: "个人工作记录", mark_notifications_read: "批量标记已读" })[params.kind] + "回执",
-    subtitle: params.status === "pending" ? subtitleMap[params.kind] :
+    subtitle: params.status === "pending" ? chat ? "在会话中修改，确认前不会通知成员" : subtitleMap[params.kind] :
       params.status === "confirmed" ? "以下为确认时的内容" : "草稿已失效，未执行操作",
-    badge: DRAFT_BADGE_LABELS[params.status],
+    badge: params.status === "pending" && chat ? incomplete ? "待补充" : "等待本人确认" : DRAFT_BADGE_LABELS[params.status],
     expiresAt: expiresAtIso,
     fields: buildActionDraftFields(params.kind, params.payload),
     editable:
-      params.status === "pending"
+      !chat && params.status === "pending"
         ? buildActionDraftEditable(params.kind, params.payload)
         : undefined,
     result,
@@ -316,6 +349,8 @@ async function loadActionDeps() {
     and: orm.and,
     desc: orm.desc,
     eq: orm.eq,
+    gt: orm.gt,
+    sql: orm.sql,
     inArray: orm.inArray,
     isNull: orm.isNull,
     createTask: taskSvc.createTask,
@@ -520,6 +555,11 @@ export function actionCardFromRow(
   now = new Date(),
 ): ActionDraftCard {
   const card = buildActionDraftCard({ ...draft, status: effectiveStatus(draft, now) });
+  if (card.taskChat && draft.resultMeta?.reason === "replaced") {
+    card.taskChat.replaced = true;
+    card.badge = "已替换";
+    card.subtitle = "请核对下方更新后的草稿";
+  }
   if (card.status === "cancelled" && draft.resultMeta?.reason === "targets_changed") {
     card.subtitle = targetsChanged;
   }
@@ -612,6 +652,7 @@ export async function confirmActionDraft(
   },
   draftId: number,
   edits?: ActionEdits,
+  scope?: string,
 ): Promise<ConfirmActionOutcome> {
   const deps = await loadActionDeps();
   const {
@@ -643,6 +684,16 @@ export async function confirmActionDraft(
         };
       }
 
+      if (draft.payload.chat && (!scope || scope !== draft.summary.scope ||
+          taskItems(draft.payload as CreateTaskPayload).some(t => t.chat?.incomplete) || Object.keys(edits ?? {}).length)) {
+        return { ok: false as const, httpStatus: 409, error: "请在原对话中补全任务，核对最新草稿后再确认。" };
+      }
+      if (draft.payload.chat && scope?.startsWith("c:")) {
+        const c = deps.assistantConversations;
+        const [owner] = await tx.select({ id: c.id }).from(c)
+          .where(and(eq(c.studentId, actor.studentId), eq(c.id, Number(scope.slice(2))))).for("share");
+        if (!owner) return { ok: false as const, httpStatus: 409, error: "原对话已删除。" };
+      }
       if (effectiveStatus(draft, new Date()) === "expired") {
         return expireDraft(tx, draft, deps);
       }
@@ -681,8 +732,11 @@ export async function confirmActionDraft(
       if (!owner) {
         return { ok: false as const, httpStatus: 401, error: "账号不可用，请重新登录。" };
       }
-      const targetsValid = draft.kind !== "create_task" ||
-        await currentTargetsMatch(tx, draft.payload as CreateTaskPayload, deps);
+      const batch = draft.kind === "create_task" ? taskItems(draft.payload as CreateTaskPayload) : [];
+      let targetsValid = true;
+      for (const item of batch) {
+        if (!await currentTargetsMatch(tx, item, deps)) { targetsValid = false; break; }
+      }
       // The draft, graph and account locks can all block past the deadline.
       const now = new Date();
       if (effectiveStatus(draft, now) === "expired") return expireDraft(tx, draft, deps);
@@ -702,52 +756,43 @@ export async function confirmActionDraft(
         updatedPayload = applied.payload;
         result = applied.result;
       } else if (draft.kind === "create_task") {
-        const p = draft.payload as CreateTaskPayload;
-        const mergedTitle = edits?.title ?? p.title;
-        const mergedDescription = edits?.description ?? p.description;
-        const mergedDeadlineDate =
-          edits?.deadlineDate !== undefined ? edits.deadlineDate : p.deadlineDate;
-        const isoDeadline = deadlineDateToIso(mergedDeadlineDate, p.deadlineTime);
-        if (mergedDeadlineDate && (!isoDeadline || Date.parse(isoDeadline) < now.getTime())) {
-          return {
-            ok: false as const,
-            httpStatus: 400,
-            error: "请将截止日期改为今天或以后的有效日期。",
-          };
+        // Validate every item before the first write. A bind failure throws,
+        // rolling back the whole transaction including earlier notifications.
+        const inputs = [];
+        for (const p of batch) {
+          const deadline = deadlineDateToIso(edits?.deadlineDate !== undefined ? edits.deadlineDate : p.deadlineDate, p.deadlineTime);
+          if (deadline && Date.parse(deadline) <= now.getTime())
+            return { ok: false as const, httpStatus: 400, error: "请将截止日期改为今天或以后的有效日期。" };
+          if (p.startsAt && Date.parse(p.startsAt) <= now.getTime())
+            return { ok: false as const, httpStatus: 409, error: "开始时间已过，请调整时间或说「立即开始」。" };
+          const validated = taskCreateSchema.safeParse({
+            title: edits?.title ?? p.title, description: edits?.description ?? p.description,
+            deadline, startsAt: p.startsAt ?? null, capacity: null, fileIds: p.attachments?.map(f => f.id) ?? [],
+            kind: "assigned", delivery: p.delivery === "shared" ? "shared" : "individual",
+            directIds: p.directIds ?? [], groupIds: p.groupIds ?? [],
+          });
+          if (!validated.success)
+            return { ok: false as const, httpStatus: 422, error: validated.error.issues[0]?.message ?? "任务参数不合法。" };
+          inputs.push(validated.data);
         }
-
-        const validated = taskCreateSchema.safeParse({
-          title: mergedTitle,
-          description: mergedDescription,
-          deadline: isoDeadline,
-          capacity: null,
-          fileIds: [],
-          kind: "assigned",
-          delivery: p.delivery === "shared" ? "shared" : "individual",
-          directIds: Array.isArray(p.directIds) ? p.directIds : [],
-          groupIds: Array.isArray(p.groupIds) ? p.groupIds : [],
-        });
-        if (!validated.success) {
-          return {
-            ok: false as const,
-            httpStatus: 422,
-            error: validated.error.issues[0]?.message ?? "任务参数不合法。",
-          };
+        const published = [];
+        for (const input of inputs) {
+          const created = await createTask(input, actor, tx);
+          published.push({ id:created.id, title:input.title, count:created.memberCount });
         }
-
-        const created = await createTask(validated.data, actor, tx);
-        updatedPayload = {
-          ...p,
-          title: mergedTitle,
-          description: mergedDescription,
-          deadlineDate: mergedDeadlineDate,
-          deadlineTime: mergedDeadlineDate ? p.deadlineTime : null,
-        };
+        if (!draft.payload.chat) {
+          const input = inputs[0];
+          updatedPayload = { ...draft.payload, title:input.title, description:input.description,
+            deadlineDate:input.deadline?.slice(0,10) ?? null,
+            deadlineTime: input.deadline ? batch[0].deadlineTime : null };
+        }
+        const first = published[0];
         result = {
-          summary: `已发布任务「${mergedTitle}」（编号 #${created.id}）。`,
-          href: "/tasks/" + created.id,
+          summary: "已发布任务" + published.map(t => "「" + t.title + "」（编号 #" + t.id + "）" +
+            (draft.payload.chat ? " · " + t.count + " 人" : "")).join("、") + "。",
+          href: published.length === 1 ? "/tasks/" + first.id : "/tasks",
           label: "查看任务",
-          recordId: created.id,
+          ...(published.length === 1 ? {recordId:first.id} : {affectedCount:published.length}),
         };
       } else if (draft.kind === "create_work") {
         const p = draft.payload as CreateWorkPayload;
@@ -848,6 +893,7 @@ export type CancelActionOutcome =
 export async function cancelActionDraft(
   actor: { studentId: number },
   draftId: number,
+  scope?: string,
 ): Promise<CancelActionOutcome> {
   const deps = await loadActionDeps();
   const { db, assistantActionDrafts, eq } = deps;
@@ -865,6 +911,8 @@ export async function cancelActionDraft(
     if (effectiveStatus(draft, new Date()) === "expired") {
       return expireDraft(tx, draft, deps);
     }
+    if (draft.payload.chat && (!scope || scope !== draft.summary.scope))
+      return { ok: false as const, httpStatus: 409, error: "请在原对话中取消草稿。" };
     if (draft.status === "confirmed") {
       return {
         ok: false as const,
@@ -884,4 +932,63 @@ export async function cancelActionDraft(
 
     return { ok: true as const, status: "cancelled" as const, card };
   });
+}
+
+// Chat turns only replace drafts. All writes to tasks still go through confirmActionDraft.
+export async function prepareChatTask(
+  studentId: number, q: string, today: string, chat: import("./assistant-model").TaskChat,
+  ephemeral: boolean, conversationId?: number,
+): Promise<AssistantReply> {
+  if (!isAssistantWritesEnabled()) return { text: "助手目前只支持查询，未修改任何记录。" };
+  if (!chat.previous && !chat.attachment) {
+    const intent = changeRequest(q);
+    if (intent === "clarify" || intent === "query" ||
+        (/布置|发布|分派|创建/.test(q) && !/布置|发布|分派|创建/.test(instructionOf(q)) && intent !== "write"))
+      return { text: "还没有创建草稿。需要布置任务时，可以说「给算法组布置任务，周五前提交评测报告」。" };
+  }
+  const scope = ephemeral ? chat.thread && "t:" + chat.thread : conversationId && "c:" + conversationId;
+  if (!scope && (ephemeral || chat.previous)) return { text: "请回到原对话修改任务草稿。" };
+  const deps = await loadActionDeps();
+  const { db, taskOptions, taskFiles, assistantActionDrafts: drafts, and, eq, isNull } = deps;
+  const { groups, members } = await taskOptions();
+  const self = members.find(m => m.id === studentId);
+  if (!self) return { text: "账号不可用，请重新登录后核对成员身份。" };
+  try {
+    return await db.transaction(async tx => {
+      // A second device may still have an empty chat open. Only one active batch per owner/thread.
+      if (scope && !chat.previous) {
+        const { gt, sql } = deps;
+        await tx.execute(sql`select pg_advisory_xact_lock(20261228, hashtext(${studentId + "/" + scope}))`);
+        const [pending] = await tx.select({ id: drafts.id }).from(drafts).where(and(
+          eq(drafts.studentId, studentId), eq(drafts.status, "pending"), eq(drafts.kind, "create_task"),
+          gt(drafts.expiresAt, new Date()), sql`${drafts.summary}->>'scope' = ${scope}`,
+        )).limit(1);
+        if (pending) return { text: "此对话已有待发布任务，请重新打开对话，使用最新卡片继续修改。" };
+      }
+      const prior = chat.previous ? await lockOwnedDraft(tx, studentId, chat.previous, deps) : null;
+      const now = new Date();
+      if (chat.previous && (!prior || prior.kind !== "create_task" || !prior.payload.chat ||
+          prior.summary.scope !== scope || effectiveStatus(prior, now) !== "pending"))
+        return { text: "这份草稿已失效或不属于当前对话，请刷新后核对最新状态。" };
+      const [file] = chat.attachment ? await tx.select({ id: taskFiles.id, name: taskFiles.name })
+        .from(taskFiles).where(and(eq(taskFiles.id, chat.attachment), eq(taskFiles.creatorId, studentId),
+          isNull(taskFiles.taskId), isNull(taskFiles.deletingAt))) : [];
+      if (chat.attachment && !file) return { text: "附件已失效或不可用，请重新上传。" };
+      const { payload, text, followUps } = advanceTask(q, { today, groups, members, self },
+        prior?.payload as CreateTaskPayload | undefined, file, now.getTime());
+      if (prior) {
+        payload.chat!.previous = prior.id;
+        await tx.update(drafts).set({ status: "cancelled", resultMeta: { reason: "replaced" } })
+          .where(eq(drafts.id, prior.id));
+      }
+      const [row] = await tx.insert(drafts).values({
+        studentId, kind: "create_task", status: "pending", payload, summary: { ephemeral, scope },
+        createdAt: now, expiresAt: prior?.expiresAt ?? new Date(now.getTime() + DRAFT_TTL_MS),
+      }).returning();
+      return { text, followUps, card: actionCardFromRow(row), sourceNote: "仅本人可确认 · 草稿自首次创建起 15 分钟内有效" };
+    });
+  } catch (e) {
+    if (e instanceof DraftClarification) return { text: e.message, followUps: e.followUps };
+    throw e;
+  }
 }

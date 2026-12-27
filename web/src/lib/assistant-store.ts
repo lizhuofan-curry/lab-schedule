@@ -599,7 +599,7 @@ export async function recordConversationTurn(params: {
   status?: "ok" | "failed";
   error?: string | null;
 }): Promise<{ conversationId: number; title: string } | null> {
-  const { db, assistantConversations, assistantMessages, and, eq } =
+  const { db, assistantConversations, assistantMessages, assistantActionDrafts, and, eq } =
     await loadDb();
   const now = new Date();
   return db.transaction(async (tx) => {
@@ -641,6 +641,11 @@ export async function recordConversationTurn(params: {
       convTitle = created.title;
     }
 
+    const card = params.reply.card;
+    if (!params.conversationId && card?.kind === "action_draft" && card.taskChat) {
+      await tx.update(assistantActionDrafts).set({ summary: { ephemeral: false, scope: "c:" + convId } })
+        .where(and(eq(assistantActionDrafts.id, card.draftId), eq(assistantActionDrafts.studentId, params.studentId)));
+    }
     await tx.insert(assistantMessages).values({
       conversationId: convId,
       studentId: params.studentId,

@@ -29,6 +29,8 @@ type RequestSlot = {
   reply?: AssistantReply;
   ephemeral: boolean;
   readOnly: boolean;
+  taskChat?: import("@/lib/assistant-model").TaskChat;
+  conversationId?: number;
   taskForm?: import("@/lib/assistant-model").TaskForm;
   fallbackNote?: string;
   requestTime: Date;
@@ -99,7 +101,14 @@ async function queryWithCardCapture(
   fallbackNote?: string,
 ) {
   const slot = requestStore.getStore();
-  const reply = await queryAssistant(studentId, question, detail, history, slot?.ephemeral, slot?.readOnly, slot?.taskForm, slot?.member ?? undefined);
+  if (slot?.taskChat && slot.readOnly) {
+    slot.reply = { text: "当前入口只支持查询，请使用新版网页或小程序的布置任务入口。" };
+    return slot.reply;
+  }
+  const reply: AssistantReply = slot?.taskChat
+    ? await (await import("@/lib/assistant-actions")).prepareChatTask(
+        studentId, question, shanghaiUsageDate(slot.requestTime), slot.taskChat, slot.ephemeral, slot.conversationId)
+    : await queryAssistant(studentId, question, detail, history, slot?.ephemeral, slot?.readOnly, slot?.taskForm, slot?.member ?? undefined);
   const note = fallbackNote ?? slot?.fallbackNote;
   if (note) reply.sourceNote = [note, reply.sourceNote].filter(Boolean).join(" ");
   if (slot) slot.reply = reply;
@@ -177,7 +186,8 @@ export async function POST(req: Request) {
   const input = parsed.data;
   if (input.taskForm && input.question !== "准备发布任务")
     return fail(400, "请通过任务表单重新生成草稿。");
-  const useLocal = siteOperation(input.question) || Boolean(input.taskForm);
+  if (input.taskChat && input.taskForm) return fail(400, "请一次只创建一份任务草稿。");
+  const useLocal = siteOperation(input.question) || Boolean(input.taskForm || input.taskChat);
   const data = useLocal
     ? { ...input, model: false, smart: false, history: [] }
     : input;
@@ -257,7 +267,7 @@ export async function POST(req: Request) {
     const slot: RequestSlot = {
       member: user, requestTime, ephemeral: data.ephemeral, fallbackNote,
       // An opt-out only. Never grant a capability based on a client header.
-      taskForm: data.taskForm,
+      taskForm: data.taskForm, taskChat: data.taskChat, conversationId: data.conversationId,
       readOnly: req.headers.get("x-henubci-assistant-mode") === "read-only",
     };
     const res = await requestStore.run(slot, () => basePost(forwardedReq));

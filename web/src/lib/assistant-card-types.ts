@@ -163,6 +163,7 @@ export type ActionDraftResult = {
 export type ActionDraftCard = {
   kind: "action_draft";
   draftId: number;
+  taskChat?: { previous?: number; incomplete: boolean; selected?: number; count?: number; replaced?: boolean };
   actionKind: ActionDraftKind;
   status: ActionDraftStatus;
   title: string;
@@ -181,7 +182,9 @@ export type DeliveryCard = {
   badge: string;
   fields: ActionDraftField[];
 };
+export type ConnectionCard = ReturnType<typeof import("./ai-connect-help.ts").connectionCard>;
 export type AssistantCard =
+  | ConnectionCard
   | DeliveryCard
   | ScheduleCard
   | AvailabilityCard
@@ -204,6 +207,7 @@ export type AssistantReply = {
 export type AssistantCardKind = AssistantCard["kind"];
 
 const VALID_CARD_KINDS = new Set<string>([
+  "connection",
   "schedule",
   "availability",
   "tasks",
@@ -225,6 +229,10 @@ export function isAssistantCard(value: unknown): value is AssistantCard {
     return false;
   }
   switch (candidate.kind) {
+    case "connection":
+      return typeof candidate.selected === "string" && Array.isArray(candidate.options) &&
+        candidate.options.length > 0 && candidate.options.every(o => o &&
+          [o.name, o.setup, o.auth, o.verify, o.problem].every(v => typeof v === "string"));
     case "schedule":
       return Array.isArray(candidate.days);
     case "availability":

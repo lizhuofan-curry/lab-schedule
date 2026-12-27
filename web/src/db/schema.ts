@@ -281,6 +281,7 @@ export const taskRounds = pgTable(
       .$type<{ studentId: number; description: string }[]>()
       .default([])
       .notNull(),
+    startsAt: timestamp("starts_at", { withTimezone: true }),
     deadline: timestamp("deadline", { withTimezone: true }),
     capacity: integer("capacity"),
     claimsOpen: boolean("claims_open").default(false).notNull(),
@@ -307,6 +308,7 @@ export const taskRounds = pgTable(
       "round_outcome_check",
       sql`${t.outcome} is null or ${t.outcome} in ('completed','cancelled','superseded')`,
     ),
+    check("task_round_start_before_deadline", sql`${t.deadline} is null or ${t.startsAt} is null or ${t.startsAt} < ${t.deadline}`),
     check("round_kind_check", sql`${t.kind} in ('announcement','assigned')`),
     check("round_delivery_check", sql`${t.delivery} in ('shared','individual')`),
     check("round_personal_assignments_array", sql`jsonb_typeof(${t.personalAssignments}) = 'array'`),

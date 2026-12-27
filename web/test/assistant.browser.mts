@@ -42,7 +42,7 @@ async function ready() {
 async function context(browser: Browser, width: number) {
   const ctx = await browser.newContext({
     // Separate synthetic client addresses for two independent 15-request journeys.
-    extraHTTPHeaders: { "X-Real-IP": width === 390 ? "192.0.2.2" : "192.0.2.1" },
+    extraHTTPHeaders: { "X-Real-IP": "192.0.2." + (1 + [1440,390,320,820].indexOf(width)) },
     baseURL: origin, viewport: {width, height: width === 390 ? 844 : 900}, serviceWorkers: "block",
   });
   await ctx.route("**/*", route =>
@@ -72,8 +72,8 @@ async function seed() {
   await sql`insert into group_members(group_id,student_id,role) values(1,1,'leader'),(1,2,'member')`;
 }
 
-async function fits(page: Page) {
-  expect(new URL(page.url()).pathname).toBe("/assistant");
+async function fits(page: Page, path = "/assistant") {
+  expect(new URL(page.url()).pathname).toBe(path);
   await expect.poll(() => page.evaluate(() => {
     const nodes = [document.documentElement, ...document.querySelectorAll("article,article section")];
     return nodes.every(node => node.scrollWidth <= node.clientWidth + 1);
@@ -121,21 +121,33 @@ async function verify(browser: Browser, ctx: BrowserContext, username: string, w
   page.on("request", req => {
     if (req.url() === origin + "/api/assistant" && req.method() === "POST") sent.push(req.postDataJSON());
   });
+  await page.goto("/ai-connect?client=Claude%20Code");
+  const guide = page.locator("details[open]").filter({hasText:"接入与使用"});
+  await expect(guide).toContainText("Claude Code 接入与使用");
+  await expect(guide).toContainText("/mcp");
+  await expect(guide).toContainText("步骤预览");
+  await page.getByRole("group",{name:"选择 AI 客户端"}).getByRole("button",{name:"Codex",exact:true}).click();
+  await expect(guide).toContainText("Codex 接入与使用");
+  await fits(page, "/ai-connect");
   await page.goto("/assistant");
   await checkTabIcon(page);
-  if (mobile) await page.getByTitle("展开侧栏").click();
-  const taskButton = page.getByRole("button", {name:"布置任务", exact:true});
-  await expect(taskButton).toBeVisible();
-  await taskButton.click();
-  const taskDialog = page.getByRole("dialog", {name:"布置任务"});
-  await expect(taskDialog).toBeVisible();
-  await expect(taskDialog.getByLabel("任务名称", {exact:true})).toBeVisible();
-  await taskDialog.getByRole("button", {name:"关闭任务表单", exact:true}).click();
-  await expect(taskDialog).not.toBeVisible();
-  if (mobile) await page.getByTitle("收起侧栏").click();
   const input = page.getByLabel("提问", {exact:true});
   await expect(input).toBeEnabled();
   await input.fill("尚未发送的内容");
+  const taskButton = page.getByRole("button", {name:"布置任务", exact:true});
+  async function openTask() {
+    if (mobile) await page.getByTitle("实验室工具",{exact:true}).click();
+    else await page.getByRole("button", {name:"实验室工具",exact:true}).click();
+    await taskButton.click();
+    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await expect(page.getByText(/把任务交给谁/)).toBeVisible();
+    await expect(input).toBeFocused();
+    await fits(page);
+  }
+  await openTask();
+  await expect(input).toHaveValue("尚未发送的内容");
+  await page.getByLabel("退出任务编辑").click();
+  assert.equal(sent.length,0);
   for (const [i, label] of tools.entries()) {
     const interrupt = i >= 2 && i < 6;
     if (interrupt) {
@@ -154,7 +166,21 @@ async function verify(browser: Browser, ctx: BrowserContext, username: string, w
       await article.getByTitle("重新生成").click();
     }
     await article.getByTitle("重新生成").waitFor();
-    if (i !== 8) await article.locator("h3").first().waitFor();
+    await article.locator("h3").first().waitFor();
+    if (i === 8) {
+      const client = article.getByLabel("使用的客户端");
+      await expect(client.locator("option")).toHaveCount(13);
+      for (const name of ["Codex","ChatGPT","Claude Code","反重力","Kimi Code CLI"]) {
+        await client.selectOption(name);
+        await expect(article.getByRole("link",{name:/接入配置/})).toHaveAttribute("href","/ai-connect?client="+encodeURIComponent(name));
+        await expect(article).toContainText("试用验证");
+        if (process.env.UI_ARTIFACT_DIR && name === "Codex")
+          await article.locator("section[aria-label='AI 接入指南']").screenshot({
+            path:join(process.env.UI_ARTIFACT_DIR,"guide-"+width+".png")
+          });
+        await fits(page);
+      }
+    }
     if (i === 1) await expect(article).toContainText("模拟课-" + username);
     if (i === 4) await expect(article).toContainText("模拟小组");
     if (i === 6) await expect(article).toContainText("没有未读通知");
@@ -240,17 +266,15 @@ async function verify(browser: Browser, ctx: BrowserContext, username: string, w
   assert.equal(history.n,0);
   await page.unroute("**/actions/*/confirm");
   const taskTitle = "模拟发布" + width;
-  if (mobile) await page.getByTitle("展开侧栏").click();
-  await taskButton.click();
-  await taskDialog.getByLabel("任务名称").fill(taskTitle);
-  await taskDialog.getByLabel("任务要求").fill("请补充原始数据表");
-  await taskDialog.getByRole("checkbox", {name:mobile ? /模拟乙/ : /模拟甲/}).check();
-  await taskDialog.getByText("生成草稿").click();
+  await openTask();
+  await ask("给本人布置任务「" + taskTitle + "」，明天截止，要求：请补充原始数据表");
   await expect(article).toContainText("请补充原始数据表");
-  await expect(confirm).toBeVisible();
+  const publish = article.getByRole("button",{name:"确认发布"});
+  await expect(publish).toBeVisible();
+  await fits(page);
   const tasks = () => sql`select task_id from task_rounds where title=${taskTitle}`;
   assert.equal((await tasks()).length, 0);
-  await confirm.click();
+  await publish.click();
   await expect(article.getByRole("status")).toContainText("已发布任务");
   const published = await tasks();
   assert.equal(published.length, 1);
@@ -266,10 +290,86 @@ async function verify(browser: Browser, ctx: BrowserContext, username: string, w
   await confirm.click();
   await expect(article.getByRole("status")).toContainText("已提交");
   await fits(page);
-  console.log(width, "task form, publish, general mode delivery, history isolation and submit OK");
+  console.log(width, "task chat, publish, general mode delivery, history isolation and submit OK");
   assert.deepEqual(pageErrors, []);
   console.log(width, "4 themes, interrupted responses + retry, edits, cancel, lost confirmation, history, temporary chat OK");
   await ctx.close();
+}
+
+async function taskChat(ctx: BrowserContext, width: number) {
+  const page = await ctx.newPage();
+  await page.setViewportSize({width,height:900});
+  await page.goto("/assistant");
+  const input = page.getByLabel("提问",{exact:true});
+  const last = page.locator("article").last();
+  const publish = page.getByRole("button",{name:"确认发布",exact:true});
+  const ask = async (question:string) => {
+    await input.fill(question);
+    await page.getByRole("button",{name:"发送",exact:true}).click();
+    await expect(last).toContainText(question);
+    await expect(page.getByRole("button",{name:"发送",exact:true})).toBeVisible();
+    await fits(page);
+  };
+  const title = "评测报告" + width;
+  await page.getByTitle("切换问答模式").click();
+  await page.getByRole("button",{name:/通用问答.*接入通用模型/}).click();
+  await ask("给模拟小组和模拟甲布置一个任务，每人交一份"+title+"，附上统计表。");
+  await expect(last).toContainText("2 人");
+  await expect(last).toContainText("什么时候截止");
+  await expect(publish).toHaveCount(0);
+  await ask("明天上午九点开始，下周五下午六点截止");
+  await expect(publish).toHaveCount(1);
+  await last.getByRole("button",{name:"修改任务"}).click();
+  await ask("改到晚上八点，其他不变。");
+  await expect(last).toContainText("20:00");
+  await expect(last).toContainText("09:00");
+  await ask("改成清单");
+  await expect(last.locator("input[type=checkbox]")).toHaveCount(1);
+  await input.fill("暂存文字");
+  await page.locator('input[type="file"]:not([accept])').setInputFiles({
+    name:"example.txt",mimeType:"text/plain",buffer:Buffer.from("fixture")
+  });
+  await expect(last).toContainText("example.txt");
+  await expect(input).toHaveValue("暂存文字");
+  await expect(publish).toHaveCount(1);
+  await fits(page);
+  const rounds = () => sql`select task_id, description,
+    extract(hour from starts_at at time zone 'Asia/Shanghai')::int as starts,
+    extract(hour from deadline at time zone 'Asia/Shanghai')::int as ends
+    from task_rounds where title=${title}`;
+  assert.equal((await rounds()).length,0);
+  if (process.env.UI_ARTIFACT_DIR)
+    await page.screenshot({path:join(process.env.UI_ARTIFACT_DIR,"draft-"+width+".png")});
+  if (width === 820) {
+    await ask("再加一个任务：整理代码");
+    await expect(last).toContainText("整理代码");
+    await ask("README 补充：请附测试步骤");
+    await expect(last).toContainText("请附测试步骤");
+    if (process.env.UI_ARTIFACT_DIR) {
+      await page.setViewportSize({width,height:1600});
+      const preview = last.locator("section").first();
+      await preview.evaluate(el => el.scrollIntoView({block:"center",behavior:"instant"}));
+      await preview.screenshot({path:join(process.env.UI_ARTIFACT_DIR,"batch-820.png")});
+      await page.setViewportSize({width,height:900});
+    }
+    await ask("删除第二项");
+    await expect(last).not.toContainText("整理代码");
+    await expect(last).toContainText("example.txt");
+  }
+  await ask("确认发布");
+  await expect(last).toContainText("没有执行操作");
+  assert.equal((await rounds()).length,0);
+  await publish.click();
+  await expect(page.getByRole("status").filter({hasText:"已发布任务"})).toBeVisible();
+  await expect(publish).toHaveCount(0);
+  const saved = await rounds();
+  assert.equal(saved.length,1);
+  assert.match(saved[0].description,/\[ \] 每人交一份评测报告/);
+  assert.equal(saved[0].starts,9);
+  assert.equal(saved[0].ends,20);
+  assert.equal((await sql`select id from task_files where task_id=${saved[0].task_id}`).length,1);
+  console.log(width,"in-chat assignment, group deduplication, follow-ups, Markdown, attachment and explicit confirmation OK");
+  await page.close();
 }
 
 const root = await mkdtemp(join(tmpdir(), "assistant-ui-"));
@@ -308,6 +408,10 @@ try {
   await home.close();
   await verify(browser,desktop,"demo101",1440);
   await verify(browser,mobile,"demo102",390);
+  const tablet = await context(browser,820);
+  await authenticated(tablet, "demo820", "模拟发布人");
+  for (const width of [320,820]) await taskChat(tablet,width);
+  await tablet.close();
   const [usage] = await sql`select coalesce(sum(model_calls),0)::int calls from assistant_daily_usage`;
   assert.equal(usage.calls, 0);
   console.log("18/18 inline, model calls 0");

@@ -38,6 +38,16 @@
         <view class="question"><text user-select>{{turn.q}}</text></view>
         <view class="byline"><image src="/assets/logo.png" mode="aspectFit"/>{{turn.model?'通用问答':'实验室助手'}}</view>
         <view wx:if="{{turn.lead}}" class="lead">{{turn.lead}}</view>
+        <view wx:if="{{turn.guide}}" class="result">
+          <picker range="{{turn.clientNames}}" value="{{turn.guideIndex}}" data-pos="{{pos}}" bindchange="chooseClient">
+            <view class="resultHead">AI 接入指南 · {{turn.guide.name==='DSH'?'DeepSeek Harness':turn.guide.name}} ⌄</view>
+          </picker>
+          <view class="resultRow">1. 添加服务　{{turn.guide.setup}}</view>
+          <view class="resultRow">2. 本人授权　{{turn.guide.auth}}</view>
+          <view class="resultRow">3. 试用验证　{{turn.guide.verify}}</view>
+          <view class="caption">连接不上　{{turn.guide.problem}}</view>
+          <button class="expand" data-pos="{{pos}}" bindtap="copyClientLink">复制配置页链接，在电脑浏览器打开</button>
+        </view>
         <view wx:if="{{turn.card}}" class="result">
           <view class="resultHead"><text>{{turn.card.title}}</text><text wx:if="{{turn.card.badge}}" class="chip">{{turn.card.badge}}</text></view>
           <view wx:if="{{turn.card.subtitle}}" class="caption subtitle">{{turn.card.subtitle}}</view>
@@ -46,7 +56,10 @@
               <view class="group" wx:if="{{row.group}}">{{row.group}}</view>
               <view class="resultRow">
                 <view class="rowTitle"><text user-select>{{row.title}}</text><text wx:if="{{row.tag}}" class="status {{row.urgent?'urgent':''}}">{{row.tag}}</text></view>
-                <view class="caption note" wx:if="{{row.note}}"><text user-select>{{row.note}}</text></view>
+                <view wx:if="{{row.lines}}" class="caption note">
+                  <view wx:for="{{row.lines}}" wx:key="index" class="{{item.heading?'rowTitle':''}}"><text user-select>{{item.text}}</text></view>
+                </view>
+                <view class="caption note" wx:elif="{{row.note}}"><text user-select>{{row.note}}</text></view>
               </view>
             </block>
           </block>
@@ -57,8 +70,12 @@
           <view>{{turn.editLabel}}</view>
           <textarea auto-height maxlength="2000" disabled="{{busy}}" value="{{turn.description}}" data-index="{{turn.index}}" bindinput="draftInput" placeholder="请填写后确认"/>
         </view>
-        <view wx:if="{{turn.actionPending}}" class="actions">
-          <button class="go" data-index="{{turn.index}}" bindtap="confirmDraft" disabled="{{busy}}">确认执行</button>
+        <view wx:if="{{turn.needsCheck}}" class="actions">
+          <button data-index="{{turn.index}}" bindtap="checkDraft" disabled="{{busy}}">核对结果</button>
+        </view>
+        <view wx:elif="{{turn.actionPending}}" class="actions">
+          <button wx:if="{{!turn.incomplete}}" class="go" data-index="{{turn.index}}" bindtap="confirmDraft" disabled="{{busy}}">{{turn.taskChat?'确认发布':'确认执行'}}</button>
+          <button wx:if="{{turn.taskChat}}" bindtap="beginTask" disabled="{{busy}}">修改任务</button>
           <button data-index="{{turn.index}}" bindtap="cancelDraft" disabled="{{busy}}">取消</button>
         </view>
         <text wx:if="{{turn.text}}" user-select class="answer">{{turn.text}}</text>
@@ -83,8 +100,12 @@
   <view class="dock">
     <view wx:if="{{error}}" class="failure" aria-role="alert">{{error}}</view>
     <view wx:if="{{mode!=='local'}}" class="caption hint">{{hint}}</view>
+    <view wx:if="{{composing}}" class="taskGuide">
+      <view class="actions"><text>{{activeTask?'编辑第 '+activeTask+' 项':'布置任务'}}</text><button bindtap="chooseTaskFile" disabled="{{busy}}">上传任务附件</button><button bindtap="pauseTask" disabled="{{busy}}">退出编辑</button></view>
+      <view class="caption">可以说“再加个任务”“删掉第二项”或“README 补充交付格式”。</view>
+    </view>
     <view class="composer {{ephemeral?'temporary':''}}">
-      <textarea wx:if="{{!historyOpen && !menu}}" value="{{input}}" maxlength="2000" cursor-spacing="88" show-confirm-bar="{{false}}" bindinput="input" disabled="{{busy}}" aria-label="输入问题" placeholder-class="placeholder" placeholder="{{ephemeral?'临时对话不会保存历史，问点什么…':mode==='model'?'输入想讨论的问题…':'问问今天的课表、明天的上课地点、任务或共同空闲…'}}"/>
+      <textarea wx:if="{{!historyOpen && !menu}}" value="{{input}}" focus="{{taskFocus}}" bindblur="blurTask" maxlength="2000" cursor-spacing="88" show-confirm-bar="{{false}}" bindinput="input" disabled="{{busy}}" aria-label="输入问题" placeholder-class="placeholder" placeholder="{{composing?'给算法组布置任务，下周五前提交评测报告…':ephemeral?'临时对话不会保存历史，问点什么…':mode==='model'?'输入想讨论的问题…':'问问今天的课表、明天的上课地点、任务或共同空闲…'}}"/>
       <view wx:else class="inputShadow">{{input || '输入问题…'}}</view>
       <view class="controls">
         <button class="pill" bindtap="openMenu" data-menu="mode" disabled="{{busy}}" aria-label="选择问答模式">
@@ -129,7 +150,7 @@
       <scroll-view wx:else scroll-y class="drawerList">
         <view wx:for="{{toolGroups}}" wx:for-item="group" wx:for-index="i" wx:key="title">
           <view class="minor">{{group.title}}</view>
-          <button wx:for="{{group.items}}" wx:key="label" class="tool" bindtap="useTool" data-index="{{index}}" data-group="{{i}}" aria-label="站内查询{{item.label}}">
+          <button wx:for="{{group.items}}" wx:key="label" class="tool" bindtap="useTool" data-index="{{index}}" data-group="{{i}}" aria-label="{{item.compose?item.label:'站内查询'+item.label}}">
             <image src="/assets/ui/{{item.icon}}.png"/><text>{{item.label}}</text><image src="/assets/ui/ask.png"/>
           </button>
         </view>

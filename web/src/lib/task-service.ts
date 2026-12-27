@@ -597,6 +597,7 @@ export async function createTask(input: TaskCreate, actor: CurrentMember, existi
         title: input.title,
         description: input.description,
         personalAssignments,
+        startsAt: input.startsAt ? new Date(input.startsAt) : null,
         deadline: input.deadline ? new Date(input.deadline) : null,
         capacity: input.capacity,
         claimsOpen: input.kind === "announcement",
@@ -694,6 +695,9 @@ export async function commandTask(
       task.revision !== command.expectedRevision
     )
       fail("STALE_REVISION", "任务已发生变化，请刷新后再操作。", 409);
+    if ((command.action === "edit" || command.action === "update") &&
+        round.startsAt && command.deadline && round.startsAt.getTime() >= Date.parse(command.deadline))
+      fail("INVALID_DEADLINE", "截止时间须晚于本轮开始时间。");
     if (command.action === "reopen") {
       if (task.status === "active")
         fail("TASK_ACTIVE", "任务正在进行，无需重新开启。", 409);
@@ -1005,6 +1009,8 @@ export async function commandTask(
           "你不是本轮执行成员，请联系发布者调整名单。",
           403,
         );
+      if (round.startsAt && round.startsAt.getTime() > Date.now())
+        fail("NOT_STARTED", "任务尚未开始，请在开始时间后提交。", 409);
       if (!command.body && !command.links.length && !command.fileIds.length)
         fail("INVALID_SUBMISSION", "请填写汇报、链接或上传文件后提交。");
       const subjectKey = taskSubject(

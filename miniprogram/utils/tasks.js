@@ -39,12 +39,12 @@ function detail(t, number, user) {
   const files = ids=>(ids||[]).map(id=>t.files.find(f=>f.id===id)).filter(Boolean).map(f=>({...f,format:f.name.split(".").pop().toUpperCase()}))
   return {
     id:t.id, title:r.title, description:r.description, publisher:t.publisher,
-    label:current ? statuses[t.status] : '历史轮次', deadline:date(r.deadline), number,
+    label:current ? statuses[t.status] : '历史轮次', deadline:date(r.deadline), startsAt:date(r.startsAt), number,
     shared:r.delivery==='shared', announcement, current, ongoing, manage:ongoing && publisher,
     reopen:current && !ongoing && publisher, revision:t.revision, roundId:r.id,
     claimsOpen:announcement && r.claimsOpen, capacity:r.capacity,
     claim:ongoing && announcement && r.claimsOpen && !own && (!r.capacity || active.length<r.capacity),
-    submit:!!(ongoing && own && (!mine || mine.status!=='approved')),
+    submit:!!(ongoing && (!r.startsAt || Date.parse(r.startsAt)<=Date.now()) && own && (!mine || mine.status!=='approved')),
     version:mine ? mine.version : 0, files:files(r.fileIds),
     excluded:ongoing ? t.targetExclusions.map(x=>x.name+'（'+x.reason+'）').join('、') : '',
     people:active.map(m=>{

@@ -113,7 +113,10 @@ function cardView(card) {
     case 'action_draft': {
       for (const field of list(card.fields)) {
         if (typeof field.label === 'string' && typeof field.value === 'string')
-          rows.push({title:field.label, note:field.value})
+          rows.push({title:field.label, note:field.value,
+            lines:card.taskChat && field.label === 'README' ? field.value.split('\n').filter(Boolean).map(line => ({
+              heading:/^#{1,6} /.test(line), text:line.replace(/^#{1,6} /,'').replace(/^- \[ \] /,'☐ ').replace(/^- /,'• ')
+            })) : null})
       }
       if (card.kind === 'delivery') break
       insight = card.status === 'pending' ? '请核对下面内容。确认后才会执行，草稿 15 分钟内有效。' :
@@ -190,13 +193,29 @@ function turnView(turn, index) {
   const view = {index,q,model}
   if (reply.card?.kind === 'action_draft') {
     const card = cardView(reply.card)
+    if (reply.card.taskChat?.replaced) return {...view,text:'已更新任务草稿。'}
+    const taskChat = !!reply.card.taskChat
     const legacy = !card ? '这条旧草稿请在网页版继续确认。' : ''
-    return {...view, card, text:card?.insight || legacy || reply.text, lead:reply.lead || '',
-      actionPending:Boolean(card && reply.card.status === 'pending' && Number.isSafeInteger(reply.card.draftId) && reply.card.draftId > 0),
+    return {...view, card, taskChat,
+      linkLabel:taskChat && reply.card.status==='confirmed' ? '查看任务' : '',
+      incomplete:!!reply.card.taskChat?.incomplete,
+      followUps:taskChat && reply.card.status === 'pending' ? (reply.followUps || []).slice(0,3) : [],
+      text:taskChat && reply.card.status === 'pending' ? reply.text : card?.insight || legacy || reply.text, lead:reply.lead || '',
+      needsCheck:!!turn.needsCheck,
+      actionPending:Boolean(!turn.needsCheck && card && reply.card.status === 'pending' && Number.isSafeInteger(reply.card.draftId) && reply.card.draftId > 0),
       actionId:reply.card.draftId, editLabel:reply.card.actionKind === 'submit_result' ? '本次汇报' :
         reply.card.actionKind === 'return_result' ? '退回原因' : '',
       description:turn.draftText ?? reply.card.editable?.description ?? '',
       copyLabel:undefined, source:reply.sourceNote || ''}
+  }
+  if (!model && reply.card?.kind === 'connection' && Array.isArray(reply.card.options)) {
+    const options = reply.card.options.filter(o => o && typeof o.name === 'string')
+    if (options.length) {
+      const guideIndex = Math.max(0,options.findIndex(o=>o.name===reply.card.selected))
+      return {...view, options, guideIndex, guide:options[guideIndex],
+        clientNames:options.map(o=>o.name==='DSH'?'DeepSeek Harness（DSH）':o.name),
+        lead:reply.card.subtitle, text:reply.text}
+    }
   }
   if (model) return {...view,text:reply.text,copyLabel:'复制'}
   const card = cardView(reply.card)

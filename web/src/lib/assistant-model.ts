@@ -12,9 +12,17 @@ export const taskFormSchema = z.strictObject({
   deadlineTime: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/).nullable(),
 });
 export type TaskForm = z.infer<typeof taskFormSchema>;
+const taskChatSchema = z.strictObject({
+  previous: z.number().int().positive().max(2147483647).optional(),
+  compose: z.boolean().optional(),
+  thread: z.string().uuid().optional(),
+  attachment: z.string().uuid().optional(),
+});
+export type TaskChat = z.infer<typeof taskChatSchema>;
 export const assistantInput = z.strictObject({
   question,
   taskForm: taskFormSchema.optional(),
+  taskChat: taskChatSchema.optional(),
   model: z.boolean(),
   smart: z.boolean().default(false),
   detail: z.boolean(),
