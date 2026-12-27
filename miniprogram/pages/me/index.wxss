@@ -1,7 +1,7 @@
 @import "../tasks/common.wxss";
 .profile,.row{display:flex;align-items:center}
 .profile{background:linear-gradient(120deg,#203f96,#406edc);color:#deeaff;border-radius:32rpx;padding:42rpx 34rpx;margin:24rpx 0 34rpx;font-size:25rpx}
-.profile image{width:108rpx;height:108rpx;border-radius:28rpx;margin-right:28rpx;flex:none;background:white}
+.profile image{width:108rpx;height:108rpx;border-radius:28rpx;overflow:hidden;margin-right:28rpx;flex:none;background:white}
 .name{font-size:40rpx;font-weight:650;color:white}
 .row{padding:26rpx 6rpx;justify-content:space-between;font-size:31rpx;font-weight:600}
 .row + .row{border-top:1rpx solid #e8edf6}

@@ -1,5 +1,6 @@
 const api=require('./api')
 const {clock,minutes}=require('./day-status')
+const {availabilityCard}=require('./context-cards')
 
 function matches(ranges,min){
   return min?ranges.filter(r=>r.durationMinutes>=min):ranges
@@ -78,6 +79,19 @@ function readDay(result,semester,week,index,iso,ids){
   return Array.isArray(result.periods)?fromPeriods(day.ranges,result.periods):day.ranges
 }
 const methods={
+  showSlots(patch={}){
+    const ranges=matches(this.dayRanges,patch.minimum??this.data.minimum)
+    this.setData({...patch,ranges,focus:availabilityCard(ranges,this.data.extra.length+1)})
+  },
+  inspectSlot(e){
+    const slot=Number(e.currentTarget.dataset.slot)
+    if(this.data.busy || this.hidden || this.user!==api.viewer() || !this.data.ranges[slot])return
+    this.setData({focus:availabilityCard(this.data.ranges,this.data.extra.length+1,slot)})
+  },
+  copySlot(){
+    if(this.data.focus?.kind!=='slots')return
+    this.holdSlot({currentTarget:{dataset:{slot:this.data.focus.slot}}},true)
+  },
   cancelWeek(){
     this.weekJob=null
     this.weekResults=null
@@ -87,7 +101,7 @@ const methods={
     const minIndex=Number(e.detail.value)
     const minimum=this.data.durations[minIndex]
     if(!this.dayRanges || !this.data.durations.includes(minimum) || this.data.busy || this.user!==api.viewer())return
-    this.setData({minimum,minIndex,ranges:matches(this.dayRanges,minimum),
+    this.showSlots({minimum,minIndex,
       suggestions:this.weekResults?recommend(this.weekResults,this.periods,minimum):[]})
   },
   async toggleWeek(){
@@ -138,12 +152,12 @@ const methods={
     const row=this.weekResults.find(d=>d.index===selected)
     if(!row)return
     this.dayRanges=row.ranges
-    this.setData({selected,ranges:matches(row.ranges,this.data.minimum)})
+    this.showSlots({selected})
     this.remember()
     this.cancelWeek()
     this.scheduleClock()
   },
-  holdSlot(e){
+  holdSlot(e,only=false){
     this.swipe=null
     const owner=this.user
     if(!owner || this.hidden || this.data.busy || this.data.error || owner!==api.viewer())return
@@ -160,7 +174,7 @@ const methods={
           (r.elapsedMinutes>r.durationMinutes?' · 跨度 '+r.elapsedMinutes+' 分钟':''))].join('\n')
       wx.setClipboardData({data,fail:()=>wx.showToast({title:'复制失败，请重试',icon:'none'})})
     }
-    if(rows.length===1)return copy([pressed])
+    if(only===true || rows.length===1)return copy([pressed])
     wx.showActionSheet({
       itemList:['复制此时段',weekly?'复制全部推荐时段':minimum?'复制当天筛选结果':'复制当天全部时段'],
       success:({tapIndex})=>{

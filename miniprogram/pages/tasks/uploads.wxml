@@ -2,9 +2,9 @@
 <view wx:if="{{uploads.length}}" class="hint">已上传 {{uploaded || 0}} / {{uploads.length}} 个</view>
 <view class="person" wx:for="{{uploads}}" wx:key="path">
   <view>{{item.name}} · {{item.state || '待上传'}}</view>
-  <view class="error" wx:if="{{item.failure}}">{{item.failure}}</view>
+  <view class="recovery" wx:if="{{item.failure}}">{{item.failure}}<text>{{item.uncertain?'确认后仅重传此文件':'可单独重试或移除后重新选择'}}</text></view>
   <view class="actions">
-    <button wx:if="{{item.failure}}" class="light" data-i="{{index}}" bindtap="retryFile" disabled="{{busy || blocked}}">单独重试</button>
+    <button wx:if="{{item.failure}}" class="light" data-i="{{index}}" bindtap="retryFile" disabled="{{busy || blocked}}">{{item.uncertain?'确认重传':'单独重试'}}</button>
     <button class="light" data-i="{{index}}" bindtap="removeFile" disabled="{{busy || blocked}}">移除</button>
   </view>
 </view>

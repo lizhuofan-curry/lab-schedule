@@ -32,6 +32,7 @@ function showOverview(owner){
       }
       const result=await owner.overviewRequest
       if(!current() || !result) return
+      if(result.memberId!=null && result.memberId!==owner.id)throw Error('账号已变化')
       owner.overview={...result,at:Date.now()}
       this.setData({metrics:metrics(result)})
     }catch(e){

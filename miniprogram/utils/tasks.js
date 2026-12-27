@@ -99,6 +99,7 @@ async function run(work) {
 }
 async function save(page,id,body) {
   const user=api.viewer()
+  if(page.unloaded || (page.taskOwner && user!==page.taskOwner))throw Error('账号已切换，请重新进入任务')
   try {
     const result=await api.saveTask(id,body)
     if(!result || !result.id || (id && result.id!==id))throw new Error('缺少保存回执')

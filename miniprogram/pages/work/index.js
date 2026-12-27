@@ -3,6 +3,7 @@ const protect=require('../../utils/drafts')
 const {verify,pending}=require('../../utils/verify')
 const markTab = require('../../utils/mark-tab')
 const api = require('../../utils/api')
+const {workSummary}=require('../../utils/context-cards')
 const { date, confirm, run } = require('../../utils/tasks')
 const labels = { active:'进行中', paused:'暂停', completed:'已完成' }
 const blank = () => ({title:'',description:'',status:'active'})
@@ -33,7 +34,7 @@ Page({
       this.stack=[]
       this.next=null
       this.setData({choice:null,guest:!user || user.guest,busy:false,error:'',names:[],member:0,own:false,
-        scope:'recent',items:[],hasNext:false,page:1,selected:null,draft:null,blocked:false,canCheck:false,checkNote:""})
+        scope:'recent',items:[],progress:[],hasNext:false,page:1,selected:null,draft:null,blocked:false,canCheck:false,checkNote:""})
     }
     if(!user) return wx.reLaunch({url:'/pages/index/index'})
     if(user.guest) return
@@ -66,7 +67,7 @@ Page({
       id:r.id,title:r.title,status:r.status,label:labels[r.status],
       summary:r.description.slice(0,90),time:date(r.completedAt||r.updatedAt)
     }))
-    this.setData({member,scope,own,items,hasNext:!!this.next,page:stack.length,
+    this.setData({member,scope,own,items,progress:workSummary(items),hasNext:!!this.next,page:stack.length,
       selected:null,draft:null,blocked:false,canCheck:false,checkNote:""})
     wx.pageScrollTo({scrollTop:0,duration:0})
   },

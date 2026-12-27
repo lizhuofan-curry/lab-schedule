@@ -1,6 +1,6 @@
 const protect=require('./drafts')
 const api=require('./api')
-const {key}=require('./tasks')
+const {key,confirm}=require('./tasks')
 function bytes(text){
   const encoded=encodeURIComponent(text)
   const out=[]
@@ -27,13 +27,14 @@ function sync(page,files){
 }
 async function upload(files,page,only){
   const viewer=api.viewer()
-  const current=()=>viewer && viewer===api.viewer() && !page.unloaded
+  const current=()=>viewer && !viewer.guest && viewer===api.viewer() && viewer===page.taskOwner && !page.unloaded
   if(only==null && files.some(f=>f.failure))throw new Error('请先重试或移除失败的附件')
   for(const [i,file] of files.entries()){
     if(file.id || (only!=null && only!==i))continue
     if(!current())throw new Error('请重新进入任务')
     try{
       file.failure=''
+      file.uncertain=false
       file.state='读取中'
       sync(page,files)
       const boundary='HenuBCI'+key()
@@ -49,7 +50,8 @@ async function upload(files,page,only){
       sync(page,files)
     }catch(e){
       if(!current() || e.expired)throw e
-      file.failure=(e.message||'上传失败')+(file.state==='上传中'&&!e.status?'，上传结果未确认':'')
+      file.uncertain=file.state==='上传中' && (!e.status || e.status>=500 || e.status===408)
+      file.failure=(e.message||'上传失败')+(file.uncertain?'，上传结果未确认。其他成功的附件已保留。':'')
       file.state='未完成'
       sync(page,files)
       throw new Error('附件未完成，请查看文件下方提示')
@@ -58,28 +60,44 @@ async function upload(files,page,only){
   return files.map(f=>f.id)
 }
 const fileMethods={
+  checkTaskOwner(){
+    if(this.taskOwner && this.taskOwner===api.viewer() && !this.taskOwner.guest && !this.unloaded)return true
+    protect(this,false)
+    this.task=this.pendingCheck=this.original=null
+    this.setData({d:null,ready:false,blocked:true,body:'',links:'',reason:'',title:'',description:'',
+      members:[],groups:[],uploads:[],existing:[],shortcuts:[],rounds:[],checkNote:'',confirmedNote:'',error:''})
+    wx.reLaunch({url:'/pages/index/index'})
+    return false
+  },
   retryFile(e){
     const i=Number(e.currentTarget.dataset.i)
     const files=this.data.uploads
-    if(this.data.blocked || !files[i] || !files[i].failure)return
+    if(this.data.blocked || !files[i] || !files[i].failure || this.taskOwner!==api.viewer())return
     return this.run(async()=>{
+      if(files[i].uncertain && !await confirm('重新上传这一份？',
+        '「'+files[i].name+'」可能已上传，但没有收到回执。继续可能产生一份未关联的副本，不会自动提交任务。'))return
+      if(this.unloaded || this.taskOwner!==api.viewer() || this.data.blocked)return
       await upload(files,this,i)
       if(!this.unloaded && this.taskOwner===api.viewer())wx.showToast({title:'附件已上传，请继续提交',icon:'none'})
     })
   },
   chooseFile(){
-    if(this.data.busy || this.data.blocked || this.unloaded || this.taskOwner!==api.viewer()) return
+    if(this.data.busy || this.data.blocked || this.unloaded || this.picking || this.taskOwner!==api.viewer()) return
     if(this.data.uploads.length+(this.data.existing||[]).length>=5) return wx.showToast({title:'最多 5 个附件',icon:'none'})
+    this.picking=true
     wx.chooseMessageFile({count:1,type:'all',success:res=>{
       if(this.data.busy || this.data.blocked || this.unloaded || this.taskOwner!==api.viewer()) return
-      const f=res.tempFiles[0]
-      if(!f.size||f.size>10485760||! /\.(pdf|txt|md|markdown|png|jpe?g|docx?|xlsx?|pptx?|csv)$/i.test(f.name))
+      const f=res.tempFiles?.[0]
+      if(!f?.path||!f.size||f.size>10485760||! /\.(pdf|txt|md|markdown|png|jpe?g|docx?|xlsx?|pptx?|csv)$/i.test(f.name))
         return wx.showToast({title:'请选择 10 MB 内的文档或图片',icon:'none'})
       if(!this.data.uploads.some(a=>a.path===f.path)){
         protect(this)
         this.setData({uploads:this.data.uploads.concat({name:f.name,path:f.path})})
       }
-    }})
+    },fail:err=>{
+      if(!this.unloaded && this.taskOwner===api.viewer() && !/cancel/i.test(err?.errMsg))
+        wx.showToast({title:'未能读取文件，请重新选择',icon:'none'})
+    },complete:()=>{this.picking=false}})
   },
   removeFile(e){
     if(this.data.busy || this.data.blocked)return
@@ -87,7 +105,7 @@ const fileMethods={
     if(this.hasDraft)protect(this,this.hasDraft())
   },
   openFile(e){
-    if(this.data.busy || this.opening || !api.viewer() || api.viewer().guest) return
+    if(this.data.busy || this.opening || !api.viewer() || api.viewer().guest || this.taskOwner!==api.viewer()) return
     const file=this.task.files.find(x=>x.id===e.currentTarget.dataset.id)
     if(!file) return wx.showToast({title:'请刷新任务后重试',icon:'none'})
     this.opening=true

@@ -15,3 +15,10 @@
 .pressed {background:#e5edfc}
 .item{position:relative}
 .dot{position:absolute;top:8rpx;right:20rpx;width:15rpx;height:15rpx;border:3rpx solid white;border-radius:50%;background:#e84c56}
+@media (min-width:600px){
+  .bar{padding:8px 16px calc(8px + env(safe-area-inset-bottom))}
+  .item{min-height:54px;border-radius:14px}
+  .label{font-size:14px;line-height:20px}
+  .icon{width:26px;height:26px;margin-bottom:3px}
+  .dot{width:9px;height:9px;right:20%;border-width:1px}
+}

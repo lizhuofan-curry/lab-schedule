@@ -1,5 +1,6 @@
 @import "../pages/tasks/common.wxss";
 @import "./choices.wxss";
+@import "./context-cards.wxss";
 .page{padding-bottom:calc(166rpx + env(safe-area-inset-bottom))}
 .plannerHead{min-height:80rpx}
 .plannerHead .muted{max-width:55%;text-align:right}
@@ -56,4 +57,29 @@
 .weekResults .muted{font-size:24rpx;font-weight:400;margin-top:8rpx}
 .weekSlot{border-top:1rpx solid #e5ebf4;font-weight:500;font-variant-numeric:tabular-nums}
 .weekSlot text:last-child{color:#08796d}
-.freeTools+.summary,.weekResults+.summary{margin-top:16rpx}
+.freeTools+.summary,.weekResults+.summary,.freeTools+.focusCard{margin-top:16rpx}
+@media (min-width:600px){
+  .page{max-width:860px;margin:auto;padding:24px 32px calc(100px + env(safe-area-inset-bottom))}
+  .plannerHead{min-height:46px}
+  .plannerHead .heading{font-size:29px}
+  .plannerHead .muted,.termSwitch,.manage,.weekTitle text,.summary text{font-size:17px}
+  .termSwitch,.selectTitle{min-height:40px}
+  .week{padding:20px 18px 0;border-radius:24px;margin:14px 0 24px}
+  .weekTitle,.summary{font-size:22px}
+  .day{font-size:23px;padding:8px 0 18px;border-radius:16px}
+  .day text,.nav{font-size:16px}
+  .dayDot{width:6px;height:6px;bottom:7px;margin-left:-3px}
+  .days,.nav{margin-top:16px}
+  .nav view{padding:13px}
+  .lesson,.focusCard{border-radius:20px;padding:22px 24px;margin-bottom:16px}
+  .lesson,.lesson .info .lessonName{font-size:20px}
+  .lesson view view,.lessonState,.lessonName .net,.empty,.footNote{font-size:16px}
+  .info{padding-left:20px;border-left-width:5px}
+  .time{width:90px}
+  .summary{margin:22px 4px 14px}
+  .focusTitle{font-size:28px}
+  .focusInfo,.focusNext,.focusLabel,.focusBadge,.focusJump,.barRow,.slotFooter,.focusCopy{font-size:16px}
+  .barRow{padding:10px 0}
+  .focusCopy,.focusJump{padding:10px 16px}
+  .freeLink,.duration,.weekSlot,.chip,.selectField,.add{font-size:17px;min-height:44px}
+}

@@ -1,12 +1,13 @@
 <view class="page welcome">
-  <image class="logo" src="/assets/logo.png" />
-  <view class="title">HenuBCI</view>
-  <view class="hint">实验室时间协作</view>
+  <view class="identity">
+    <image class="logo" src="/assets/logo.png" />
+    <view><view class="title">HenuBCI</view><view class="hint">实验室时间协作</view></view>
+  </view>
   <view class="login">
-    <view class="sub">账号登录</view>
+    <view class="sub">登录实验室</view>
     <input bindinput="typeUsername" placeholder="学号" maxlength="80" disabled="{{busy}}" />
     <input bindinput="typePassword" password placeholder="HenuBCI 密码" maxlength="128" disabled="{{busy}}" />
-    <view wx:if="{{error}}" class="error">{{error}}</view>
+    <view wx:if="{{error}}" class="recovery" role="alert">{{error}}</view>
     <button bindtap="login" loading="{{busy}}" disabled="{{busy}}">登录</button>
     <button class="wechat" bindtap="quickLogin" disabled="{{busy}}">微信快捷登录</button>
     <view class="guide">首次使用请先用学号登录，在「我的」中绑定微信</view>

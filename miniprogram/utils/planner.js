@@ -1,4 +1,5 @@
 const {clock,withStatus}=require('./day-status')
+const {courseCard}=require('./context-cards')
 const freeWeek=require('./free-week')
 const choices = require('./choices')
 const markTab = require('./mark-tab')
@@ -70,9 +71,12 @@ module.exports = function planner(tab) {
         const view=weekView(this.semester,week)
         this.setData({days:tab?view.days:withCounts(view.days,this.courses),current:view.current})
       }
-      if(!tab && (newDay || days[selected].iso===today) && this.courses.length){
-        const rows=withStatus(lessons(this.courses,this.periods,days[selected].weekday-1),days[selected].iso)
-        if(rows.some((r,i)=>r.status!==this.data.lessons[i]?.status))this.setData({lessons:rows})
+      if(!tab && (newDay || days[selected].iso===today) && !this.data.error && !this.data.busy){
+        const now=Date.now()
+        const rows=withStatus(lessons(this.courses,this.periods,days[selected].weekday-1),days[selected].iso,now)
+        const focus=courseCard(rows,this.data.days,selected,now)
+        if(rows.some((r,i)=>r.status!==this.data.lessons[i]?.status))this.setData({lessons:rows,focus})
+        else if(newDay || focus?.kind==='live')this.setData({focus})
       }
       if(tab && this.weekResults)this.setData({suggestions:freeWeek.recommend(this.weekResults,this.periods,this.data.minimum)})
       this.scheduleClock()
@@ -101,7 +105,7 @@ module.exports = function planner(tab) {
         this.pending=false
         this.courses=[]
         this.setData({minIndex:0,minimum:0,extra:[],days:[],term:'',week:0,selected:0,total:0,current:0,
-          busy:false,error:'',lessons:[],ranges:[]})
+          busy:false,error:'',lessons:[],ranges:[],focus:null})
       }
       this.user = user
       this.ids = user.planner.ids
@@ -141,7 +145,7 @@ module.exports = function planner(tab) {
       this.courses = []
       this.requested={member:this.data.member,week:requested,selected}
       Object.assign(owner.planner,this.requested)
-      this.setData({lessons:[], ranges:[],weekLessons:0})
+      this.setData({lessons:[], ranges:[],weekLessons:0,focus:null})
       const id = this.ids[this.data.member]
       if (!this.semester) {
         const { semester, periods } = await api.calendar(id)
@@ -167,7 +171,7 @@ module.exports = function planner(tab) {
         const free = await api.free(ids, week.week, day.weekday)
         if (this.unloaded || owner!==api.viewer() || this.pending) return
         this.dayRanges=freeWeek.readDay(free,semester,week.week,day.weekday-1,day.iso,ids)
-        this.setData({ranges:freeWeek.matches(this.dayRanges,this.data.minimum)})
+        this.showSlots()
         this.scheduleClock()
         return
       }
@@ -217,8 +221,9 @@ module.exports = function planner(tab) {
     },
     showDay(selected) {
       const rows=lessons(this.courses,this.periods,this.data.days[selected].weekday-1)
-      const list=withStatus(rows,this.data.days[selected].iso)
-      this.setData({selected,lessons:list})
+      const now=Date.now()
+      const list=withStatus(rows,this.data.days[selected].iso,now)
+      this.setData({selected,lessons:list,focus:courseCard(list,this.data.days,selected,now)})
       this.scheduleClock()
     }
   }

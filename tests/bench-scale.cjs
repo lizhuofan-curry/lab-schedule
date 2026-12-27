@@ -47,13 +47,18 @@ async function main(){
   assert.equal(t.data.items.length,24)
   t.report()
   const inbox=page('inbox/index')
-  api.inbox=async(offset=0)=>({messages:rows.slice(offset,offset+200),unread:count,nextCursor:offset+200<count?offset+200:null})
+  const descending=rows.slice().reverse()
+  api.inbox=async(before=count+1)=>{
+    const offset=count+1-before
+    const messages=descending.slice(offset,offset+200)
+    return {messages,unread:count,nextCursor:messages.length===200?messages.at(-1).id:null}
+  }
   await inbox.onLoad()
   assert.equal(inbox.data.items.length,12)
   for(let i=0;i<500 && (inbox.data.hasLocal || inbox.data.next);i++)await inbox.more()
-  assert.deepEqual(inbox.data.items.map(r=>r.id),rows.map(r=>r.id))
-  api.markRead=async ids=>assert.deepEqual(ids,[count])
-  await inbox.mark({currentTarget:{dataset:{id:count}}})
+  assert.deepEqual(inbox.data.items.map(r=>r.id),descending.map(r=>r.id))
+  api.markRead=async ids=>{assert.deepEqual(ids,[1]);return {read:true}}
+  await inbox.mark({currentTarget:{dataset:{id:1}}})
   assert.equal(inbox.data.items[count-1].readAt,true)
   inbox.toggle()
   assert.equal(inbox.data.items.length,12)

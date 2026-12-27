@@ -14,11 +14,11 @@
     </block>
     <block wx:elif="{{mode==='file'}}">
       <view class="muted">从微信聊天选择 XLSX 或 CSV 文件，最大 2 MB。</view>
-      <button bindtap="file" loading="{{busy}}" disabled="{{busy}}">选择文件并检查</button>
+      <button bindtap="file" loading="{{busy}}" disabled="{{busy}}">{{error?'重新选择文件':'选择文件并检查'}}</button>
     </block>
     <textarea wx:else disabled="{{busy}}" value="{{text}}" bindinput="change" placeholder="粘贴带表头的课表" maxlength="100000"/>
-    <button wx:if="{{mode!=='file'}}" bindtap="check" loading="{{busy}}" disabled="{{busy}}">检查课表</button>
-    <view wx:if="{{error}}" class="error">{{error}}</view>
+    <button wx:if="{{mode!=='file'}}" bindtap="check" loading="{{busy}}" disabled="{{busy}}">{{error?'重新检查':'检查课表'}}</button>
+    <view wx:if="{{error}}" class="recovery">{{error}}<text>{{mode==='henu'?'请重新输入密码后再检查':mode==='file'?'请从微信重新选择原文件':'可修改粘贴内容后重新检查'}} · 未写入课表</text></view>
   </view>
   <view wx:if="{{checked}}" class="card">
     <view class="sub">{{issueCount?'请核对以下问题':total?'未发现冲突':'未识别到课程'}}</view>
