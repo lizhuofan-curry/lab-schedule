@@ -1,7 +1,14 @@
+const withSharing = require('../../utils/share')
 const api = require('../../utils/api')
-Page({
+Page(withSharing({
   data: {busy:false, error:''},
   onLoad(options={}) {
+    if (options.from === 'share') {
+      // A shared card can only resume the recipient's own session.
+      const viewer = api.viewer()
+      if (viewer && viewer.planner) wx.reLaunch({url:'/pages/schedule/index'})
+      return
+    }
     const valid = x=>/^[1-9]\d*$/.test(x) && Number.isSafeInteger(Number(x))
     if (!valid(options.task) || !valid(options.round)) return
     this.target = '/pages/tasks/detail?id='+options.task+'&roundId='+options.round
@@ -65,4 +72,4 @@ Page({
       }
     })
   },
-})
+}))

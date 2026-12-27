@@ -1,8 +1,9 @@
+const withSharing = require('../../utils/share')
 const api=require('../../utils/api')
 const feed=require('../../utils/inbox-feed')
 const {date}=require('../../utils/tasks')
 const labels={all:'全部',assignment:'指派',submission:'提交',review:'验收',other:'其他'}
-Page({
+Page(withSharing({
   data:{categories:Object.keys(labels).map(key=>({key,label:labels[key]})),category:'all',
     grouped:false,unread:false,keyword:'',taskId:0,rows:[],next:null,busy:false,error:''},
   onLoad(options){
@@ -82,4 +83,4 @@ Page({
       if(valid()){this.setData({busy:false});wx.stopPullDownRefresh()}
     }
   }
-})
+}))

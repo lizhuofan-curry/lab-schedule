@@ -1,8 +1,9 @@
+const withSharing = require('../../utils/share')
 const overview=require('../../utils/overview')
 const markTab = require('../../utils/mark-tab')
 const api = require('../../utils/api')
 const {confirm} = require('../../utils/tasks')
-Page({
+Page(withSharing({
   data:{metrics:overview.metrics(),overviewError:false,canRemind:false,guest:true,name:'',busy:false,panel:false,bound:false,notice:''},
   onShow(){
     const user=api.viewer()
@@ -106,4 +107,4 @@ Page({
     catch { wx.showToast({title:'已在本机退出，服务端退出未确认',icon:'none'}) }
     if(!api.viewer()) wx.reLaunch({url:'/pages/index/index'})
   }
-})
+}))

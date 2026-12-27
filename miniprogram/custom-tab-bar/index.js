@@ -18,7 +18,11 @@ Component({
     syncRoute() {
       const stack = getCurrentPages()
       const page = stack[stack.length - 1]
-      if (page && page.route !== this.data.current) this.setData({current:page.route})
+      if (!page) return
+      const sharePreview = !!page.sharePreview
+      if (page.route !== this.data.current || sharePreview !== this.data.sharePreview) {
+        this.setData({current:page.route,sharePreview})
+      }
     },
     choose(event) {
       const tab = tabs[event.currentTarget.dataset.index]

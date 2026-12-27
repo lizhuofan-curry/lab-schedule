@@ -1,3 +1,5 @@
+<block wx:if="{{sharePreview}}"><include src="../../utils/share.wxml"/></block>
+<block wx:else>
 <view class="page">
   <view class="line"><view class="heading">任务协作</view><button wx:if="{{!guest}}" bindtap="create">＋ 发布任务</button></view>
   <view class="muted">{{guest?'浏览实验室任务':'分配任务、提交成果，跟进团队验收'}}</view>
@@ -50,3 +52,4 @@
   </view>
   <button wx:if="{{hasMore}}" class="light" disabled="{{busy}}" bindtap="onReachBottom">显示更多任务</button>
 </view>
+</block>

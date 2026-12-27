@@ -1,9 +1,10 @@
+const withSharing = require('../../utils/share')
 const protect=require('../../utils/drafts')
 const {verify}=require('../../utils/verify')
 const api=require('../../utils/api')
 const {run,confirm,save,date}=require('../../utils/tasks')
 const {fileMethods,upload}=require('../../utils/files')
-Page({
+Page(withSharing({
   verify,
   ...fileMethods,run,
   data:{busy:false,ready:false,blocked:false,error:'',editing:false,roster:false,title:'',description:'',day:'',time:'23:59',capacity:'',
@@ -127,4 +128,4 @@ Page({
       else wx.redirectTo({url:'/pages/tasks/detail?id='+result.id})
     })
   }
-})
+}))

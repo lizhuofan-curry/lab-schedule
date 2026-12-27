@@ -1,3 +1,5 @@
+<block wx:if="{{sharePreview}}"><include src="../../utils/share.wxml"/></block>
+<block wx:else>
 <view class="page">
   <input value="{{keyword}}" placeholder="搜索任务名称、消息或发布者" maxlength="80" confirm-type="search" bindinput="search" bindconfirm="refresh"/>
   <view class="tabs">
@@ -23,3 +25,4 @@
   <view wx:elif="{{!rows.length}}" class="empty muted">没有匹配的消息</view>
   <button wx:elif="{{next}}" bindtap="more" class="light">加载更早消息</button>
 </view>
+</block>

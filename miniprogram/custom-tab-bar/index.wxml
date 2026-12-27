@@ -1,4 +1,4 @@
-<view wx:if="{{!sheetOpen}}" class="bar">
+<view wx:if="{{!sheetOpen && !sharePreview}}" class="bar">
   <view wx:for="{{tabs}}" wx:key="path" class="item {{current === item.path ? 'active' : ''}}"
     aria-role="button" aria-label="{{item.label}}{{current === item.path ? '，已选中' : ''}}"
     data-index="{{index}}" bindtap="choose" hover-class="pressed" hover-stay-time="70">

@@ -1,1 +1,2 @@
-Page(require('../../utils/planner')(0))
+const withSharing = require('../../utils/share')
+Page(withSharing(require('../../utils/planner')(0)))
