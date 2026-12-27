@@ -1,3 +1,5 @@
+<block wx:if="{{sharePreview}}"><include src="../../utils/share.wxml"/></block>
+<block wx:else>
 <view class="page">
   <view class="heading">我的</view>
   <view class="profile">
@@ -37,5 +39,6 @@
   </view>
   <button class="{{guest?'':'light'}}" bindtap="logout" disabled="{{busy}}" loading="{{busy}}">{{guest?'退出游客并登录':'退出登录'}}</button>
   <view class="hint">小程序与网页版共用数据</view>
-  <view class="version">HenuBCI · v1.0.5-preview.2</view>
+  <view class="version">HenuBCI · v1.0.5</view>
 </view>
+</block>

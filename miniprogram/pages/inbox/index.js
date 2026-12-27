@@ -1,8 +1,9 @@
+const withSharing = require('../../utils/share')
 const api=require('../../utils/api')
 const {date,confirm}=require('../../utils/tasks')
 const feed=require('../../utils/inbox-feed')
 const chunk=12
-Page({
+Page(withSharing({
   data:{batch:0,hasLocal:false,items:[],unread:0,busy:false,onlyUnread:false,error:'',next:null,readCount:0},
   onLoad(){
     this.owner=api.viewer()
@@ -144,4 +145,4 @@ Page({
       this.updateRows()
     })
   }
-})
+}))

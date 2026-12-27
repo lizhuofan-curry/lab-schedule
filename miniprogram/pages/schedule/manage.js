@@ -1,10 +1,11 @@
+const withSharing = require('../../utils/share')
 const api=require('../../utils/api')
 const {run,key}=require('../../utils/tasks')
 const {fs,multipart}=require('../../utils/files')
 const importIssues=require('../../utils/import-issues')
 
 // The current service previews the current semester only. Never submit a replacement here.
-Page({
+Page(withSharing({
   run(work){
     const ticket=this.ticket={}
     const valid=()=>this.active() && this.ticket===ticket
@@ -117,4 +118,4 @@ Page({
         this.setData({error:'选择文件失败，请重试',checked:false,issues:[]})
     }})
   }
-})
+}))

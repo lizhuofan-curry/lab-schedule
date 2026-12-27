@@ -1,3 +1,5 @@
+<block wx:if="{{sharePreview}}"><include src="../../utils/share.wxml"/></block>
+<block wx:else>
 <view class="page">
   <view wx:if="{{name}}" class="card">
     <view class="line"><text class="tag">{{kind}}</text><text class="muted">{{size}}</text></view>
@@ -27,3 +29,4 @@
     <view class="hint">点按图片放大查看</view>
   </block>
 </view>
+</block>

@@ -2,3 +2,8 @@ page{background:#f5f7fc;color:#192b49;font-size:28rpx}
 view,text,button,input,textarea,picker,scroll-view{box-sizing:border-box}
 button::after{border:none}
 button:active{opacity:.84}
+.share-preview{max-width:960rpx;margin:0 auto;padding:36rpx 32rpx 100rpx;line-height:1.7;color:#4b5c74}
+.share-preview image{display:block;width:100%;border-radius:32rpx}
+.share-info{background:#fff;border-radius:28rpx;margin:26rpx 0;padding:8rpx 32rpx 36rpx}
+.share-info view{color:#192b49;font-weight:650;font-size:32rpx;margin:22rpx 0 6rpx}
+.share-preview navigator{color:#254da9;text-align:center;padding:20rpx}

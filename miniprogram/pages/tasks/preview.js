@@ -1,10 +1,11 @@
+const withSharing = require('../../utils/share')
 const api=require('../../utils/api')
 const {key}=require('../../utils/tasks')
 const {fs}=require('../../utils/files')
 function discard(filePath){
   if(filePath) return fs('unlink',{filePath}).catch(()=>{})
 }
-Page({
+Page(withSharing({
   data:{name:'',stage:'',error:'请从任务详情打开附件',page:0,total:0,image:'',text:'',pdf:false},
   onLoad(){
     this.owner=api.viewer()
@@ -116,4 +117,4 @@ Page({
   zoom(){
     if(this.active() && this.data.image) wx.previewImage({urls:[this.data.image],fail:()=>wx.showToast({title:'请在页面内查看',icon:'none'})})
   }
-})
+}))

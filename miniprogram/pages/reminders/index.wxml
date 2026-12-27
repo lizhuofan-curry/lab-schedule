@@ -1,3 +1,5 @@
+<block wx:if="{{sharePreview}}"><include src="../../utils/share.wxml"/></block>
+<block wx:else>
 <view class="page">
   <view class="heading">微信提醒</view>
   <view class="hint" wx:if="{{loading}}">正在读取订阅状态…</view>
@@ -21,3 +23,4 @@
   </view>
   <view class="hint" wx:else>当前账号暂未开放微信提醒。</view>
 </view>
+</block>

@@ -1,3 +1,4 @@
+const withSharing = require('../../utils/share')
 const api = require('../../utils/api')
 const {choices,subscribe,feedback}=require('../../utils/reminders')
 
@@ -7,7 +8,7 @@ function summary(reminders) {
   return {reminders,pending,groupTitle:pending.map(o=>o.title).join('、')}
 }
 
-Page({
+Page(withSharing({
   data:{...summary([]),needsBind:false,reminderBusy:'',loading:true,error:''},
   onLoad(){
     this.owner=api.viewer()
@@ -64,4 +65,4 @@ Page({
       if (this.active()) this.setData({reminderBusy:''})
     }
   }
-})
+}))

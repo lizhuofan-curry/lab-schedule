@@ -1,3 +1,4 @@
+const withSharing = require('../../utils/share')
 const choices = require('../../utils/choices')
 const protect=require('../../utils/drafts')
 const {verify,pending}=require('../../utils/verify')
@@ -8,7 +9,7 @@ const { date, confirm, run } = require('../../utils/tasks')
 const labels = { active:'进行中', paused:'暂停', completed:'已完成' }
 const blank = () => ({title:'',description:'',status:'active'})
 
-Page({
+Page(withSharing({
   ...choices,
   onHide(){this.closeChoices()},
   verify,
@@ -156,4 +157,4 @@ Page({
       await this.load(0,this.data.scope,[null])
     })
   }
-})
+}))

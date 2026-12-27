@@ -1,10 +1,11 @@
+const withSharing = require('../../utils/share')
 const taskCalendar=require('../../utils/task-calendar')
 const taskReminders=require('../../utils/task-reminders')
 const markTab = require('../../utils/mark-tab')
 const api = require('../../utils/api')
 const {run,row} = require('../../utils/tasks')
 const {taskCards}=require('../../utils/context-cards')
-Page({
+Page(withSharing({
   ...taskReminders.methods,
   ...taskCalendar.methods,
   data:{calendar:false,day:'',lessons:[],shortcuts:[],quickBusy:'',busy:false,guest:true,error:'',items:[],filter:0,query:''},
@@ -103,4 +104,4 @@ Page({
     wx.navigateTo({url:'/pages/tasks/detail?id='+e.currentTarget.dataset.id})
   },
   create(){ if(!this.data.guest && !this.data.busy) wx.navigateTo({url:'/pages/tasks/editor'}) }
-})
+}))

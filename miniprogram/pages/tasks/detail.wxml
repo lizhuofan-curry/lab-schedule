@@ -1,3 +1,5 @@
+<block wx:if="{{sharePreview}}"><include src="../../utils/share.wxml"/></block>
+<block wx:else>
 <view class="page">
   <view class="error" wx:if="{{error}}">{{error}}</view>
   <view class="hint" wx:if="{{busy}}">处理中…</view>
@@ -82,3 +84,4 @@
     <button wx:if="{{d.reopen && !blocked}}" data-action="reopen" bindtap="action" disabled="{{busy}}">重新开启</button>
   </block>
 </view>
+</block>

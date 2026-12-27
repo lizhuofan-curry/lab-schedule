@@ -1,3 +1,4 @@
+const withSharing = require('../../utils/share')
 const protect=require('../../utils/drafts')
 const {verify}=require('../../utils/verify')
 const taskReminders=require('../../utils/task-reminders')
@@ -14,7 +15,7 @@ const actions = {
   approve:['通过验收','通过后该成果不能再重提，可能触发任务完成。'],
   return:['退回成果','执行成员将收到退回原因。']
 }
-Page({
+Page(withSharing({
   verify,
   ...taskReminders.methods,
   data:{shortcuts:[],quickBusy:'',busy:false,blocked:false,error:'',d:null,rounds:[],body:'',links:'',reviewId:0,reason:''},
@@ -141,4 +142,4 @@ Page({
       await this.fetchDetail()
     })
   }
-})
+}))

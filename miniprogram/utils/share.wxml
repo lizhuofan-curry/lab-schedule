@@ -1,0 +1,10 @@
+<view class="share-preview">
+  <image src="/assets/share.jpg" mode="widthFix" aria-label="HenuBCI 实验室协作助手"/>
+  <view class="share-info">
+    <view>一周安排</view>
+    按教学周查看课程，选择多位成员，对比大家都有空的时段。
+    <view>任务协作</view>
+    成员登录后可以领取任务、提交成果、记录进展，订阅微信提醒。
+  </view>
+  <navigator wx:if="{{shareRetry}}" url="/pages/index/index?from=share" open-type="reLaunch">打开失败，点此重试</navigator>
+</view>

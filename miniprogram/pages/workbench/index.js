@@ -1,3 +1,4 @@
+const withSharing = require('../../utils/share')
 const api=require('../../utils/api')
 const {metrics,sections}=require('../../utils/overview')
 const {date}=require('../../utils/tasks')
@@ -7,7 +8,7 @@ const hints={
   due:'未来 24 小时内截止的待完成任务',
   review:'你发布的任务中等待验收的最新成果'
 }
-Page({
+Page(withSharing({
   data:{metrics:metrics(),section:'todo',rows:[],busy:false,error:'',day:'',more:false},
   onLoad(options={}){
     this.owner=api.viewer()
@@ -73,4 +74,4 @@ Page({
       ? '&submission='+submission : ''
     wx.navigateTo({url:'/pages/tasks/detail?id='+id+'&roundId='+round+target})
   }
-})
+}))

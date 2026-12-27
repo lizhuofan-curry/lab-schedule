@@ -1,3 +1,5 @@
+<block wx:if="{{sharePreview}}"><include src="../../utils/share.wxml"/></block>
+<block wx:else>
 <view class="page">
   <view class="heading">{{roster?'调整执行名单':editing?'编辑任务':'发布任务'}}</view>
   <view class="hint" wx:if="{{busy}}">处理中…</view>
@@ -49,3 +51,4 @@
   <include src="../../utils/verify.wxml"/>
   <view wx:if="{{blocked && !canCheck}}" class="warn">请返回列表核对任务状态。</view>
 </view>
+</block>
