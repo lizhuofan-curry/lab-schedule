@@ -68,6 +68,7 @@ jobs:
         run: |
           python3 -B -m tests.mini
           python3 -B tests/pricing.py
+          python3 -B tests/sync.py
           python3 -B tests/collector.py
           node tests/chart.cjs
           node tests/metrics.cjs
