@@ -63,7 +63,9 @@ Page({
   },
   open(e){
     if(this.owner!==api.viewer())return
-    const {id,round}=e.currentTarget.dataset
-    wx.navigateTo({url:'/pages/tasks/detail?id='+id+'&roundId='+round})
+    const {id,round,submission}=e.currentTarget.dataset
+    const target=this.data.section==='review' && Number.isSafeInteger(submission) && submission>0
+      ? '&submission='+submission : ''
+    wx.navigateTo({url:'/pages/tasks/detail?id='+id+'&roundId='+round+target})
   }
 })

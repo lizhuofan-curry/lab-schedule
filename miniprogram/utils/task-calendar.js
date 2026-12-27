@@ -1,5 +1,5 @@
 const api=require('./api')
-const {lessons}=require('./calendar')
+const {lessons,weekCourses}=require('./calendar')
 const dayMs=86400000
 function today(){return new Date(Date.now()+28800000).toISOString().slice(0,10)}
 function month(day,step=0){
@@ -49,7 +49,7 @@ async function loadCourses(){
     }
     const result=await this.weekCache.request
     if(!valid())return
-    const list=lessons(result.courses,periods,(new Date(stampDay).getUTCDay()+6)%7)
+    const list=lessons(weekCourses(result,owner.id,semester,week),periods,(new Date(stampDay).getUTCDay()+6)%7)
     this.setData({lessons:list,courseState:list.length?'':'当天没有课程'})
   }catch(_){
     if(valid()){

@@ -7,7 +7,7 @@
       <view class="green">{{item.time}}</view><view class="title">{{item.title}}</view>
       <text class="muted">{{item.location || '地点待定'}} {{item.teacher || ''}}</text>
     </view>
-    <view class="card" wx:else data-id="{{item.id}}" data-round="{{item.round_id}}" bindtap="open">
+    <view class="card" wx:else data-id="{{item.id}}" data-round="{{item.round_id}}" data-submission="{{item.submission_id}}" bindtap="open">
       <view class="line"><text class="tag">{{section==='review'?item.author_name+' · 待验收':item.status==='returned'?'退回待修改':'待提交'}}</text><text class="muted">查看任务 ›</text></view>
       <view class="title">{{item.title}}</view><text class="{{item.late?'warn':'muted'}}">{{item.time?item.time+' 截止':'无截止时间'}}{{item.late?' · 已逾期':''}}</text>
     </view>

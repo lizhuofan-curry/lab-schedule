@@ -54,13 +54,25 @@ function fromPeriods(ranges,periods){
   }
   return result
 }
-function readDay(result,semester,week,index,iso){
+function readDay(result,semester,week,index,iso,ids){
+  if(!result || !Array.isArray(result.days) || !result.semester)
+    throw Error('时段格式异常，请下拉刷新')
+  if(ids && result.members!=null){
+    const members=new Set(Array.isArray(result.members)?result.members.map(m=>m && m.id):[])
+    if(members.size!==ids.length || result.members.length!==ids.length || !ids.every(id=>members.has(id)))
+      throw Error('查询成员已变化，请重新选择')
+  }
   const day=result.days[0]
   if(result.semester.id!==semester.id || !day || !Array.isArray(day.ranges) ||
     (day.date && day.date!==iso) || (day.weekday!=null && day.weekday!==index+1) || (day.week!=null && day.week!==week))
     throw Error('课表日期已变化，请下拉刷新')
   if(day.meetingRanges!==undefined){
-    if(!Array.isArray(day.meetingRanges))throw Error('时段格式异常，请下拉刷新')
+    if(!Array.isArray(day.meetingRanges) || day.meetingRanges.some(r=>!r ||
+      !Number.isInteger(r.durationMinutes) || r.durationMinutes<=0 ||
+      (r.netMinutes!=null && r.netMinutes!==r.durationMinutes) ||
+      !(minutes(r.endTime)-minutes(r.startTime)>=r.durationMinutes) ||
+      (r.elapsedMinutes!=null && r.elapsedMinutes!==minutes(r.endTime)-minutes(r.startTime))))
+      throw Error('时段格式异常，请下拉刷新')
     return day.meetingRanges
   }
   return Array.isArray(result.periods)?fromPeriods(day.ranges,result.periods):day.ranges
@@ -99,9 +111,9 @@ const methods={
         const row=queue.shift()
         if(row.index===selected)row.ranges=this.dayRanges
         else {
-          const reply=await api.free(ids,week,row.index+1)
+          const reply=await api.free(ids,week,row.weekday)
           if(!active())return
-          row.ranges=readDay(reply,this.semester,week,row.index,row.iso)
+          row.ranges=readDay(reply,this.semester,week,row.weekday-1,row.iso,ids)
         }
       }
     }
@@ -144,7 +156,8 @@ const methods={
       if(this.hidden || this.unloaded || this.data.busy || this.data.error ||
         owner!==api.viewer() || rows!==(weekly?this.data.suggestions:this.data.ranges))return
       const data=['共同空闲（'+(extra.length+1)+' 人，按课表计算）',
-        ...list.map(r=>(r.iso || days[selected].iso)+' '+r.startTime+'–'+r.endTime+' · 净空闲 '+r.durationMinutes+' 分钟')].join('\n')
+        ...list.map(r=>(r.iso || days[selected].iso)+' '+r.startTime+'–'+r.endTime+' · 净空闲 '+r.durationMinutes+' 分钟'+
+          (r.elapsedMinutes>r.durationMinutes?' · 跨度 '+r.elapsedMinutes+' 分钟':''))].join('\n')
       wx.setClipboardData({data,fail:()=>wx.showToast({title:'复制失败，请重试',icon:'none'})})
     }
     if(rows.length===1)return copy([pressed])

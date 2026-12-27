@@ -45,8 +45,13 @@
       <include src="uploads.wxml"/>
       <button loading="{{busy}}" bindtap="action" data-action="submit" disabled="{{busy}}">提交成果</button>
     </view>
-    <view class="sub">成果记录 · {{d.submissions.length}}</view>
-    <view class="card" wx:for="{{d.submissions}}" wx:key="id">
+    <view class="line">
+      <view class="sub">成果记录 · {{d.submissions.length}}</view>
+      <button class="light" wx:if="{{d.reviewCount && !blocked}}" bindtap="toggleReview" disabled="{{busy}}">{{onlyReview?'显示全部':'待我验收 · '+d.reviewCount}}</button>
+    </view>
+    <view wx:if="{{reviewNotice}}" class="hint">{{reviewNotice}}</view>
+    <view wx:if="{{onlyReview}}" class="hint">{{d.shared?'共同交付，只需验收团队最新版。':'仅显示当前执行成员各自的最新待验成果。'}}</view>
+    <view class="card {{item.id===focusId?'focused':''}}" id="submission-{{item.id}}" wx:for="{{d.submissions}}" wx:key="id" wx:if="{{!onlyReview || item.review}}">
       <view class="line"><text>{{item.name}} · 第 {{item.version}} 版</text><text class="tag">{{item.status}}</text></view>
       <view class="hint">{{item.date}}</view>
       <text selectable class="body">{{item.body}}</text>

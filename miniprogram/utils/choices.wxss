@@ -8,6 +8,11 @@
 .sheetRow{display:flex;align-items:center;min-height:100rpx;gap:18rpx;padding:18rpx 22rpx;border-radius:18rpx;line-height:1.5}
 .sheetName{flex:1;min-width:0;white-space:normal;word-break:break-all}
 .sheetActive,.sheetRow:active{color:#2957bc;background:#eef3ff;font-weight:600}
-.sheetTick{flex:none}
+.sheetTick{flex:none;text-align:center;width:40rpx;line-height:36rpx;height:40rpx;border-radius:50%;border:2rpx solid #d2dcec}
+.sheetTick.checked{color:#fff;background:#2957bc;border-color:#2957bc}
+.sheetOwner{font-size:25rpx;color:#50627e;margin:0 14rpx 20rpx}
+.sheetPanel{max-height:92vh;display:flex;flex-direction:column}
+.sheetPanel .sheetList{min-height:0;flex-shrink:1}
+.sheetPanel button,.sheetPanel input,.sheetHead,.sheetOwner{flex-shrink:0}
 .sheetSearch{margin:0 0 14rpx;height:80rpx;background:#f5f7fc}
 .sheetNone{padding:40rpx 16rpx;color:#63748e;text-align:center;font-size:27rpx}

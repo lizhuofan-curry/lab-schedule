@@ -22,6 +22,7 @@ Page({
   onLoad(options){
     this.taskOwner=api.viewer()
     this.id=Number(options.id); this.targetRound=Number(options.roundId)
+    this.targetSubmission=Number(options.submission)
   },
   onShow(){
     // Returning from the file chooser or the background must not reset the draft.
@@ -54,8 +55,21 @@ Page({
     this.render(target ? target.number : t.currentRound)
   },
   render(number){
-    this.setData({roundIndex:this.task.rounds.findIndex(r=>r.number===number),d:detail(this.task,number,api.viewer().id),body:'',links:'',reviewId:0,reason:'',uploaded:0,uploads:[]})
+    const d=detail(this.task,number,api.viewer().id)
+    const target=d.submissions.find(s=>s.review && s.id===this.targetSubmission)
+    this.setData({roundIndex:this.task.rounds.findIndex(r=>r.number===number),d,body:'',links:'',reviewId:0,
+      reason:'',uploaded:0,uploads:[],onlyReview:!!target,focusId:target?target.id:0,
+      reviewNotice:this.targetSubmission && !target?'这份成果的状态已变化，请核对最新记录。':''})
+    this.targetSubmission=null
+    if(target && wx.pageScrollTo && wx.nextTick)wx.nextTick(()=>{
+      if(!this.unloaded && this.taskOwner===api.viewer() && this.data.focusId===target.id)
+        wx.pageScrollTo({selector:'#submission-'+target.id,duration:200})
+    })
     this.loadShortcuts(taskReminders.suggestions(this.task,number,api.viewer().id))
+  },
+  toggleReview(){
+    if(this.taskOwner!==api.viewer() || this.data.busy || !this.data.d?.reviewCount)return
+    this.setData({onlyReview:!this.data.onlyReview})
   },
   switchRound(e){
     if(this.data.busy) return
@@ -104,7 +118,7 @@ Page({
         if(!sub) throw new Error('请刷新后验收最新成果')
         if(action==='return' && this.data.reviewId!==sub.id)throw new Error('请重新选择验收对象')
         if(action==='return'&&!reason.trim()) throw new Error('请填写退回原因')
-        extra=sub.name+' · 第 '+sub.version+' 版\n'
+        extra=(d.shared?'团队共同成果 · ':'个人成果 · ')+sub.name+' · 第 '+sub.version+' 版\n'
         command={action:'review',roundId:d.roundId,submissionId:sub.id,decision:action,reason:action==='return'?reason.trim():''}
       }
       if(action==='submit'){

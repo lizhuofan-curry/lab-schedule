@@ -18,7 +18,7 @@ Page({
       this.termRequest=this.termOwner=this.weekCache=this.reminderOwner=null
       this.calendarStamp=(this.calendarStamp||0)+1
       this.setData({days:[],prefix:'',courseState:'',busy:false,quickBusy:'',error:''})
-      this.setData({calendar:false,guest:true,filter:0,query:'',day:'',items:[],hasMore:false,lessons:[],shortcuts:[]})
+      this.setData({calendar:false,guest:true,filter:0,query:'',day:'',items:[],matched:0,hasMore:false,lessons:[],shortcuts:[]})
     }
     this.refresh()
     const user=api.viewer()
@@ -58,7 +58,7 @@ Page({
       (!needle || this.searchIndex[i].includes(needle)))
     const view=this.data.calendar ? taskCalendar.calendarRows(items,this.data.day) : {items}
     this.visibleRows=view.items
-    this.setData({...view,items:view.items.slice(0,24),hasMore:view.items.length>24})
+    this.setData({...view,matched:view.items.length,items:view.items.slice(0,24),hasMore:view.items.length>24})
   },
   onReachBottom(){
     if(!this.data.hasMore || this.data.busy || this.listOwner!==api.viewer())return

@@ -15,21 +15,28 @@
 .weekTitle,.summary,.days,.nav,.lesson{display:flex;align-items:center}
 .weekTitle,.summary{gap:18rpx;flex-wrap:wrap;font-size:34rpx;font-weight:600}
 .weekTitle text,.summary text{margin-left:auto;font-size:25rpx;font-weight:400}
-.week{background:linear-gradient(115deg,#2446a1,#4169d5);color:white;border-radius:32rpx;margin:16rpx 0 26rpx;padding:30rpx 24rpx 12rpx;box-shadow:0 12rpx 28rpx #2544961c;font-variant-numeric:tabular-nums}
+.week{background:#fff;border:2rpx solid #e3eaf6;border-radius:32rpx;margin:16rpx 0 30rpx;padding:28rpx 20rpx 4rpx;box-shadow:0 12rpx 30rpx #25449609;font-variant-numeric:tabular-nums}
+.weekTitle text{color:#596d88}
 .weekTitle{font-size:38rpx;padding:0 12rpx}
 .days{margin-top:24rpx;justify-content:space-between}
-.day{width:12.8%;text-align:center;padding:14rpx 0;border-radius:22rpx;font-weight:600;font-size:34rpx}
-.day text{display:block;font-size:25rpx;font-weight:400;margin-bottom:8rpx;opacity:.9}
-.active{background:white;color:#284fae}
-.nav{margin-top:14rpx;font-size:27rpx;justify-content:space-between}
+.day{position:relative;width:13%;text-align:center;padding:12rpx 0 23rpx;border-radius:24rpx;font-weight:650;font-size:34rpx}
+.day text{display:block;font-size:25rpx;font-weight:400;margin-bottom:4rpx;color:#596d88}
+.dayDot{position:absolute;bottom:11rpx;width:9rpx;height:9rpx;left:50%;margin-left:-4.5rpx;border-radius:50%;background:#416bd8}
+.active{background:#2955bf;color:white;box-shadow:0 6rpx 18rpx #2955bf26}
+.active text{color:#eef4ff}
+.active .dayDot{background:#fff}
+.nav{margin-top:20rpx;font-size:27rpx;justify-content:space-between;border-top:1rpx solid #e7edf6;color:#355caf}
+.nav view:nth-child(2){font-weight:600}
 .nav view{padding:18rpx 14rpx}
 .off{opacity:.45;pointer-events:none}
 .summary{margin:34rpx 4rpx 18rpx}
 .summary text,.lesson view view,.empty{color:#63748e;font-weight:400;font-size:26rpx}
-.lesson,.empty{background:white;border-radius:26rpx;padding:30rpx;margin-bottom:18rpx}
+.lesson,.empty{background:white;border:2rpx solid #e5ebf6;border-radius:26rpx;padding:28rpx;margin-bottom:18rpx}
 .lesson{font-size:32rpx;font-weight:600}
 .lesson view view{margin-top:6rpx}
-.time{flex:none;width:132rpx;font-variant-numeric:tabular-nums}
+.time{flex:none;width:122rpx;font-variant-numeric:tabular-nums}
+.lessonName .net{color:#086e62;border-radius:14rpx;background:#e6f7f3;padding:6rpx 14rpx;font-size:24rpx}
+.empty view,.footNote{margin-top:10rpx;color:#63748e;text-align:center;font-size:24rpx}
 .info{flex:1;min-width:0;padding-left:26rpx;border-left:7rpx solid #5275db}
 .teal{border-color:#22a79a}
 .empty{text-align:center;padding:60rpx 20rpx}
