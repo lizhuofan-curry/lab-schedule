@@ -1,6 +1,8 @@
 """Local configuration for the offline collectors. Never package this state in dist/."""
 
+import json
 import os
+import re
 import uuid
 from pathlib import Path
 
@@ -11,6 +13,30 @@ STATE = PRIVATE / "state"
 OUT = PRIVATE / "snapshots"
 APP_HOST = os.environ.get("BOARD_APP_HOST", "schedule.henubci.cn")
 BOARD_HOST = os.environ.get("BOARD_HOST", "analytics.henubci.cn")
+
+
+def model_pricing():
+    """Allow only documented rate fields in the owner snapshot."""
+    raw = os.environ.get("BOARD_MODEL_PRICES_JSON", "").strip()
+    if not raw:
+        return {}
+    try:
+        value = json.loads(raw)
+    except (ValueError, RecursionError):
+        return {}
+    if not isinstance(value, dict):
+        return {}
+    flat = {"yuan_per_million_total"}
+    split = {"input", "output"}
+    result = {}
+    for model, config in value.items():
+        if not re.fullmatch(r"[a-zA-Z0-9_./:-]{1,128}", model) or "://" in model:
+            continue
+        if not isinstance(config, dict) or set(config) not in (flat, split, split | {"cached"}):
+            continue
+        if all(type(v) in (int, float) and 0 <= v <= 100_000 for v in config.values()):
+            result[model] = config
+    return result
 
 
 def prepare():

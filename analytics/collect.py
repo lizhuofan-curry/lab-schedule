@@ -288,12 +288,14 @@ def mini_snapshot(cache, stay, analysis, failed=False, window=None):
     if not cache and not reports:
         raise ValueError
     pending = [d for d, r in reports.items() if r[2] is None and (r[0] > 0 or d not in cache)]
-    analysis.update(stay=stay, checked=sorted(cache), reports=reports, pendingPages=pending)
+    unverified = sorted(d for d in cache if d not in reports)
+    analysis.update(stay=stay, checked=sorted(cache), reports=reports,
+                    pendingPages=pending, unverified=unverified)
     publish(
         "mini",
         records,
-        max(reports or cache),
-        len(cache) < 30 or failed or bool(pending) or bool(analysis.get("failed")),
+        max(reports, default=None),
+        len(cache) < 30 or failed or bool(pending or unverified or analysis.get("failed")),
         analysis=analysis,
     )
 

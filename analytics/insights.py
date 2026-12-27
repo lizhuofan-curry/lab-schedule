@@ -11,7 +11,7 @@ import tempfile
 import time
 from pathlib import Path
 
-from settings import APP_HOST, BASE, BOARD_HOST, OUT, prepare, service, site_args
+from settings import APP_HOST, BASE, BOARD_HOST, OUT, model_pricing, prepare, service, site_args
 
 HERE = Path(__file__).resolve().parent
 ZONE = dt.timezone(dt.timedelta(hours=8))
@@ -306,6 +306,7 @@ def collect(dest):
     # Never persist identities to the aggregate files or print them to logs.
     try:
         ai = query("ai")
+        ai["pricing"] = model_pricing()
         ai["at"] = dt.datetime.now(ZONE).isoformat(timespec="seconds")
         with tempfile.NamedTemporaryFile("w", dir=dest.parent, delete=False) as tmp:
             json.dump(ai, tmp, ensure_ascii=False, separators=(",", ":"), allow_nan=False)

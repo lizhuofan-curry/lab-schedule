@@ -1,6 +1,14 @@
 // Compare days explicitly, without using the intersection to filter either source.
 function trafficSeries() {
-  const web = new Map(insights.audience?.daily || []);
+  const count = (n) => Number.isSafeInteger(n) && n >= 0;
+  const web = new Map((insights.audience?.daily || []).filter(([, n]) => count(n)));
+  const independent = new Map();
+  for (const [d, , , pv] of insights.traffic?.daily || []) {
+    if (count(pv)) {
+      independent.set(d, pv);
+      web.set(d, pv);
+    }
+  }
   const mini = new Map(),
     pagesTotal = { web: new Map(), mini: new Map() };
   for (const p of ["web", "mini"]) {
@@ -10,14 +18,57 @@ function trafficSeries() {
     ))
       pagesTotal[p].set(d, sum(list));
   }
-  for (const d of snap.web?.analysis?.checked || []) web.set(d, 0);
+  const checked = new Set(snap.web?.analysis?.checked || []);
+  for (const d of checked) web.set(d, 0);
   for (const [d, n] of pagesTotal.web) web.set(d, n);
   for (const [d, n] of pagesTotal.mini) mini.set(d, n);
   for (const [d, r] of Object.entries(miniExtra().days || {})) {
     const pv = r.trend?.visit_pv;
-    if (Number.isSafeInteger(pv) && pv >= 0) mini.set(d, pv);
+    if (count(pv)) mini.set(d, pv);
   }
-  return { web, mini, pagesTotal };
+  return { web, mini, pagesTotal, independent, checked };
+}
+let trafficMode = "today", customRange = null;
+
+function customDates(start, end, today) {
+  const legal = (d) => /^\d{4}-\d{2}-\d{2}$/.test(d) && Number.isFinite(Date.parse(d)) && shift(d, 0) === d;
+  if (!legal(start) || !legal(end) || start > end || start < shift(today, -29) || end > today) return null;
+  return spanDates(end, 1 + (Date.parse(end) - Date.parse(start)) / 86400000);
+}
+function trafficDates(series) {
+  const today = dayNow();
+  if (trafficMode === "custom" && customRange) {
+    const dates = customDates(customRange[0], customRange[1], today);
+    if (dates) return dates;
+    // An open tab can cross midnight and age out of the snapshot window.
+    trafficMode = "today";
+    customRange = null;
+  }
+  if (trafficMode === "latest") {
+    const sources = scope === "all" ? ["web", "mini"] : [scope];
+    const last = spanDates(today, 31).findLast((d) => sources.every((p) => series[p].has(d)));
+    if (last) return spanDates(last);
+  }
+  return spanDates(today);
+}
+
+function syncInfo(dates, series, sources) {
+  const info = [];
+  if (trafficMode === "latest" && !sources.every((p) => series[p].has(dates.at(-1))))
+    info.push(sources.length === 2 ? "暂无共同出数日，暂按今天截止" : "暂无已出数日期，暂按今天截止");
+  if (sources.includes("web")) {
+    const mismatch = dates.filter((d) => series.independent.has(d) && series.web.get(d) !== series.independent.get(d));
+    const fallback = dates.filter((d) => series.web.has(d) && !series.checked.has(d) && !series.pagesTotal.web.has(d));
+    if (mismatch.length) info.push("网站两次采集有差异（" + mismatch.map(md).join("、") + "），以页面快照为准");
+    if (fallback.length) info.push("网站有 " + fallback.length + " 天仅有总量，页面明细待补");
+  }
+  if (sources.includes("mini")) {
+    const absent = dates.filter((d) => d < dayNow() && !series.mini.has(d));
+    if (absent.length) info.push("微信有 " + absent.length + " 天未出数或无样本");
+    if (miniExtra().failed?.length) info.push("微信部分报表同步失败，请稍后刷新");
+    if (miniExtra().waiting?.length) info.push("微信部分报表待发布");
+  }
+  return info.length ? '<p class="note" id="syncHealth">' + escapeHTML(info.join("。") + "。") + "</p>" : "";
 }
 function aligned() {
   const end = [
@@ -80,7 +131,7 @@ function trendPlot(dates, lines) {
     Math.ceil([1, 1.5, 2, 2.5, 3, 4, 5, 6, 8, 10, 12].map((n) => n * base).find((n) => n * 4 >= peak * 1.055)),
   );
   const top = 4 * tick;
-  const x = (i) => (100 * i) / Math.max(1, dates.length - 1),
+  const x = (i) => dates.length === 1 ? 50 : (100 * i) / (dates.length - 1),
     y = (n) => 100 * (1 - n / top);
   let html = '<div class="chartArea"><div class="chartGrid' + (dates.length > 7 ? " dense" : "") + '">';
   for (let i = 0; i <= 4; i++)
@@ -132,7 +183,7 @@ function trendPlot(dates, lines) {
       '" style="left:' +
       x(i) +
       "%;width:" +
-      100 / (dates.length - 1) +
+      100 / Math.max(1, dates.length - 1) +
       '%">';
     for (const l of lines)
       if (valid(l.values[i])) {
@@ -147,7 +198,7 @@ function trendPlot(dates, lines) {
           ')"></i>';
       }
     html += "</button>";
-    if (dates.length <= 7 || [0, 6, 12, 17, 23, 29].includes(i))
+    if (dates.length <= 7 || [0, 1, 2, 3, 4, 5].some((v) => Math.round(v * (dates.length - 1) / 5) === i))
       html += '<small style="left:' + x(i) + '%">' + md(d) + "</small>";
   });
   return (
@@ -168,15 +219,15 @@ function pointMissing(p, d) {
   return "未采集";
 }
 function trafficView() {
-  const src = snap[scope],
-    single = scope !== "all";
-  const last = scope === "mini" && src?.through ? src.through : dayNow();
-  const dates = spanDates(last),
-    series = trafficSeries(),
+  const single = scope !== "all";
+  const series = trafficSeries(),
+    dates = trafficDates(series),
+    last = dates.at(-1),
     daySet = new Set(dates);
   const sources = single ? [scope] : ["web", "mini"];
   const list = rows.filter((r) => sources.includes(r.p) && daySet.has(r.d));
-  const names = [...new Set(list.map(key))];
+  // Keep the selected page when the date window moves to a day with no visits.
+  const names = [...new Set(rows.filter((r) => sources.includes(r.p)).map(key))];
   if (!names.includes(filter)) filter = "";
   selection = list.filter((r) => !filter || key(r) === filter);
   const keys = { web: "网站", mini: "小程序" };
@@ -198,17 +249,20 @@ function trafficView() {
     dt(snap.web?.at) +
     "　小程序统计至 " +
     (snap.mini?.through ? md(snap.mini.through) : "待同步");
-  const head = (t) => metric(t.label + "浏览量", t.total, t.count + "/" + days + " 天有数据", t.name, t.name);
-  const current = (t) =>
-    metric(
-      t.name === "web" ? "今日网站浏览" : "最近一日浏览",
-      t.values.at(-1),
-      md(last) +
+  const head = (t) => metric(t.label + "浏览量", t.total, t.count + "/" + dates.length + " 天有数据", t.name, t.name);
+  const current = (t) => {
+    const i = t.name === "mini" ? dates.findLastIndex((d) => series.mini.has(d)) : dates.length - 1;
+    const day = dates[i];
+    return metric(
+      t.name === "web" ? (last === dayNow() ? "今日网站浏览" : "截止日网站浏览") : "小程序最近一日",
+      t.values[i],
+      !day ? "等待微信数据" : md(day) +
         " · " +
-        (valid(t.values.at(-1)) ? (last === dayNow() ? "截至本次更新" : "已出数") : pointMissing(t.name, last)),
+        (valid(t.values[i]) ? (day === dayNow() ? "截至本次更新" : "已出数") : pointMissing(t.name, day)),
       "clock",
       t.name,
     );
+  };
   let cards = "";
   const traffic = insights.traffic;
   if (single) {
@@ -225,18 +279,7 @@ function trafficView() {
       );
   } else {
     const [w, m] = tracks;
-    const latest = dates.findLastIndex((d, i) => valid(m.values[i]));
-    cards =
-      head(w) +
-      current(w) +
-      head(m) +
-      metric(
-        "小程序最近一日",
-        m.values[latest],
-        latest < 0 ? "等待微信数据" : md(dates[latest]) + " · 已出数",
-        "clock",
-        "mini",
-      );
+    cards = head(w) + current(w) + head(m) + current(m);
   }
   const rankPanel = (p) => {
     const ranked = group(
@@ -308,7 +351,7 @@ function trafficView() {
   ];
   const legend = tracks.map((t) => '<span class="legendItem ' + t.name + '">' + t.label + "</span>").join("");
   const point =
-    tracks.length === 2 ? dates.map((d, i) => i).filter((i) => tracks.every((t) => valid(t.values[i]))) : [];
+    tracks.length === 2 ? dates.map((d, i) => i).filter((i) => dates[i] < dayNow() && tracks.every((t) => valid(t.values[i]))) : [];
   const coverage = point.length ? point.map((i) => dates[i]) : [];
   const joined = coverage.length ? tracks.map((t) => sums(point.map((i) => t.values[i]))) : [];
   const compare = joined.length
@@ -321,7 +364,13 @@ function trafficView() {
       " 次</div>"
     : "";
   $("trafficView").innerHTML =
-    '<div class="trafficTools"><div id="platformTabs" class="tabs"></div><div class="cluster"><select id="pageFilter" aria-label="筛选页面"></select><div class="tabs" id="trafficDays"></div></div></div>' +
+    '<div class="trafficTools"><div id="platformTabs" class="tabs"></div><div class="cluster"><select id="pageFilter" aria-label="筛选页面"></select>' +
+    '<select id="trafficMode" aria-label="日期口径"><option value="today">截至今天</option><option value="latest">' +
+    (single ? "截至最近出数日" : "截至共同出数日") + '</option><option value="custom">自选日期</option></select>' +
+    '<div class="tabs" id="trafficDays"></div></div></div>' +
+    '<div id="customTraffic" class="cluster" hidden><label>从 <input type="date" id="trafficStart"></label>' +
+    '<label>到 <input type="date" id="trafficEnd"></label><button class="soft" id="applyTraffic">应用日期</button>' +
+    '<small role="alert" id="dateProblem"></small></div>' +
     '<div class="tiles">' +
     cards +
     "</div>" +
@@ -341,7 +390,7 @@ function trafficView() {
         (fallback.length ? " 有 " + fallback.length + " 天暂用页面合计。" : "") +
         (mismatch.length ? "有 " + mismatch.length + " 天页面明细与日趋势不一致，浏览量采用微信日趋势。" : "") +
         "</p>") +
-    "</article>" +
+    syncInfo(dates, series, sources) + "</article>" +
     (single ? rankPanel(scope) : pair(rankPanel("web"), rankPanel("mini"))) +
     section(
       "按日明细",
@@ -352,7 +401,38 @@ function trafficView() {
       dateTitle,
     );
   tabs("platformTabs", { all: "双端概览", web: "网站", mini: "微信小程序" }, scope, switchScope);
-  tabs("trafficDays", { 7: "近 7 天", 30: "近 30 天" }, days, (v) => (days = +v));
+  tabs("trafficDays", { 7: "近 7 天", 30: "近 30 天" }, trafficMode === "custom" ? "" : days, (v) => {
+    days = +v;
+    if (trafficMode === "custom") trafficMode = "today";
+  });
+  $("trafficMode").value = trafficMode;
+  $("customTraffic").hidden = trafficMode !== "custom";
+  for (const [id, value] of [["trafficStart", dates[0]], ["trafficEnd", last]]) {
+    const field = $(id);
+    field.min = shift(dayNow(), -29);
+    field.max = dayNow();
+    field.value = value < field.min ? field.min : value;
+  }
+  $("trafficMode").onchange = (e) => {
+    if (e.target.value === "custom") {
+      $("customTraffic").hidden = false;
+      $("trafficStart").focus();
+    } else {
+      trafficMode = e.target.value;
+      render();
+    }
+  };
+  $("applyTraffic").onclick = () => {
+    const range = [$("trafficStart").value, $("trafficEnd").value];
+    if (!customDates(...range, dayNow())) {
+      $("dateProblem").textContent = "请选择最近 30 天内的日期，开始日不能晚于结束日。";
+      return;
+    }
+    trafficMode = "custom";
+    customRange = range;
+    render();
+    $("applyTraffic").focus({ preventScroll: true });
+  };
   $("pageFilter").replaceChildren(new Option("全部页面", ""), ...names.map((k) => new Option(k, k)));
   $("pageFilter").value = filter;
   $("pageFilter").onchange = (e) => {
@@ -397,7 +477,7 @@ function trafficView() {
         )
         .join("");
     tip.hidden = false;
-    const at = (grid.clientWidth * i) / (points.length - 1),
+    const at = points.length === 1 ? grid.clientWidth / 2 : (grid.clientWidth * i) / (points.length - 1),
       w = tip.offsetWidth;
     const left = at < grid.clientWidth / 2 ? at + 16 : at - w - 16;
     tip.style.left = Math.min(grid.clientWidth - w, Math.max(0, left)) + "px";

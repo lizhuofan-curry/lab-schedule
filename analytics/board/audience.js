@@ -319,12 +319,12 @@ function enhance() {
     wx = miniExtra();
   const range = aligned(),
     daysLabel = md(range.dates[0]) + " – " + md(range.end);
-  if (page === "all") {
+  if (page === "all" && trafficMode === "today") {
     if (scope === "all")
       fold(
         box,
         "compare",
-        "双端趋势与环比 · " + range.common.length + "/" + days + " 天可比",
+        "完整日趋势与环比 · " + range.common.length + "/" + days + " 天可比 · " + daysLabel,
         () =>
           section(
             "浏览量对比",
@@ -333,13 +333,13 @@ function enhance() {
             daysLabel,
           ) + section("浏览量变化", growth(range)),
       );
-    fold(box, "sources", "访问来源", () =>
+    fold(box, "sources", "访问来源 · 近 " + days + " 个完整日", () =>
       pair(
         section("网站来源", dimensions("source"), "按每次访问的首个页面来源归类。"),
         section("小程序来源", wxSources(), "微信返回的访问场景分布。"),
       ),
     );
-    if (scope !== "mini") fold(box, "device", "网站访问深度与设备", audience);
+    if (scope !== "mini") fold(box, "device", "网站访问深度与设备 · 近 " + days + " 个完整日", audience);
   }
   if (page === "people") fold(box, "wx", "小程序增长、使用与留存", wxGrowth);
   if (page === "features") {

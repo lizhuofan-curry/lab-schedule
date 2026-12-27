@@ -148,6 +148,13 @@
       "when": 1798934400001,
       "tag": "0020_assistant_model_calls",
       "breakpoints": true
+    },
+    {
+      "idx": 21,
+      "version": "7",
+      "when": 1798934400002,
+      "tag": "0021_assistant_token_breakdown",
+      "breakpoints": true
     }
   ]
 }

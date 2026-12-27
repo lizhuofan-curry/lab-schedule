@@ -1,6 +1,7 @@
 # Import inside your HTTPS analytics site. Only the login document is public.
 redir /board /board/ 308
 handle_path /board/* {
+	vars board_request 1
 	header {
 		Cache-Control "private, no-store"
 		Content-Security-Policy "default-src 'none'; script-src '{$BOARD_CSP}'; img-src data:; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
@@ -24,4 +25,15 @@ handle_path /board/* {
 	handle {
 		respond 404
 	}
+}
+
+# Basic Auth failures skip the normal response handlers. The board uses
+# its own sign-in form, including when the optional device login is added.
+handle_errors 401 {
+	@boardDenied vars board_request 1
+	header @boardDenied {
+		-WWW-Authenticate
+		Cache-Control "private, no-store"
+	}
+	respond 401
 }

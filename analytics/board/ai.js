@@ -2,7 +2,55 @@ let audit = null,
   auditError = false,
   loading = false,
   ticket = 0;
-const filters = { member: "", purpose: "", result: "", offset: 0 };
+const filters = { member: "", model: "", purpose: "", result: "", offset: 0 };
+const tokenValue = (v) => Number.isSafeInteger(v) && v >= 0;
+const validRate = (v) => Number.isFinite(v) && v >= 0 && v <= 100000;
+
+// Rates are yuan per million. Old ten-column rows have no input/output split.
+function estimateCall(row, prices) {
+  const model = row[3], [total, input, output, cached] = row.slice(9);
+  if (!tokenValue(total) || !prices || !Object.hasOwn(prices, model)) return null;
+  const rate = prices[model];
+  if (!rate || typeof rate !== "object") return null;
+  if (validRate(rate.yuan_per_million_total)) return total * rate.yuan_per_million_total / 1e6;
+  if (!validRate(rate.input) || !validRate(rate.output)) return null;
+  if (!tokenValue(input) || !tokenValue(output) || input + output !== total) return null;
+  let hit = 0;
+  if (Object.hasOwn(rate, "cached")) {
+    if (!validRate(rate.cached) || !tokenValue(cached) || cached > input) return null;
+    hit = cached;
+  }
+  return ((input - hit) * rate.input + hit * (rate.cached ?? 0) + output * rate.output) / 1e6;
+}
+function formatCost(value) {
+  if (!Number.isFinite(value)) return "—";
+  if (value > 0 && value < 0.0001) return "不足 0.0001 元";
+  return value.toFixed(4) + " 元";
+}
+function callBreakdown(list, amounts, column, field, title, label) {
+  const groups = new Map();
+  list.forEach((row, i) => {
+    const key = row[column];
+    if (!groups.has(key)) groups.set(key, { calls: 0, ok: 0, priced: 0, cost: 0 });
+    const group = groups.get(key);
+    group.calls++;
+    if (row[6] === "ok") group.ok++;
+    if (valid(amounts[i])) {
+      group.priced++;
+      group.cost += amounts[i];
+    }
+  });
+  if (!groups.size) return "";
+  const sorted = [...groups].sort((a, b) => b[1].calls - a[1].calls);
+  const items = sorted.map(([key, g]) =>
+    '<button type="button" data-group="' + field + '" data-value="' + escapeHTML(key) + '">' +
+      '<span>' + escapeHTML(label(key)) + '</span><span>' + num(g.calls) + ' 次 · 成功 ' + pct(g.ok, g.calls) +
+      '</span><span>可估算 ' + num(g.priced) + ' / ' + num(g.calls) +
+      '</span><b>' + formatCost(g.priced ? g.cost : null) + '</b></button>'
+  );
+  return '<details class="callGroups"><summary>' + title + ' · ' + num(groups.size) +
+    '</summary><div>' + items.join("") + '</div></details>';
+}
 const outcomes = {
   ok: "成功",
   fallback: "转站内查询",
@@ -19,7 +67,7 @@ function clearAudit() {
   audit = null;
   auditError = false;
   loading = false;
-  Object.assign(filters, { member: "", purpose: "", result: "", offset: 0 });
+  Object.assign(filters, { member: "", model: "", purpose: "", result: "", offset: 0 });
   $("extra").replaceChildren();
 }
 async function queryAI() {
@@ -42,11 +90,7 @@ async function queryAI() {
     if (seq !== ticket) return;
     audit = null;
     auditError = true;
-    if (["401", "403", "410"].includes(e.message)) {
-      clearAudit();
-      location.replace("/board/");
-      return;
-    }
+    if (accessDenied(e)) lockAfterDenial(e);
   } finally {
     if (page === "ai" && seq === ticket) {
       loading = false;
@@ -66,9 +110,12 @@ function aiView() {
     return;
   }
   const { members, calls, quota } = audit;
+  const models = [...new Set(calls.map((r) => r[3]))].sort();
   const end = dayNow(),
     start = shift(end, 1 - days);
   const names = new Map(members.map(([id, label]) => [String(id), String(label)]));
+  if (!names.has(filters.member)) filters.member = "";
+  if (!models.includes(filters.model)) filters.model = "";
   const dupes = new Set([...names.values()].filter((n, i, a) => a.indexOf(n) !== i));
   const label = (id) => {
     const n = names.get(String(id)) || "未知成员";
@@ -76,22 +123,30 @@ function aiView() {
   };
   const match = (id, d) => d >= start && d <= end && (!filters.member || String(id) === filters.member);
   const list = calls.filter(
-    ([id, d, , , type, , state]) =>
+    ([id, d, , model, type, , state]) =>
       match(id, d) &&
+      (!filters.model || model === filters.model) &&
       (!filters.purpose || type === filters.purpose) &&
       (!filters.result || state === filters.result),
   );
   const historical = quota.filter(([id, d]) => match(id, d));
   const total = list.length,
-    counted = list.filter((r) => valid(r[9]));
+    counted = list.filter((r) => tokenValue(r[9]));
   const times = list
     .map((r) => r[8])
     .filter(valid)
     .sort((a, b) => a - b);
   const allDays = new Set(list.map((r) => r[1]));
+  const successful = list.filter((r) => r[6] === "ok").length;
+  const amounts = list.map((r) => estimateCall(r, audit.pricing));
+  const priced = amounts.filter(valid);
+  const cost = formatCost(priced.length ? sums(priced) : null);
+  const incomplete = total - priced.length;
+  const breakdown = list.filter((r) => tokenValue(r[10]) && tokenValue(r[11]) && r[10] + r[11] === r[9]);
+  const subtotal = (col) => breakdown.length ? formatN(sums(breakdown.map((r) => r[col]))) : "—";
   const cards =
     metric("实际调用", total, new Set(list.map((r) => r[0])).size + " 位成员 · " + allDays.size + " 天", "ai") +
-    metric("成功", list.filter((r) => r[6] === "ok").length, "按模型结果统计", "chart") +
+    metric("成功", successful, "成功率 " + pct(successful, total), "chart") +
     metric(
       "总 Token",
       counted.length ? sums(counted.map((r) => r[9])) : null,
@@ -99,6 +154,15 @@ function aiView() {
       "mcp",
     ) +
     metric("P95 耗时", times[Math.ceil(times.length * 0.95) - 1], "单位为毫秒", "clock");
+  const feeCard =
+    '<article class="costSummary"><div class="costGrid"><div><h2>估算费用</h2><strong id="estimate">' + cost +
+    '</strong></div><div><span>可估算调用</span><b>' + priced.length + " / " + total +
+    '</b></div><div><span>输入 / 输出 Token</span><b>' + subtotal(10) + " / " + subtotal(11) +
+    '</b></div></div><p class="note">' +
+    (incomplete ? "有 " + incomplete + " 次缺少价格或用量分项，未计入费用。" : "") +
+    "输入与输出分项来自 " + breakdown.length + " 次调用。按当前配置单价估算，实际费用以服务商账单为准。</p>" +
+    callBreakdown(list, amounts, 0, "member", "按成员查看", label) +
+    callBreakdown(list, amounts, 3, "model", "按模型查看", (name) => name) + "</article>";
   const size = 15;
   filters.offset = Math.min(filters.offset, Math.max(0, Math.ceil(total / size) - 1));
   const from = filters.offset * size;
@@ -106,14 +170,18 @@ function aiView() {
     badge(outcomes[s] || "未知", s === "ok" ? "good" : s === "fallback" || s === "cancelled" ? "" : "warn");
   const detail = list
     .slice(from, from + size)
-    .map(([id, d, t, model, type, pro, state, http, elapsed, tokens]) => [
+    .map(([id, d, t, model, type, pro, state, http, elapsed, tokens, input, output, cached], i) => [
       "<time>" + escapeHTML(t.slice(5, 10)) + " " + escapeHTML(t.slice(11)) + "</time>",
       escapeHTML(label(id)),
       escapeHTML(model) + "<small>" + (pro ? "专业" : "快速") + "</small>",
       type === "selector" ? "智能选工具" : "通用问答",
       stateLabel(state) + (http != null ? "<small>HTTP " + escapeHTML(http) + "</small>" : ""),
       formatN(elapsed),
-      formatN(tokens),
+      formatN(tokens) +
+        (tokenValue(input) && tokenValue(output)
+          ? "<small>入 " + formatN(input) + " / 出 " + formatN(output) +
+            (tokenValue(cached) ? " · 缓存 " + formatN(cached) : "") + "</small>" : "") +
+        "<small>估算 " + formatCost(amounts[from + i]) + "</small>",
     ]);
   const foot =
     total > size
@@ -138,8 +206,8 @@ function aiView() {
       ? '<p class="delayed">记录同步延迟，显示最近一次成功的快照。</p>'
       : "") +
     '<div class="tiles">' +
-    cards +
-    '</div><article><div class="heading"><h2><span class="emoji" aria-hidden="true">🤖</span>调用明细</h2><div class="cluster"><select id="byMember" aria-label="成员"></select><select id="byPurpose" aria-label="用途"></select><select id="byOutcome" aria-label="结果"></select></div></div>' +
+    cards + "</div>" + feeCard +
+    '<article><div class="heading"><h2><span class="emoji" aria-hidden="true">🤖</span>调用明细</h2><div class="cluster"><select id="byMember" aria-label="成员"></select><select id="byModel" aria-label="模型"></select><select id="byPurpose" aria-label="用途"></select><select id="byOutcome" aria-label="结果"></select></div></div>' +
     (total
       ? '<div class="tableWrap aiTable">' +
         table(["请求时间", "成员", "模型", "用途", "结果", "耗时 / ms", "Token"], detail) +
@@ -165,20 +233,30 @@ function aiView() {
     };
   }
   choose("byMember", "member", [["", "全部成员"], ...[...names.keys()].map((k) => [k, label(k)])]);
+  choose("byModel", "model", [["", "全部模型"], ...models.map((name) => [name, name])]);
   choose("byPurpose", "purpose", [
     ["", "全部用途"],
     ["chat", "通用问答"],
     ["selector", "智能选工具"],
   ]);
   choose("byOutcome", "result", [["", "全部结果"], ...Object.entries(outcomes)]);
+  for (const button of $("extra").querySelectorAll(".callGroups button")) {
+    button.onclick = () => {
+      const member = button.dataset.group === "member";
+      filters[member ? "member" : "model"] = button.dataset.value;
+      filters.offset = 0;
+      render();
+      $(member ? "byMember" : "byModel").focus();
+    };
+  }
   if ($("backAI")) {
-    $("backAI").onclick = () => {
-      filters.offset--;
+    const changePage = (delta) => {
+      filters.offset += delta;
       render();
+      $("byMember").focus({ preventScroll: true });
+      $("byMember").closest("article").scrollIntoView({ block: "start" });
     };
-    $("nextAI").onclick = () => {
-      filters.offset++;
-      render();
-    };
+    $("backAI").onclick = () => changePage(-1);
+    $("nextAI").onclick = () => changePage(1);
   }
 }

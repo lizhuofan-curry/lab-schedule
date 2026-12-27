@@ -27,7 +27,12 @@ assert (
     out["kw"]["analysis"]["reports"]
     == {"01": [0, "trend", None], "02": [7, "trend", 6], "03": [5, "pages", 5]}
     and out["args"][2] == "03"
+    and out["kw"]["analysis"]["unverified"] == ["04"]
 )
+source["mini_snapshot"]({"01": {}}, {}, {"days": {}})
+assert out["args"][2] is None and out["kw"]["analysis"]["unverified"] == ["01"]
+source["mini_snapshot"]({str(i): {} for i in range(30)}, {}, {"days": {}})
+assert out["args"][2] is None and out["args"][3] is True
 assert (
     source["decoded"](
         "dailyvisittrend", {"list": [{"ref_date": "20261225", "visit_pv": 0}]}, "20261225"

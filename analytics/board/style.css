@@ -1454,6 +1454,20 @@ summary:focus-visible {
 #signin #enter {
   font-size: 15px;
 }
+#loginHint,
+#trustHint {
+  text-wrap: pretty;
+  display: block;
+  margin-top: 7px;
+  font-size: 12px;
+  line-height: 1.65;
+}
+#signin[aria-busy="true"] #problem {
+  color: var(--muted);
+}
+#problem {
+  margin-top: 5px;
+}
 input[type="checkbox"] {
   accent-color: var(--solid);
 }
@@ -1631,6 +1645,30 @@ h2 {
 .trafficTools {
   justify-content: space-between;
   margin-bottom: 18px;
+}
+#customTraffic {
+  margin: -4px 0 16px;
+  font-size: 13px;
+}
+#customTraffic input {
+  background: var(--surface);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 9px;
+  padding: 6px 8px;
+  min-width: 0;
+  max-width: 100%;
+  font: inherit;
+}
+#customTraffic .soft {
+  min-height: 34px;
+  color: var(--web);
+}
+#dateProblem {
+  color: var(--ink);
+}
+#syncHealth {
+  margin-top: 4px;
 }
 .tabs,
 #range,
@@ -1981,6 +2019,67 @@ td small {
   display: block;
   font-size: 11px;
 }
+.costGrid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  align-items: center;
+  gap: 16px;
+  overflow-wrap: anywhere;
+}
+.costGrid span {
+  color: var(--muted);
+  font-size: 13px;
+}
+.costGrid strong,
+.costGrid b {
+  display: block;
+  margin-top: 4px;
+  font-size: 18px;
+}
+.costGrid strong {
+  color: var(--web);
+  font-size: 23px;
+}
+.costSummary .note {
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+}
+.callGroups {
+  border-top: 1px solid var(--line);
+  margin-top: 10px;
+  padding-top: 10px;
+  font-size: 13px;
+}
+.callGroups > div {
+  max-height: 280px;
+  overflow: auto;
+  margin-top: 8px;
+}
+.callGroups button {
+  display: grid;
+  grid-template-columns: minmax(0, 1.6fr) 1fr 1fr 1fr;
+  width: 100%;
+  padding: 9px;
+  gap: 6px 12px;
+  align-items: center;
+  text-align: left;
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+  border-radius: 7px;
+}
+.callGroups button:hover,
+.callGroups button:focus-visible {
+  background: var(--tint);
+}
+.callGroups button span:first-child {
+  color: var(--navy);
+  font-weight: 550;
+}
+.callGroups button b {
+  color: var(--web);
+  text-align: right;
+}
 .aiTable table {
   min-width: 690px;
   table-layout: auto;
@@ -2322,6 +2421,32 @@ footer {
   }
 }
 @media (max-width: 800px) {
+  .callGroups button {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    font-size: 12px;
+    padding-inline: 3px;
+  }
+  .callGroups button span:nth-child(2) {
+    text-align: right;
+  }
+  .costGrid {
+    grid-template-columns: 1fr 1.4fr;
+    gap: 10px;
+  }
+  .costGrid > div:first-child {
+    grid-column: 1 / -1;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 5px;
+  }
+  .costGrid strong {
+    margin: 0;
+    font-size: 18px;
+  }
+  .costGrid b {
+    font-size: 15px;
+  }
   #extra .aiTable table,
   #extra .aiTable tbody {
     display: block;
@@ -2386,6 +2511,10 @@ footer {
   #extra .aiTable td:nth-child(7)::before {
     content: "Token ";
     color: var(--muted);
+  }
+  #extra .aiTable td:nth-child(7) small {
+    display: block;
+    margin-left: 0;
   }
 }
 #trafficView .pair {
