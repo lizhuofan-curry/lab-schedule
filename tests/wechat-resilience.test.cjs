@@ -295,3 +295,142 @@ test('弱网只读重试沿用原始请求体和剩余超时预算',async()=>{
   assert.deepEqual(sent[1].data,{studentIds:[1,2],week:3,weekday:4})
   assert.ok(sent[1].timeout>0 && sent[1].timeout<sent[0].timeout)
 })
+
+test('微信网络切换时只读搜索合并并重试一次，写请求不重试',async()=>{
+  let reads=0,writes=0
+  wx.request=req=>{
+    if(req.url.endsWith('/search')){
+      if(++reads===1)return req.fail({errMsg:'request:fail net::ERR_NETWORK_CHANGED'})
+      return ok(req,{messages:[]})
+    }
+    writes++
+    req.fail({errMsg:'request:fail net::ERR_CONNECTION_RESET'})
+  }
+  const a=api.searchInbox({keyword:'演示'})
+  assert.equal(a,api.searchInbox({keyword:'演示'}))
+  assert.deepEqual(await a,{messages:[]})
+  await assert.rejects(api.markRead([42]),/网络/)
+  assert.deepEqual([reads,writes],[2,1])
+})
+test('消息分页去重，游标不前进时保留原页，重试不跳页',async()=>{
+  const p=page('inbox/index')
+  const first=p.onLoad()
+  ok(calls.pop(),{messages:[{id:4},{id:4}],nextCursor:4,unread:3})
+  await first
+  const more=p.more()
+  ok(calls.pop(),{messages:[{id:3}],nextCursor:4,unread:3})
+  await more
+  assert.match(p.data.error,/重试/)
+  assert.deepEqual(p.data.items.map(m=>m.id),[4])
+  const again=p.retry()
+  const request=calls.pop()
+  assert.match(request.url,/before=4$/)
+  ok(request,{messages:[{id:4},{id:3},{id:3},{id:2}],nextCursor:null,unread:3})
+  await again
+  assert.deepEqual(p.data.items.map(m=>m.id),[4,3,2])
+  assert.equal(p.data.next,null)
+})
+test('清理或已读缺回执先重新拉取，不能再次写入，切号不展示旧消息',async()=>{
+  const p=page('inbox/index')
+  const first=p.onLoad()
+  ok(calls.pop(),{messages:[{id:3,title:'成员一'}],unread:1})
+  await first
+  const event={currentTarget:{dataset:{id:3}}}
+  const mark=p.mark(event)
+  ok(calls.pop(),{})
+  await mark
+  assert.equal(p.data.needsCheck,true)
+  assert.equal(p.data.unread,1)
+  await p.mark(event)
+  assert.equal(calls.length,0)
+  const retry=p.retry()
+  assert.equal(calls[0].method,'GET')
+  ok(calls.pop(),{messages:[{id:3,readAt:'now'}],unread:0})
+  await retry
+  assert.equal(p.data.needsCheck,false)
+  wx.showModal=o=>o.success({confirm:true})
+  const remove=p.clearRead()
+  await tick()
+  ok(calls.pop(),{deleted:0})
+  await remove
+  assert.equal(p.data.needsCheck,true)
+  wx.reLaunch=()=>{}
+  await login(2)
+  p.onShow()
+  assert.deepEqual(p.data.items,[])
+  assert.equal(p.rows.length,0)
+})
+test('按任务分组检索在同一页和翻页间均去重，退出清空关键词',async()=>{
+  const p=page('inbox/explore')
+  const first=p.onLoad({mode:'group'})
+  ok(calls.pop(),{messages:[{id:7,taskId:2},{id:6,taskId:2}],nextCursor:6})
+  await first
+  const more=p.more()
+  ok(calls.pop(),{messages:[{id:5,taskId:2},{id:3,taskId:1}],nextCursor:null})
+  await more
+  assert.deepEqual(p.data.rows.map(m=>m.taskId),[2,1])
+  p.search({detail:{value:'私有搜索'}})
+  wx.reLaunch=()=>{}
+  await login(2)
+  p.onShow()
+  assert.equal(p.data.keyword,'')
+  assert.deepEqual(p.data.rows,[])
+})
+test('切换账号后编辑器、详情、工作台与本地预览丢弃旧视图',async()=>{
+  const editor=page('tasks/editor')
+  const job=editor.onLoad({})
+  const req=calls.pop()
+  const detail=page('tasks/detail')
+  detail.onLoad({id:9})
+  detail.data.body='未发布'
+  detail.data.d={title:'旧任务'}
+  const bench=page('workbench/index')
+  bench.onLoad({})
+  bench.data.rows=[{id:7}]
+  const preview=page('tasks/preview')
+  preview.owner=api.viewer()
+  preview.data.text='临时正文'
+  let navigations=0
+  wx.reLaunch=()=>navigations++
+  await login(2)
+  ok(req,{members:[{id:1}],groups:[]})
+  await job
+  for(const p of [editor,detail,bench,preview])p.onShow()
+  assert.equal(navigations,4)
+  assert.deepEqual(editor.data.members,[])
+  assert.equal(editor.data.ready,false)
+  assert.equal(detail.data.d,null)
+  assert.equal(detail.data.body,'')
+  assert.equal(preview.data.text,'')
+  assert.deepEqual(bench.data.rows,[])
+  assert.equal(calls.length,0)
+})
+test('工作台的动态入口只接收当前身份的统计，游客不读取也不跳转',async()=>{
+  const p=page('tasks/list')
+  p.listOwner=api.viewer()
+  p.data.guest=false
+  const first=p.loadPriorities(p.listOwner)
+  ok(calls.pop(),{memberId:2,review:4})
+  await first
+  assert.deepEqual(p.data.priorities,[])
+  const next=p.loadPriorities(p.listOwner)
+  ok(calls.pop(),{memberId:1,due:2,review:1,todo:5})
+  await next
+  assert.deepEqual(p.data.priorities.map(o=>o.key),['due','review'])
+  const paths=[]
+  wx.navigateTo=o=>paths.push(o.url)
+  const event={currentTarget:{dataset:{key:'review'}}}
+  p.openPriority(event)
+  p.openPriority({currentTarget:{dataset:{key:'unknown'}}})
+  const req=api.enter(true)
+  calls.pop().success({statusCode:200,cookies:['bci_guest_access=1']})
+  await req
+  api.identify(null)
+  p.openPriority(event)
+  const refresh=p.refresh()
+  ok(calls.pop(),[])
+  await refresh
+  assert.equal(calls.length,0)
+  assert.deepEqual(paths,['/pages/workbench/index?section=review'])
+  assert.deepEqual(p.data.priorities,[])
+})

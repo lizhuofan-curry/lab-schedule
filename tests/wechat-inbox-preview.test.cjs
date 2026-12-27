@@ -29,7 +29,8 @@ beforeEach(()=>{
   global.wx={env:{USER_DATA_PATH:'local'},stopPullDownRefresh(){},pageScrollTo(){},
     request(o){
       requests.push(o)
-      const data=o.method==='GET'?{messages:o.url.includes('?')?[message(1)]:[message(3),message(2)],nextCursor:o.url.includes('?')?null:2,unread:2}:{}
+      const data=o.method==='GET'?{messages:o.url.includes('?')?[message(1)]:[message(3),message(2)],nextCursor:o.url.includes('?')?null:2,unread:2}:
+        o.method==='DELETE'?{deleted:o.data.ids.length}:{read:true}
       o.success({statusCode:200,data:{data}})
     },
     showModal(o){o.success({confirm:approve})},

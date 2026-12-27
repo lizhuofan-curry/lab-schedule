@@ -8,13 +8,19 @@ Page({
     this.owner=api.viewer()
     this.rows=[]
     if(!this.owner || this.owner.guest) return wx.reLaunch({url:'/pages/index/index'})
-    return this.run(()=>this.load())
+    return this.run(()=>this.load(),'refresh')
+  },
+  onShow(){
+    if(this.active())return
+    this.rows=this.filtered=[]
+    this.setData({items:[],unread:0,batch:0,next:null,readCount:0,hasLocal:false,error:''})
+    if(this.owner && !this.owner.guest)wx.reLaunch({url:'/pages/index/index'})
   },
   onUnload(){ this.closed=true },
   active(){ return !this.closed && this.owner && !this.owner.guest && this.owner===api.viewer() },
   onPullDownRefresh(){ return this.refresh() },
   async run(fn,mode="write"){
-    if(!this.active() || this.data.busy) return
+    if(!this.active() || this.data.busy || (this.data.needsCheck && mode!=='refresh')) return
     this.setData({busy:true,error:''})
     try{ await fn() }
     catch(e){
@@ -26,8 +32,8 @@ Page({
       this.retryMore=mode==='more'
       const error=this.retryMore?'更早消息加载失败，点此重试':
         mode==='refresh' && this.rows.length?'刷新失败，保留上次消息，点此重试':
-        this.rows.length?'操作未确认，请下拉刷新后重试':'消息加载失败，点此重试'
-      this.setData({error})
+        this.rows.length?'操作结果未确认，请先刷新核对':'消息加载失败，点此重试'
+      this.setData({error,needsCheck:mode==='write' || !!this.data.needsCheck})
     }finally{
       if(this.active()) this.setData({busy:false})
       wx.stopPullDownRefresh()
@@ -59,6 +65,7 @@ Page({
     wx.navigateTo({url:'/pages/inbox/explore?mode='+mode+'&unread='+(this.data.onlyUnread?1:0)})
   },
   toggle(){
+    if(!this.active() || this.data.busy)return
     this.limit=chunk
     this.setData({onlyUnread:!this.data.onlyUnread})
     this.updateRows()
@@ -70,18 +77,17 @@ Page({
     this.owner.unread=unread
   },
   async load(before,force=false){
-    const result=await (before ? api.inbox(before) : feed.firstPage(this.owner,force))
+    const result=before?feed.page(await api.inbox(before),before,this.rows):await feed.firstPage(this.owner,force)
     if(!this.active()) return
     const rows=before ? this.rows.slice() : []
-    const seen=new Set(rows.map(m=>m.id))
     for(const m of result.messages){
-      if(!seen.has(m.id)) rows.push({id:m.id,taskId:m.taskId,roundId:m.roundId,readAt:m.readAt,
+      rows.push({id:m.id,taskId:m.taskId,roundId:m.roundId,readAt:m.readAt,
         assignment:m.assignment,title:m.title,message:m.message,publisher:m.publisher,time:date(m.createdAt)})
     }
     this.rows=rows
     this.count(result.unread)
     this.limit=before ? this.data.items.length+chunk : chunk
-    this.updateRows({next:result.nextCursor || null,unread:result.unread},!!before)
+    this.updateRows({next:result.nextCursor,unread:result.unread,needsCheck:false},!!before)
   },
   retry(){ return this.retryMore ? this.more() : this.refresh() },
   refresh(){ return this.run(()=>this.load(null,true),'refresh') },
@@ -101,7 +107,8 @@ Page({
       if(!id && !await confirm('标为已读','将已加载的 '+ids.length+' 条未读消息标为已读。')) return
       if(!this.active()) return
       feed.invalidate(this.owner)
-      await api.markRead(ids)
+      const receipt=await api.markRead(ids)
+      if(receipt?.read!==true)throw Error('未收到已读回执')
       if(!this.active()) return
       const read=new Set(ids)
       this.rows=this.rows.map(m=>read.has(m.id)?{...m,readAt:true}:m)
@@ -123,12 +130,13 @@ Page({
   },
   clearRead(){
     return this.run(async()=>{
-      const ids=this.rows.filter(m=>m.readAt).map(m=>m.id)
+      const ids=this.rows.filter(m=>m.readAt).slice(0,10000).map(m=>m.id)
       if(!ids.length || this.data.onlyUnread) return
-      if(!await confirm('清理已读消息','仅删除已加载的 '+ids.length+' 条已读消息，网页端也会同步删除。不可恢复。任务、成果和附件保留。')) return
+      if(!await confirm('清理已读消息','仅删除已加载的前 '+ids.length+' 条已读消息，网页端也会同步删除。不可恢复。任务、成果和附件保留。')) return
       if(!this.active()) return
       feed.invalidate(this.owner)
-      await api.clearRead(ids)
+      const receipt=await api.clearRead(ids)
+      if(receipt?.deleted!==ids.length)throw Error('消息列表已变化')
       if(!this.active()) return
       const removed=new Set(ids)
       this.rows=this.rows.filter(m=>!removed.has(m.id))

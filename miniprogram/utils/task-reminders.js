@@ -26,7 +26,7 @@ const methods={
   async loadShortcuts(kinds){
     const owner=this.reminderOwner=api.viewer()
     const stamp=this.shortcutStamp=(this.shortcutStamp||0)+1
-    this.setData({shortcuts:[]})
+    this.setData({shortcuts:[],checkReminder:false})
     if(!owner || owner.guest || !kinds.length || typeof wx.requestSubscribeMessage!=='function') return
     try {
       const {options,bind}=await api.reminders()
@@ -45,15 +45,20 @@ const methods={
     try {
       const result=await subscribe([item],valid)
       if(!valid()) return
-      if(result.saved.length){
+      if(result.failed)this.setData({shortcuts:[],checkReminder:true})
+      else if(result.saved.length){
         this.setData({shortcuts:this.data.shortcuts.filter(o=>o.kind!==item.kind)})
       }
       feedback(result,1)
     } catch (_) {
-      if(valid()) wx.showToast({title:'可在「我的」检查微信提醒',icon:'none'})
+      if(valid())this.setData({shortcuts:[],checkReminder:true})
     } finally {
-      if(!this.unloaded) this.setData({quickBusy:''})
+      if(valid())this.setData({quickBusy:''})
     }
+  },
+  checkReminderState(){
+    if(!this.unloaded && this.reminderOwner===api.viewer() && this.data.checkReminder)
+      wx.navigateTo({url:'/pages/reminders/index'})
   }
 }
 module.exports={suggestions,methods}

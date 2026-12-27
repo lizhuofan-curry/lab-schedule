@@ -16,16 +16,18 @@ Page({
     this.setData({busy:true, error:''})
     try { await action() }
     catch (err) {
-      this.setData({error:err.message || '加载失败，请重试'})
+      if(!this.unloaded && !err.stale)this.setData({error:err.message || '加载失败，请重试'})
     } finally {
-      this.setData({busy:false})
-      wx.stopPullDownRefresh()
+      if(!this.unloaded){
+        this.setData({busy:false})
+        wx.stopPullDownRefresh()
+      }
     }
   },
   typeUsername(e) { this.username = e.detail.value },
   typePassword(e) { this.password = e.detail.value },
   clearCredentials() { this.username = this.password = '' },
-  onUnload() { this.clearCredentials() },
+  onUnload() { this.unloaded=true;this.clearCredentials() },
   login() {
     this.enter(false, (this.username || '').trim(), this.password)
   },
@@ -39,8 +41,10 @@ Page({
       else await api.enter(guest, username, password)
       const stamp=api.generation()
       try {
+        if(this.unloaded)throw Error('登录已中断')
         const members = await api.members()
         if(stamp!==api.generation())return
+        if(this.unloaded)throw Error('登录已中断')
         const member = guest ? 0 : members.findIndex(m => quick ? m.id === studentId : m.studentNo && m.studentNo.toLowerCase() === username.toLowerCase())
         if (!members.length || member < 0) throw new Error('找不到可用成员，请联系管理员')
         const self = guest ? -1 : member

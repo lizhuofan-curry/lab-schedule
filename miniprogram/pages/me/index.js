@@ -15,14 +15,22 @@ Page({
     }
     markTab(this)
     if (!user) return wx.reLaunch({url:'/pages/index/index'})
-    this.setData({guest:user.guest,name:user.name,canRemind:false})
+    this.setData({guest:user.guest,name:user.name,canRemind:false,reminderError:false})
     if(!user.guest) overview.showOverview.call(this,user)
-    if(user.guest || typeof wx.requestSubscribeMessage !== 'function') return
+    return this.checkReminders()
+  },
+  checkReminders(){
+    const user=this.profileOwner
+    if(!user || user!==api.viewer() || user.guest || typeof wx.requestSubscribeMessage !== 'function')return
     const stamp=this.settingsStamp=(this.settingsStamp || 0)+1
+    this.setData({reminderError:false,checkingReminders:true})
     return api.reminders().then(result=>{
       if(user===api.viewer() && stamp===this.settingsStamp)
-        this.setData({canRemind:!!(result.bind || result.options.length)})
-    }).catch(()=>{})
+        this.setData({canRemind:!!(result.bind || result.options.length),checkingReminders:false})
+    }).catch(()=>{
+      if(user===api.viewer() && stamp===this.settingsStamp)
+        this.setData({canRemind:false,reminderError:true,checkingReminders:false})
+    })
   },
   showReminders(){
     if(this.data.canRemind && !this.data.guest) wx.navigateTo({url:'/pages/reminders/index'})
@@ -30,8 +38,8 @@ Page({
   showInbox(){
     if(!this.data.guest) wx.navigateTo({url:'/pages/inbox/index',fail:()=>wx.showToast({title:'消息中心打开失败，请重试',icon:'none'})})
   },
-  onHide(){ overview.forgetOverview.call(this); this.closePanel() },
-  onUnload:overview.forgetOverview,
+  onHide(){ this.settingsStamp=(this.settingsStamp||0)+1; overview.forgetOverview.call(this); this.closePanel() },
+  onUnload(){this.settingsStamp=(this.settingsStamp||0)+1;this.secret='';overview.forgetOverview.call(this)},
   workbench(e){
     const user=api.viewer()
     if(!user || user.guest) return
@@ -84,9 +92,6 @@ Page({
       }else this.setData({bound:result.bound,notice:remove?'已解绑，仍可使用学号登录':'绑定成功，下次可用微信快捷登录'})
     }catch(e){if(user===api.viewer())this.handleFailure(e)}
     finally{if(user===api.viewer())this.setData({busy:false})}
-  },
-  open(e){
-    wx.switchTab({url:e.currentTarget.dataset.url})
   },
   async logout(){
     if(this.data.busy) return

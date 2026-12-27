@@ -46,6 +46,11 @@
       <view class="{{scope==='all'?'on':''}}" data-scope="all" bindtap="scope">全部历史</view>
     </view>
     <view class="hint">{{scope==='all'?'仅本人可查看全部历史':'进行中、暂停及最近 7 天完成的记录'}} · 按更新时间排序</view>
+    <view class="distribution" wx:if="{{progress.length && !busy && !error}}">
+      <view class="line"><text>本页工作分布</text><text class="muted">共 {{items.length}} 条</text></view>
+      <view class="segments"><view wx:for="{{progress}}" wx:key="key" class="segment-{{item.key}}" style="width:{{item.share}}%"></view></view>
+      <view class="legend"><view wx:for="{{progress}}" wx:key="key"><view class="swatch segment-{{item.key}}"></view>{{item.label}} {{item.count}}</view></view>
+    </view>
     <view class="card" wx:for="{{items}}" wx:key="id" bindtap="open" data-id="{{item.id}}">
       <view class="line"><text class="tag {{item.status}}">{{item.label}}</text><text class="muted">{{item.time}} {{item.status==='completed'?'完成':'更新'}}</text></view>
       <view class="sub">{{item.title}}</view>

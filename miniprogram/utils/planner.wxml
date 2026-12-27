@@ -35,6 +35,7 @@
   <view wx:if="{{busy}}" class="empty">正在同步…</view>
   <view wx:elif="{{error}}" class="error" bindtap="refresh">{{error}} · 点击重试</view>
   <block wx:elif="{{tab === 0}}">
+    <include src="./context-cards.wxml"/>
     <view class="summary">{{days[selected].date}}<text>当天 {{lessons.length}} 次课 · 本周 {{weekLessons}} 次课</text></view>
     <view wx:for="{{lessons}}" wx:key="id" class="lesson {{item.current?'inClass':''}}">
       <view class="time">{{item.time}}<view>{{item.end}}</view></view>
@@ -43,7 +44,7 @@
         <view>{{item.period}} · {{item.room}}</view>
       </view>
     </view>
-    <view wx:if="{{!lessons.length}}" class="empty">当天没有排课<view>左右滑动可切换日期</view></view>
+    <view wx:if="{{!lessons.length && !focus}}" class="empty">当天没有排课<view>左右滑动可切换日期</view></view>
   </block>
   <block wx:else>
     <view class="freeTools">
@@ -64,6 +65,7 @@
         <view class="muted">每天取最长一段，按净空闲时长排序</view>
       </block>
     </view>
+    <include src="./context-cards.wxml"/>
     <view class="summary">{{days[selected].date}}<text>{{ranges.length}} 个时段{{ranges.length?' · 长按复制':''}}</text></view>
     <view wx:for="{{ranges}}" wx:key="startPeriod" class="lesson" catchlongpress="holdSlot" data-slot="{{index}}">
       <view class="info teal">

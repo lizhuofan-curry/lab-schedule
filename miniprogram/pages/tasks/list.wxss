@@ -17,3 +17,11 @@ input{background:white;border:0;border-radius:24rpx;margin:20rpx 0}
 .page>.line:first-child{margin-bottom:12rpx}
 .card .line{flex-wrap:wrap}
 .month .cell{font-variant-numeric:tabular-nums}
+.priorities{display:flex;gap:18rpx;margin:30rpx 0}
+.priority{min-width:0;flex:1;border-radius:26rpx;background:#284eab;color:white;padding:22rpx 26rpx;font-size:27rpx;font-weight:600}
+.priority-due{background:#fff0db;color:#8c4211}
+.priority-review{background:#d7f4eb;color:#07574e}
+.priority .number{margin:12rpx 0 4rpx;font-size:56rpx;line-height:1.2;letter-spacing:-1rpx;font-variant-numeric:tabular-nums}
+.priority .number text,.priority .context{font-weight:400;letter-spacing:0;font-size:24rpx}
+.priority .number text{margin-left:10rpx}
+.priority:active{opacity:.82}

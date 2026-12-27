@@ -1,4 +1,5 @@
 const api=require('../../utils/api')
+const feed=require('../../utils/inbox-feed')
 const {date}=require('../../utils/tasks')
 const labels={all:'全部',assignment:'指派',submission:'提交',review:'验收',other:'其他'}
 Page({
@@ -11,6 +12,12 @@ Page({
     return this.refresh()
   },
   active(){return !this.closed && this.owner && !this.owner.guest && this.owner===api.viewer()},
+  onShow(){
+    if(this.active())return
+    clearTimeout(this.timer)
+    this.setData({keyword:'',rows:[],next:null,taskId:0,taskTitle:'',error:''})
+    if(this.owner && !this.owner.guest)wx.reLaunch({url:'/pages/index/index'})
+  },
   onUnload(){this.closed=true;clearTimeout(this.timer)},
   onPullDownRefresh(){return this.refresh()},
   refresh(){clearTimeout(this.timer);return this.load(false)},
@@ -53,13 +60,12 @@ Page({
     if(append)query.before=next
     this.setData({busy:true,error:'',...(append?{}:{rows:[],next:null})})
     try{
-      const result=await api.searchInbox(query)
+      const reply=await api.searchInbox(query)
       if(!valid())return
+      const result=feed.page(reply,query.before,this.data.rows,query.grouped,true)
       const patch={next:result.nextCursor}
       let offset=this.data.rows.length
-      const known=new Set(this.data.rows.map(r=>query.grouped?r.taskId:r.id))
       for(const row of result.messages){
-        if(known.has(query.grouped?row.taskId:row.id))continue
         patch['rows['+offset+']']={...row,time:date(row.createdAt),label:labels[row.category]||''}
         offset++
       }

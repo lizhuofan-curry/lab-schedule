@@ -16,6 +16,7 @@ Page({
       if(options.id){
         this.id=Number(options.id)
         const t=await api.task(this.id)
+        if(this.unloaded || this.taskOwner!==api.viewer())return
         if(t.publisherId!==api.viewer().id || t.status!=='active') throw new Error('仅发布者可编辑进行中的任务')
         const r=t.rounds.find(r=>r.number===t.currentRound)
         const due=date(r.deadline)
@@ -24,6 +25,7 @@ Page({
           this.original=t.members.filter(m=>m.roundId===r.id && m.active)
           const direct=r.kind==='announcement'?this.original.map(m=>m.studentId):r.directIds
           const {members,groups}=await api.options()
+          if(this.unloaded || this.taskOwner!==api.viewer())return
           if(direct.some(id=>!members.some(m=>m.id===id)) || r.groupIds.some(id=>!groups.some(g=>g.id===id))
              || r.personalAssignments.some(a=>!direct.includes(a.studentId)))
             throw new Error('名单中有不可选成员或小组，请在网页版核对')
@@ -40,12 +42,14 @@ Page({
           existing:r.fileIds.map(id=>t.files.find(f=>f.id===id)||{id,name:'原附件'})})
       } else {
         const {members,groups}=await api.options()
+        if(this.unloaded || this.taskOwner!==api.viewer())return
         this.setData({members:members.map(m=>({...m,name:m.name+(m.studentNoSuffix?' · '+m.studentNoSuffix:'')})),groups})
       }
       this.setData({ready:true})
     })
   },
-  retryLoad(){if(!this.data.ready)return this.onLoad(this.loadOptions)},
+  onShow(){this.checkTaskOwner()},
+  retryLoad(){if(!this.data.ready && this.checkTaskOwner())return this.onLoad(this.loadOptions)},
   input(e){
     if(this.data.busy || this.data.blocked)return
     this.setData({[e.currentTarget.dataset.field]:e.detail.value})
@@ -98,7 +102,7 @@ Page({
           const removed=this.original.filter(m=>!selected.has(m.studentId))
           if(removed.length && !await confirm('确认移出 '+removed.length+' 人',removed.map(m=>m.name).join('、')+' 将失去本轮执行权限，原成果保留为历史。')) return
           const result=await confirm('保存执行名单',title+'\n'+summary+'。变更会同步到网页版并通知相关成员。')
-          if(!result) return
+          if(!result || this.unloaded || this.taskOwner!==api.viewer())return
           await save(this,this.id,{action:'targets',expectedRevision:this.revision,directIds:body.directIds,
             groupIds:body.groupIds,personalAssignments:body.personalAssignments,capacity})
           if(this.unloaded || this.taskOwner!==api.viewer())return
@@ -110,6 +114,7 @@ Page({
         summary+=' · '+(v.shared?'共同交付':'分别交付')
       }
       if(!await confirm(v.editing?'保存修改':'发布任务',title+'\n'+summary+'\n'+(due||'无截止时间')+' · 新附件 '+v.uploads.length+' 个')) return
+      if(this.unloaded || this.taskOwner!==api.viewer())return
       const viewer=api.viewer()
       body.fileIds.push(...await upload(v.uploads,this))
       if(this.unloaded || viewer!==api.viewer()) return

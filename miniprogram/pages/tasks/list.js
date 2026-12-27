@@ -3,12 +3,14 @@ const taskReminders=require('../../utils/task-reminders')
 const markTab = require('../../utils/mark-tab')
 const api = require('../../utils/api')
 const {run,row} = require('../../utils/tasks')
+const {taskCards}=require('../../utils/context-cards')
 Page({
   ...taskReminders.methods,
   ...taskCalendar.methods,
   data:{calendar:false,day:'',lessons:[],shortcuts:[],quickBusy:'',busy:false,guest:true,error:'',items:[],filter:0,query:''},
   run,
   onShow(){
+    this.hidden=false
     markTab(this)
     if(this.listOwner!==api.viewer()){
       this.listOwner=api.viewer()
@@ -17,7 +19,7 @@ Page({
       this.searchIndex=null
       this.termRequest=this.termOwner=this.weekCache=this.reminderOwner=null
       this.calendarStamp=(this.calendarStamp||0)+1
-      this.setData({days:[],prefix:'',courseState:'',busy:false,quickBusy:'',error:''})
+      this.setData({days:[],prefix:'',courseState:'',busy:false,quickBusy:'',checkReminder:false,error:''})
       this.setData({calendar:false,guest:true,filter:0,query:'',day:'',items:[],matched:0,hasMore:false,lessons:[],shortcuts:[]})
     }
     this.refresh()
@@ -28,7 +30,7 @@ Page({
       wx.navigateTo({url,fail:()=>wx.showToast({title:'请从任务列表查看',icon:'none'})})
     }
   },
-  onHide(){clearTimeout(this.searchTimer);this.calendarStamp=(this.calendarStamp||0)+1},
+  onHide(){this.hidden=true;clearTimeout(this.searchTimer);this.calendarStamp=(this.calendarStamp||0)+1;this.priorityJob=null},
   onUnload(){clearTimeout(this.searchTimer);this.unloaded=true},
   onPullDownRefresh(){ this.refresh() },
   refresh(){
@@ -37,6 +39,8 @@ Page({
       const {guest}=owner
       this.termRequest=null
       this.weekCache=null
+      this.priorityJob=null
+      this.setData({priorities:[]})
       if(this.data.calendar)this.loadCourses()
       const rows=await api.tasks()
       if(this.unloaded || owner!==api.viewer())return
@@ -44,8 +48,24 @@ Page({
       this.searchIndex=null
       this.setData({guest})
       this.filter()
+      if(!guest)this.loadPriorities(owner)
       this.loadShortcuts(['assignment'])
     })
+  },
+  async loadPriorities(owner){
+    if(!owner || owner!==api.viewer() || owner.guest || this.hidden || this.unloaded)return
+    const job=this.priorityJob={}
+    try{
+      const summary=await api.workbench()
+      if(!this.unloaded && job===this.priorityJob && owner===api.viewer() && !owner.guest)
+        this.setData({priorities:taskCards(summary,owner.id)})
+    }catch(_){ /* An optional summary must never block the task list. */ }
+  },
+  openPriority(e){
+    const key=e.currentTarget.dataset.key
+    if(this.listOwner!==api.viewer() || this.data.guest || this.data.busy ||
+      !this.data.priorities?.some(card=>card.key===key))return
+    wx.navigateTo({url:'/pages/workbench/index?section='+key})
   },
   filter(){
     clearTimeout(this.searchTimer)
