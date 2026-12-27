@@ -83,7 +83,7 @@ test('微信快捷登录后以本账号会话查询，回复含卡片、额度�
   assert.equal(ask.url,'https://schedule.henubci.cn/api/assistant')
   assert.equal(ask.method,'POST')
   assert.deepEqual(ask.data,body)
-  assert.equal(ask.header['X-HenuBCI-Assistant-Mode'],'read-only')
+  assert.equal(ask.header['X-HenuBCI-Assistant-Mode'],'task-confirm-v1')
   assert.equal(ask.header['Content-Type'],'application/json')
   assert.equal(ask.header.Origin,'https://schedule.henubci.cn')
   assert.equal(ask.dataType,'text')
@@ -100,6 +100,23 @@ test('微信快捷登录后以本账号会话查询，回复含卡片、额度�
   assert.ok(requests.slice(2).every(req=>req.method === 'GET'))
   await assert.rejects(api.assistantChat('../actions/1/confirm'))
   assert.equal(requests.length,4)
+})
+
+test('小程序任务草稿只在本人点击确认或取消后更新状态', async t => {
+  const {p} = pageFor(t)
+  const card = id => ({kind:'action_draft',title:'布置任务',status:'pending',draftId:id,
+    fields:[{label:'执行人',value:'交付同学'}]})
+  p.records = [{q:'布置任务',model:false,status:'ok',reply:{text:'',card:card(31)}}]
+  p.setData(p.latest())
+  t.mock.method(api,'assistantActionConfirm',async id=>({card:{...card(id),status:'confirmed'}}))
+  await p.confirmDraft(event({index:0}))
+  assert.equal(p.records[0].reply.card.status,'confirmed')
+  assert.equal(p.data.turns[0].actionPending,false)
+  p.records.push({q:'再布置任务',model:false,status:'ok',reply:{text:'',card:card(32)}})
+  t.mock.method(api,'assistantActionCancel',async id=>({card:{...card(id),status:'cancelled'}}))
+  await p.cancelDraft(event({index:1}))
+  assert.equal(p.records[1].reply.card.status,'cancelled')
+  assert.equal(p.data.turns.at(-1).actionPending,false)
 })
 
 test('模型未配置、限流、登录失效与代理故障不自动重试，保留可处理的原因', async () => {

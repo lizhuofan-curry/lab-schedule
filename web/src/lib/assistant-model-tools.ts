@@ -5,7 +5,7 @@ import { providerUsage, type modelConfig, type TokenMeter } from "./assistant-mo
 // Use one policy for quota reservation and dispatch. Clarifications about
 // write recipients and rejected actions must stay on the site.
 export function maySelectReadTool(kind: string, question = "") {
-  if (["write", "clarify", "connect", "graph"].includes(kind)) return false;
+  if (["delivery", "write", "clarify", "connect", "graph"].includes(kind)) return false;
   // Unlike local parsing, inspect the whole outgoing prompt, including titles
   // and text after a colon. A question about a write can be answered locally.
   const whole = question.replace(/[「」『』“”"《》：:\s]/gu, "");

@@ -6,6 +6,7 @@ import {
   type AssistantReply,
 } from "../../lib/assistant-card-types.ts";
 import { applyReceipt } from "../../lib/assistant-receipt.ts";
+import type { TaskForm } from "../../lib/assistant-model.ts";
 
 export type AssistantUsage = {
   calls: number;
@@ -327,6 +328,7 @@ export async function streamAnswer(
     history: ReturnType<typeof historyFor>;
     conversationId?: number;
     ephemeral?: boolean;
+    taskForm?: TaskForm;
   },
   signal: AbortSignal,
   update: (reply: Turn["reply"]) => void,

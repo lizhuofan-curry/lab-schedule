@@ -50,6 +50,8 @@ import {
 } from "./chat-client";
 import { ChatHistory } from "./chat-history";
 import { ChatTurn } from "./chat-turn";
+import { TaskComposer } from "./task-composer";
+import type { TaskForm } from "@/lib/assistant-model";
 import s from "./assistant.module.css";
 
 const tools = [
@@ -125,6 +127,7 @@ export default function Assistant({
     [sidebar, setSidebar] = useState(""),
     [showScrollDown, setShowScrollDown] = useState(false),
     [notice, setNotice] = useState("");
+  const [taskComposerOpen, setTaskComposerOpen] = useState(false);
 
   const input = useRef<HTMLTextAreaElement>(null),
     scroll = useRef<HTMLDivElement>(null),
@@ -406,6 +409,7 @@ export default function Assistant({
     retry = false,
     baseTurns?: Turn[],
     fromTool = false,
+    taskForm?: TaskForm,
   ) {
     const question = value.trim();
     if (!question || controller.current || busy || (external && !modelEnabled))
@@ -445,6 +449,7 @@ export default function Assistant({
             smart: !external && smart && !retry && !fromTool,
             history: historyFor(previous, external),
             ephemeral: true,
+            taskForm,
           },
           request.signal,
           (part) => {
@@ -507,6 +512,7 @@ export default function Assistant({
           history: historyFor(previous, external),
           conversationId: requestConversationId,
           ephemeral: false,
+          taskForm,
         },
         request.signal,
         (part) => {
@@ -576,6 +582,16 @@ export default function Assistant({
         }
       }}
     >
+      {taskComposerOpen && writesEnabled && (
+        <TaskComposer
+          close={() => setTaskComposerOpen(false)}
+          prepare={(taskForm) => {
+            setTaskComposerOpen(false);
+            applyMode("local");
+            void send("准备发布任务", false, false, undefined, false, taskForm);
+          }}
+        />
+      )}
       {sidebar === "open" && (
         <button
           className={s.shade}
@@ -609,6 +625,18 @@ export default function Assistant({
             <Plus />
             新对话
           </button>
+          {writesEnabled && (
+            <button
+              type="button"
+              className={s.create}
+              disabled={busy}
+              onClick={() => setTaskComposerOpen(true)}
+              title="选择执行成员并生成任务发布草稿"
+            >
+              <ClipboardList />
+              布置任务
+            </button>
+          )}
           <button
             type="button"
             className={s.ephemeralBtn}

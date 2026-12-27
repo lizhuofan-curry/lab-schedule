@@ -54,7 +54,7 @@ function send(path, method, data, binary, timeout=15000, observer) {
       ...(chunks ? {enableChunked:true} : {}),
       header: {
         ...(typeof binary === 'string' ? {'Content-Type':binary} : {}),
-        ...(assistant ? {'Content-Type':'application/json', Accept:'application/x-ndjson', 'X-HenuBCI-Assistant-Mode':'read-only'} : {}),
+        ...(assistant ? {'Content-Type':'application/json', Accept:'application/x-ndjson', 'X-HenuBCI-Assistant-Mode':'task-confirm-v1'} : {}),
         Origin: origin, ...(session ? { Cookie: session } : {}),
       },
       success(res) {
@@ -179,6 +179,8 @@ module.exports = {
   attach: async (data,type) => (await request('task-files','POST',data,type)).data.data,
   workbench: (section='summary',offset=0) => read('my/workbench?section='+encodeURIComponent(section)+'&offset='+offset),
   assistant: async (body,observer) => parseAssistantResponse((await request('assistant','POST',body,false,observer)).data,body.model),
+  assistantActionConfirm: async (id, edits={}) => (await request('assistant/actions/'+encodeURIComponent(id)+'/confirm','POST',{edits})).data,
+  assistantActionCancel: async id => (await request('assistant/actions/'+encodeURIComponent(id)+'/cancel','POST',{})).data,
   assistantChats: async () => (await request('assistant/conversations')).data,
   assistantChat: async id => {
     if (!Number.isSafeInteger(id) || id <= 0) throw new Error('请选择有效的对话')

@@ -79,12 +79,22 @@ test("标题中的人名、日期、否定词不污染指派和意图", () => {
 });
 
 test("非法日期、过去日期、多个日期及不能表达的时分需追问，编辑同样校验日历日期", () => {
-  for (const when of ["2 月 30 日", "2027-02-29", "昨天", "明天或后天", "下周末", "明天14:30", "下个月", "大后天"]) {
+  for (const when of ["2 月 30 日", "2027-02-29", "昨天", "明天或后天", "下周末", "明天24:30", "下个月", "大后天"]) {
     assert.throws(() => parse("给小林布置一个 " + when + " 截止的任务"), DraftClarification, when);
   }
   for (const deadlineDate of ["2027-02-29", "2028-04-31", "0000-01-01", ""]) {
     assert.equal(actionConfirmBodySchema.safeParse({ edits: { deadlineDate } }).success, false);
   }
+});
+
+test("明确的北京时间可以在标题和截止语之间识别，不把无效时分静默改为全天", () => {
+  for (const q of ["给小林布置任务「整理材料」，明天14:30截止", "帮我给小林发布任务：整理材料，明天14:30截止"]) {
+    const result = parse(q);
+    assert.equal(result.deadlineTime,"14:30");
+    assert.equal(result.deadlineDate,"2026-12-28");
+    assert.equal(result.title,"整理材料");
+  }
+  assert.throws(() => parse("给小林布置明天14:60截止的任务"),DraftClarification);
 });
 
 test("合法跨年、闰日和周次均保留北京时间日期", () => {

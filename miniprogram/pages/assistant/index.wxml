@@ -21,7 +21,7 @@
         <view class="heading">{{mode==='model'?'想一起聊点什么？':'今天想查点什么？'}}</view>
         <view wx:if="{{mode==='model'}}" class="intro">可以讨论学习问题、理清思路或润色文字。通用问答无法查看实验室数据。</view>
         <block wx:else>
-          <view class="intro">查课表、看任务，或找个时间开组会。助手只做查询，修改请到对应页面完成。</view>
+          <view class="intro">查课表、看任务，或找个时间开组会。需要布置任务时，助手会先生成草稿，确认后才执行。</view>
           <view class="prompts">
             <button wx:for="{{prompts}}" wx:key="icon" class="prompt" data-text="{{item.text}}" bindtap="prompt">
               <image src="/assets/ui/{{item.icon}}.png"/><text>{{item.text}}</text><image class="arrow" src="/assets/ui/upRight.png"/>
@@ -52,6 +52,10 @@
           </block>
           <button class="expand" wx:if="{{turn.card.rows.length>4}}" data-pos="{{pos}}" bindtap="expand">{{turn.expanded?'收起':'展开全部 '+turn.card.rows.length+' 条'}}</button>
           <view wx:if="{{turn.source}}" class="source">{{turn.source}}</view>
+        </view>
+        <view wx:if="{{turn.actionPending}}" class="actions">
+          <button class="go" data-index="{{turn.index}}" bindtap="confirmDraft" disabled="{{busy}}">确认执行</button>
+          <button data-index="{{turn.index}}" bindtap="cancelDraft" disabled="{{busy}}">取消</button>
         </view>
         <text wx:if="{{turn.text}}" user-select class="answer">{{turn.text}}</text>
         <view wx:if="{{!turn.card && turn.source}}" class="source">{{turn.source}}</view>

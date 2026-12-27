@@ -1,8 +1,20 @@
 import { z } from "zod";
 
 const question = z.string().trim().min(1).max(2000);
+const ids = z.array(z.number().int().positive().max(2147483647));
+export const taskFormSchema = z.strictObject({
+  title: z.string().trim().min(1).max(120),
+  description: z.string().trim().max(2000),
+  directIds: ids.max(10),
+  groupIds: ids.max(5),
+  delivery: z.enum(["individual", "shared"]),
+  deadlineDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
+  deadlineTime: z.string().regex(/^(?:[01]\d|2[0-3]):[0-5]\d$/).nullable(),
+});
+export type TaskForm = z.infer<typeof taskFormSchema>;
 export const assistantInput = z.strictObject({
   question,
+  taskForm: taskFormSchema.optional(),
   model: z.boolean(),
   smart: z.boolean().default(false),
   detail: z.boolean(),

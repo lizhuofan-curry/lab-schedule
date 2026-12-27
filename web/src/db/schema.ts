@@ -715,7 +715,7 @@ export const assistantActionDrafts = pgTable(
       .notNull()
       .references(() => students.id, { onDelete: "cascade" }),
     kind: varchar("kind", { length: 32 })
-      .$type<"create_task" | "create_work" | "mark_notifications_read">()
+      .$type<"create_task" | "create_work" | "mark_notifications_read" | "submit_result" | "approve_result" | "return_result">()
       .notNull(),
     status: varchar("status", { length: 16 })
       .$type<"pending" | "confirmed" | "cancelled" | "expired">()
@@ -739,7 +739,7 @@ export const assistantActionDrafts = pgTable(
     index("assistant_draft_expires_idx").on(t.expiresAt),
     check(
       "assistant_draft_kind_check",
-      sql`${t.kind} in ('create_task', 'create_work', 'mark_notifications_read')`,
+      sql`${t.kind} in ('create_task', 'create_work', 'mark_notifications_read', 'submit_result', 'approve_result', 'return_result')`,
     ),
     check(
       "assistant_draft_status_check",

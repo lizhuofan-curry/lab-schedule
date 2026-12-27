@@ -1807,3 +1807,39 @@
   .response .cardHead h3 { font-size: 14px; }
   .insight, .response > .answer, .lead { font-size: 14px; }
 }
+
+.taskDialog {
+  width: min(464px, calc(100% - 24px));
+  max-height: 92dvh;
+  margin: auto;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: clamp(16px, 4vw, 24px);
+  box-shadow: 0 16px 55px #0002;
+  overscroll-behavior: contain;
+}
+.taskDialog::backdrop { background: #18171465; }
+.taskDialog form { display: grid; gap: 12px; grid-template-columns: minmax(0, 1fr); }
+.taskHeading, .taskFooter, .roster label, .fileChoice {
+  display: flex; align-items: center; gap: 8px;
+}
+.taskHeading { font-size: 18px; }
+.taskHeading button { margin-left: auto; padding: 8px; }
+.taskFooter { justify-content: space-between; font-size: 12px; color: var(--ink-soft); }
+.taskFooter button { min-height: 40px; }
+.roster {
+  display: flex; gap: 4px 14px; flex-wrap: wrap; align-content: start;
+  max-height: min(154px, 22dvh); overflow: auto; font-size: 13px;
+}
+.roster label, .fileChoice { min-height: 36px; overflow-wrap: anywhere; cursor: pointer; }
+.roster input, .fileChoice input { flex: 0 0 16px; height: 16px; accent-color: var(--accent); }
+.timePair { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.timePair > * { min-width: 0; }
+.draftRow dd { white-space: pre-wrap; overflow-wrap: anywhere; }
+@media(max-width: 760px) {
+  .taskDialog .draftField :is(input,select,textarea) { font-size: 16px; min-width: 0; }
+  .draftRow { grid-column: 1 / -1; }
+  .taskDialog { padding-bottom: max(16px, env(safe-area-inset-bottom)); }
+}

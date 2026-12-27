@@ -121,6 +121,16 @@ async function verify(browser: Browser, ctx: BrowserContext, username: string, w
   });
   await page.goto("/assistant");
   await checkTabIcon(page);
+  if (mobile) await page.getByTitle("展开侧栏").click();
+  const taskButton = page.getByRole("button", {name:"布置任务", exact:true});
+  await expect(taskButton).toBeVisible();
+  await taskButton.click();
+  const taskDialog = page.getByRole("dialog", {name:"布置任务"});
+  await expect(taskDialog).toBeVisible();
+  await expect(taskDialog.getByLabel("任务名称", {exact:true})).toBeVisible();
+  await taskDialog.getByRole("button", {name:"关闭任务表单", exact:true}).click();
+  await expect(taskDialog).not.toBeVisible();
+  if (mobile) await page.getByTitle("收起侧栏").click();
   const input = page.getByLabel("提问", {exact:true});
   await expect(input).toBeEnabled();
   await input.fill("尚未发送的内容");

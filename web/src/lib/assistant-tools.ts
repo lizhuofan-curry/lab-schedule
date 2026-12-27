@@ -208,6 +208,8 @@ export async function queryAssistant(
   history: { q: string; text: string }[],
   ephemeral = false,
   readOnly = false,
+  taskForm?: import("./assistant-model").TaskForm,
+  actor?: import("./server-auth").CurrentMember,
 ): Promise<Reply> {
   const { kind, q } = plan(question, history);
   const now = new Date(),
@@ -219,6 +221,11 @@ export async function queryAssistant(
   if (kind === "notifications" && /这条|那条|这一条|那一条|某条/.test(q)) {
     return { text: "暂时无法判断你指的是哪条通知。请在消息中心核对这条通知的已读状态。", href: "/notifications", label: "查看消息中心" };
   }
+  if (kind === "delivery") {
+    const { deliveryReply } = await import("./assistant-delivery");
+    if (!actor || actor.studentId !== studentId) return { text: "请重新登录后核对任务。" };
+    return deliveryReply(actor, q, !readOnly && isAssistantWritesEnabled(), ephemeral);
+  }
   if (kind === "write") {
     if (readOnly) {
       return { text: "当前对话只支持查询，未创建草稿或修改记录。需要操作时，请前往对应页面。" };
@@ -226,7 +233,12 @@ export async function queryAssistant(
     if (!isAssistantWritesEnabled(process.env)) {
       return { text: "助手目前只支持查询，未修改任何记录。" };
     }
-    return prepareWriteActionDraft(studentId, q, today, ephemeral);
+    return prepareWriteActionDraft(studentId, q, today, ephemeral, taskForm);
+  }
+  if (kind === "tasks" && /(?:能不能|可以|能否|怎么|如何|能帮|可以帮).*(?:布置|发布|分配|创建|新建|指派).*(?:任务|作业|待办)/.test(q)) {
+    return !readOnly && isAssistantWritesEnabled()
+      ? { text: "可以。告诉我任务名称和执行人，例如「给小林布置任务『整理组会材料』，明天截止」。也可以点下方按钮选人，核对草稿后再发布。", followUps: ["填写任务信息"] }
+      : { text: "当前入口只支持查询。请在任务页布置任务。", href: "/tasks", label: "查看任务" };
   }
   if (!dates.length) return { text: "日期无效，请检查月份和日期。" };
   if (q === "已注册的实验室成员有哪些？") {

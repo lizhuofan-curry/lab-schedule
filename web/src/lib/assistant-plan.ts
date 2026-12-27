@@ -87,10 +87,10 @@ export function instructionOf(q: string) {
     .trim();
 }
 
-const mutation = /删除|修改|发布|新建|创建|发起|新增|取消|提交|布置|派发|派给|派(?=个|给)|发(?=个|一|条)?(?=任务|作业|待办)|分配|指派|添加|编辑|重开|写入|建(?:一条|一个|一项|一|个|条)?(?:任务|作业|待办)|标记(?:通知|消息)?(?:为|成)?已读|标为已读|设为?已读|设成已读|全部已读|清空|提醒我|帮我改|帮我约|安排.*(?:任务|作业|待办)|(?:记录|登记|记)(?:一条|一下|一个)?(?:我的)?(?:个人)?(?:工作|进展|进度)|工作日志.*补/;
+const mutation = /下发|分派|建个|发个任务|删除|修改|发布|新建|创建|发起|新增|取消|提交|布置|派发|派给|派(?=个|给)|发(?=个|一|条)?(?=任务|作业|待办)|分配|指派|添加|编辑|重开|写入|建(?:一条|一个|一项|一|个|条)?(?:任务|作业|待办)|标记(?:通知|消息)?(?:为|成)?已读|标为已读|设为?已读|设成已读|全部已读|清空|提醒我|帮我改|帮我约|安排.*(?:任务|作业|待办)|(?:记录|登记|记)(?:一条|一下|一个)?(?:我的)?(?:个人)?(?:工作|进展|进度)|工作日志.*补/;
 const naturalTaskVerb = /发(?:个|一|条)?(?:任务|作业|待办)|建(?:一条|一个|一项)?(?:任务|作业|待办)|(?:任务|作业|待办).*(?:派给|分给|指派给)/;
 const naturalWorkVerb = /记到.*(?:个人进度|工作记录|工作日志)/;
-const negative = /不要|无需|不用|不必|不想|不能|不需要|不允许|不打算|先不|暂不|别(?!的|字)|勿|禁止|停止|放弃|撤回|拒绝|不再|不(?:要)?给|不(?:创建|新建|发布|布置|标记|设为|记录|提交|分配|安排|添加)/;
+const negative = /暂时不|暂时别|先别|不要|不要|无需|不用|不必|不想|不能|不需要|不允许|不打算|先不|暂不|别(?!的|字)|勿|禁止|停止|放弃|撤回|拒绝|不再|不(?:要)?给|不(?:创建|新建|发布|布置|标记|设为|记录|提交|分配|安排|添加)/;
 const inquiry = /有哪些|有哪几|哪[些个条位]|什么|怎么|如何|是否|有没有|多少|需要我|谁|为什[么麽]|能否|可以吗|可以不可以|(?:吗|么|呢|没|了吗)[？?。！!]*$|[?？]|(?:发布|创建|布置|提交|发起)人|(?:新建|发布|创建|布置|提交|发起)的(?:任务|小组|消息|通知|作业)|^(?:请问|查询|查看|查一下|帮我查|找出|看看|显示|列出|已提交)/;
 
 export function changeRequest(q: string) {
@@ -101,8 +101,8 @@ export function changeRequest(q: string) {
   }
   const outsideQuotes = q.replace(/[「『“"《][^」』”"》]*[」』”"》]/gu, " ");
   const noDeadline = /先不设截止(?:日期|时间|日)?|不设截止(?:日期|时间|日)?/;
-  if ((negative.test(outsideQuotes) && !noDeadline.test(outsideQuotes)) || /请勿|算了|先等等|暂缓操作/.test(outsideQuotes)) return "clarify";
-  if (inquiry.test(instruction)) return "query";
+  if (negative.test(outsideQuotes.replace(noDeadline, "")) || /请勿|算了|先等等|暂缓操作/.test(outsideQuotes)) return "clarify";
+  if (inquiry.test(instruction) || /^(?:我|今天我|昨天我|我今天|我昨天)(?:已|刚|刚刚)?(?:向.+?)?(?:给.+?)?(?:发布|创建|布置|提交)了/.test(instruction)) return "query";
   if (/已读/.test(instruction) && /[：:「『“"《]|仅|只|排除|除了|除外|保留/.test(q))
     return "clarify";
   if (/(?:这|那|第|一|某).{0,4}(?:通知|消息).*已读/.test(instruction))
@@ -110,9 +110,25 @@ export function changeRequest(q: string) {
   return "write";
 }
 
+// Keep explicit laboratory operations on the site, also in "general chat".
+// Only the current message may initiate a draft. Never use history or model output.
+export function deliveryIntent(question: string) {
+  const head = instructionOf(question);
+  if (negative.test(head)) return false;
+  return /退回|打回|重交|补交|重新提交|待验收|验收成果|成果验收|验收意见|版本对比|对比.*版本|成果对比|成果差异|被驳回|任务\s*#\d+|提交(?:任务|成果)|提交.*(?:为什么|还缺|缺少)/.test(head)
+    && /任务|成果|验收|交付|退回|打回|重交|补交|驳回/.test(head);
+}
+
+export function siteOperation(question: string) {
+  const action = changeRequest(question);
+  return deliveryIntent(question) || action === "write" || action === "clarify" ||
+    /(?:布置|发布|派发|发起|指派|分配|创建|新建|安排|下发|分派|派给|发个).{0,48}(?:任务|作业|待办)/.test(instructionOf(question));
+}
+
 export function plan(question: string, history: { q: string }[]) {
   let q = question.trim();
   const action = changeRequest(q);
+  if (deliveryIntent(q) && action !== "clarify" && !/(?:布置|发布|派发|指派|新建|创建|记录|标记)/.test(instructionOf(q))) return { kind: "delivery", q };
   if (action === "clarify" || action === "write") return { kind: action, q };
   if (action === "query") {
     if (/通知|消息/.test(q)) return { kind: "notifications", q };
