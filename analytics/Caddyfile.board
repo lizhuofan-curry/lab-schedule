@@ -1,0 +1,27 @@
+# Import inside your HTTPS analytics site. Only the login document is public.
+redir /board /board/ 308
+handle_path /board/* {
+	header {
+		Cache-Control "private, no-store"
+		Content-Security-Policy "default-src 'none'; script-src '{$BOARD_CSP}'; img-src data:; style-src 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'"
+		X-Content-Type-Options nosniff
+		Referrer-Policy no-referrer
+		X-Robots-Tag "noindex, nofollow"
+	}
+	handle / {
+		root * /srv/board
+		rewrite * /index.html
+		file_server
+	}
+	@data path /usage.json /insights.json /ai.json
+	handle @data {
+		basic_auth {
+			owner {$BOARD_OWNER_HASH}
+		}
+		root * /srv/snapshots
+		file_server
+	}
+	handle {
+		respond 404
+	}
+}
