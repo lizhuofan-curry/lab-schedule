@@ -150,6 +150,13 @@ test("小程序请求只读，即使网页已开启写入也不生成三类草�
     assert.match(body, /未创建草稿/);
     assert.doesNotMatch(body, /action_draft/);
   }
+  const readOnly = request(member,"/api/assistant",JSON.stringify({
+    question:task,taskChat:{compose:true},model:true,detail:false,
+  }));
+  readOnly.headers.set("X-HenuBCI-Assistant-Mode","read-only");
+  const refused = await assistant.POST(readOnly);
+  assert.equal(refused.status,200);
+  assert.match(await refused.text(),/当前入口只支持查询/);
   assert.equal((await sql`select id from assistant_action_drafts where student_id=${member.id}`).length, 0);
   assert.deepEqual(await counts(), before);
   const answer = await askMobile("我的未读通知");
@@ -789,4 +796,111 @@ test("通用问答、智能选工具和小程序都能准备任务，站内交�
   const versions = await sql`select s.version, s.status from task_submissions s join task_rounds r on r.id=s.round_id where task_id=${id} order by version`;
   assert.deepEqual([...versions],[{version:1,status:"returned"},{version:2,status:"approved"}]);
   assert.equal((await sql`select count(*)::int n from assistant_model_calls where student_id in (${lead.id},${runner.id})`)[0].n,0);
+});
+
+test("会话任务批量确认的归属、旧版、附件回滚、重复请求与未来开始时间", async () => {
+  const user = {...await register("会话发布人","batch101"),clientIp:"192.0.2.73"};
+  const runner = {...await register("会话执行人","batch102"),clientIp:"192.0.2.74"};
+  let conversationId: number | undefined;
+  let previous: number | undefined;
+  const post = async (q:string, attachment?:string) => {
+    const body = {question:q, model:true, detail:false, taskChat:{previous,attachment,compose:true},conversationId};
+    const res = await assistant.POST(request(user,"/api/assistant",JSON.stringify(body)));
+    assert.equal(res.status,200);
+    assert.equal(res.headers.get("X-HenuBCI-Response-Mode"),"local");
+    const lines:Event[] = (await res.text()).trim().split("\n").map(line=>JSON.parse(line));
+    assert.ok(!lines.find(l=>l.error));
+    conversationId = lines.find(l=>l.conversationId)?.conversationId;
+    assert.ok(conversationId);
+    const card = lines.find(l=>l.card)?.card;
+    if (card?.kind === "action_draft") previous = card.draftId;
+    return card;
+  };
+  const before = await counts();
+  const start = await post("给会话执行人布置任务「第一项评测」");
+  assert.ok(start?.kind === "action_draft" && start.taskChat?.incomplete);
+  const scope = "c:" + conversationId;
+  const raw = JSON.stringify({scope});
+  // A stale second tab cannot create a parallel batch using a missing previous id.
+  previous = undefined;
+  assert.equal(await post("给会话执行人布置任务，明天提交报告"),undefined);
+  previous = start.draftId;
+  assert.equal((await cancel.POST(request(user,path(start.draftId)+"/cancel",
+    JSON.stringify({scope,unexpected:true})),context(start.draftId))).status,400);
+  assert.equal((await execute(start.draftId,user,raw)).status,409);
+  const next = await post("明天上午九点开始，下周五下午六点截止");
+  assert.ok(next?.kind === "action_draft" && !next.taskChat?.incomplete);
+  assert.equal((await execute(start.draftId,user,raw)).status,409);
+  assert.equal((await execute(next.draftId,runner,raw)).status,404);
+  assert.equal((await execute(next.draftId,user,JSON.stringify({scope:"c:99999"}))).status,409);
+  assert.equal((await execute(next.draftId,user,JSON.stringify({scope,edits:{title:"跳过预览"}}))).status,409);
+  await post("再加一个任务：整理代码");
+  await post("README 补充：列出运行环境");
+  const fileId = randomUUID();
+  const otherFile = randomUUID();
+  await sql`insert into task_files(id,creator_id,name,size,sha256) values
+    (${fileId},${user.id},'sample.txt',1,repeat('a',64)),(${otherFile},${runner.id},'private.txt',1,repeat('b',64))`;
+  assert.equal(await post("添加任务附件",otherFile),undefined);
+  const last = await post("添加任务附件",fileId);
+  assert.ok(last?.kind === "action_draft" && last.taskChat?.count === 2);
+  assert.equal(await post("确认发布"),undefined);
+  assert.deepEqual(await counts(),before);
+  await sql`update task_files set deleting_at=now() where id=${fileId}`;
+  const refused = await execute(last.draftId,user,raw);
+  assert.ok(refused.status>=400 && refused.status<500,await refused.text());
+  assert.deepEqual(await counts(),before);
+  await sql`update task_files set deleting_at=null where id=${fileId}`;
+  const result = await Promise.all([execute(last.draftId,user,raw),execute(last.draftId,user,raw)]);
+  assert.deepEqual(result.map(r=>r.status).sort(),[200,409]);
+  const saved = await sql`select r.id::int, r.task_id::int, r.title, r.description, r.file_ids
+    from task_rounds r join collab_tasks t on t.id=r.task_id where t.publisher_id=${user.id} order by r.id`;
+  assert.deepEqual(saved.map(r=>r.title),["第一项评测","整理代码"]);
+  assert.match(saved[1].description,/列出运行环境/);
+  assert.deepEqual(saved[0].file_ids,[]);
+  assert.deepEqual(saved[1].file_ids,[fileId]);
+  const after = await counts();
+  assert.equal(after.tasks-before.tasks,2);
+  assert.equal(after.notices-before.notices,4); // one assignment and one publisher roster update per task
+  for (const row of saved) {
+    const notifications = await sql`select recipient_id::int,assignment from task_notifications
+      where task_id=${row.task_id} order by assignment`;
+    assert.deepEqual([...notifications],[{recipient_id:user.id,assignment:false},{recipient_id:runner.id,assignment:true}]);
+  }
+  const {commandTask} = await import("@/lib/task-service");
+  const {getCurrentMember} = await import("@/lib/server-auth");
+  const actor = await getCurrentMember(request(runner,"/").headers);
+  assert.ok(actor);
+  await assert.rejects(commandTask(saved[0].task_id,{ action:"submit",roundId:saved[0].id,
+    expectedVersion:0,requestKey:randomUUID(),fileIds:[],links:[],body:"提前提交"},actor), /尚未开始/);
+  const restored = await (await reopen(conversationId!,user)).json();
+  assert.equal(restored.turns.filter((t:{reply:{card?:{status:string}}})=>t.reply.card?.status==="confirmed").length,1);
+  const pending = await post("修改第一项",undefined);
+  assert.equal(pending,undefined);
+});
+
+test("同一临时会话同时新建或修订只保留一个有效版本，不能串会话，修订不续期", async () => {
+  const {prepareChatTask} = await import("@/lib/assistant-actions");
+  const owner = await register("临时草稿成员","thread101");
+  const thread = randomUUID();
+  const scope = "t:" + thread;
+  const prepare = (q:string, previous?:number, id:string=thread) =>
+    prepareChatTask(owner.id,q,"2026-12-28",{thread:id,previous,compose:true},true);
+  const command = "给本人布置一个任务，不设截止时间，提交评测报告";
+  const before = await counts();
+  const prompts = ["怎么给本人布置一个任务？","先不要布置任务","「给本人布置一个任务」"];
+  for (const q of prompts) assert.equal((await prepare(q)).card,undefined);
+  const start = await Promise.all([prepare(command),prepare(command)]);
+  const first = start.filter(r=>r.card).map(r=>r.card as ActionDraftCard);
+  assert.equal(first.length,1);
+  assert.equal((await prepare("再加一个任务：整理代码",first[0].draftId,randomUUID())).card,undefined);
+  const revisions = await Promise.all(["测试步骤","统计图表"].map(s => prepare("README 补充："+s,first[0].draftId)));
+  const current = revisions.filter(r=>r.card).map(r=>r.card as ActionDraftCard);
+  assert.equal(current.length,1);
+  assert.equal(current[0].expiresAt,first[0].expiresAt);
+  const id = current[0].draftId;
+  assert.equal((await execute(id,owner,JSON.stringify({scope:"t:"+randomUUID()}))).status,409);
+  await sql`update assistant_action_drafts set expires_at=now()-interval '1 minute',created_at=now()-interval '16 minutes' where id=${id}`;
+  assert.equal((await prepare("再加一个任务：整理代码",id)).card,undefined);
+  assert.equal((await execute(id,owner,JSON.stringify({scope}))).status,410);
+  assert.deepEqual(await counts(),before);
 });

@@ -1157,6 +1157,7 @@ export function TaskDetailView({
               ))}
             </section>
           )}
+          {r.startsAt && <p className="task-muted">开始时间 · {taskDate(r.startsAt).replace("截止", "")}（北京时间）</p>}
           <Files ids={r.fileIds} files={data.files} preview />
           {r.deadline && Date.parse(r.deadline) < now && ongoing && (
             <p className="task-overdue">已逾期，仍可提交，由发布者决定验收。</p>
@@ -1242,7 +1243,8 @@ export function TaskDetailView({
           )}
         </aside>
       </div>
-      {ongoing && own && ownLatest?.status !== "approved" && (
+      {ongoing && own && r.startsAt && Date.parse(r.startsAt) > now && <p className="task-muted">尚未开始，到时刷新页面即可提交。</p>}
+      {ongoing && own && (!r.startsAt || Date.parse(r.startsAt) <= now) && ownLatest?.status !== "approved" && (
         <section className="panel task-section">
           <h2>{ownLatest ? "重新提交成果" : "提交成果"}</h2>
           <p className="task-muted">

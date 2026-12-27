@@ -1,8 +1,9 @@
 "use client";
 
+import { clientHelp } from "@/lib/ai-connect-help";
 import { useId, useState } from "react";
 import { ChevronDown } from "lucide-react";
-import { additional, clients, configFor, connectionNotice, featured, type Client } from "@/lib/ai-connect";
+import { additional, clients, configFor, connectionNotice, featured, guides, type Client } from "@/lib/ai-connect";
 import { Setup } from "./setup";
 import { useGateway } from "./use-connect";
 import styles from "./connect.module.css";
@@ -11,7 +12,7 @@ function ClientPicker({ client, select }: { client: Client; select: (client: Cli
   const [expanded, toggle] = useState(additional.includes(client));
   const moreId = useId();
   const option = (name: Client) => <button key={name} aria-pressed={client === name}
-    onClick={() => select(name)}>{name}</button>;
+    onClick={() => select(name)}>{name === "DSH" ? "DeepSeek Harness" : name}</button>;
   return <div role="group" aria-label="选择 AI 客户端">
     <div className={styles.clients}>
       {featured.map(option)}
@@ -27,6 +28,29 @@ function ClientPicker({ client, select }: { client: Client; select: (client: Cli
   </div>;
 }
 
+function ClientGuide({client, preview = false}: {client: Client; preview?: boolean}) {
+  const {setup, auth, verify, problem} = clientHelp(client);
+  const docs = guides[client].docs;
+  return <details key={client} className={styles.clientHelp} open>
+    <summary>{client === "DSH" ? "DeepSeek Harness" : client} 接入与使用{preview && "（步骤预览）"}</summary>
+    <ol>
+      <li><strong>添加服务</strong>{setup}</li>
+      <li><strong>本人授权</strong>{auth}</li>
+      <li><strong>试用验证</strong>{verify}</li>
+    </ol>
+    <p><strong>连接不上</strong>{problem}</p>
+    <p>请勿向聊天窗口发送密码和令牌。{docs && <a href={docs} target="_blank" rel="noopener noreferrer">官方说明 ↗</a>}</p>
+  </details>;
+}
+
+function GuidePreview({initialClient}: {initialClient:Client}) {
+  const [client, select] = useState(initialClient);
+  return <>
+    <ClientPicker client={client} select={select}/>
+    <ClientGuide client={client} preview/>
+  </>;
+}
+
 type RemoteProps = { endpoint: string; initialClient: Client; siteChat: boolean; trial: boolean; repository: string | null };
 
 function Remote({ endpoint, initialClient, siteChat, trial, repository }: RemoteProps) {
@@ -37,6 +61,7 @@ function Remote({ endpoint, initialClient, siteChat, trial, repository }: Remote
     <h1>暂时无法连接</h1>
     <p role="alert">远程服务或授权入口暂不可用。请稍后重试，仍无法连接时联系站点维护者。</p>
     <button className={styles.secondary} onClick={recheck}>重新检查</button>
+    <GuidePreview initialClient={initialClient}/>
   </>;
 
   return <>
@@ -48,6 +73,7 @@ function Remote({ endpoint, initialClient, siteChat, trial, repository }: Remote
       <span role="status">{trial ? "隔离测试站可用" : "远程连接可用"}</span>
     </div>
     <ClientPicker client={client} select={select}/>
+    <ClientGuide client={client}/>
     <Setup key={client} client={client} endpoint={endpoint} gateway={gateway} trial={trial} repository={repository}/>
   </>;
 }
@@ -70,7 +96,8 @@ export default function Connect({ endpoint, bundle, initialClient, siteChat, tri
   return <div className={styles.layout}>
     {endpoint ? <Remote key={endpoint + initialClient + siteChat + trial + repository}
       siteChat={siteChat} trial={trial} repository={repository} endpoint={endpoint} initialClient={initialClient}/> :
-      <><h1>AI 接入中心</h1><p role="status">本站暂未开放远程连接。请等待站点开放，离线演示只能查看模拟数据。</p></>}
+      <><h1>AI 接入中心</h1><p role="status">本站暂未开放远程连接。请等待站点开放，离线演示只能查看模拟数据。</p>
+        <GuidePreview initialClient={initialClient}/></>}
     <OfflineDemo bundle={bundle} trial={trial}/>
   </div>;
 }

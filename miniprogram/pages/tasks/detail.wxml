@@ -23,6 +23,7 @@
     </view>
     <view class="title">{{d.title}}</view>
     <view class="muted">{{d.publisher}} 发布 · {{d.announcement?'公告':'指定'}} · {{d.shared?'共同交付':'分别交付'}}</view>
+    <view wx:if="{{d.startsAt}}" class="hint">{{d.startsAt}} 开始（北京时间）</view>
     <view class="hint">{{d.deadline?d.deadline+' 截止':'无截止时间'}}</view>
     <view class="card">
       <view class="sub">任务要求</view>

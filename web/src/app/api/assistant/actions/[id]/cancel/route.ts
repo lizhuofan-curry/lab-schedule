@@ -1,6 +1,6 @@
 import { getCurrentMember } from "@/lib/server-auth";
 import { validateBrowserFetchContext } from "@/lib/assistant-store";
-import { cancelActionDraft, parseDraftId } from "@/lib/assistant-actions";
+import { actionConfirmBodySchema, cancelActionDraft, parseDraftId } from "@/lib/assistant-actions";
 
 const headers = {
   "Content-Type": "application/json; charset=utf-8",
@@ -37,7 +37,16 @@ export async function POST(req: Request, context: RouteContext) {
   const draftId = parseDraftId(id);
   if (!draftId) return json({ error: "草稿编号无效。" }, 400);
 
-  const outcome = await cancelActionDraft(user, draftId);
+  const raw = await req.text().catch(() => null);
+  let input: unknown;
+  try {
+    input = raw === "" ? {} : raw && JSON.parse(raw);
+  } catch {
+    return json({ error: "无法读取请求，请重试。" }, 400);
+  }
+  const body = actionConfirmBodySchema.pick({ scope: true }).safeParse(input);
+  if (!body.success) return json({ error: "取消参数无效，请重新打开草稿。" }, 400);
+  const outcome = await cancelActionDraft(user, draftId, body.data.scope);
   if (!outcome.ok) {
     return json({ error: outcome.error }, outcome.httpStatus);
   }

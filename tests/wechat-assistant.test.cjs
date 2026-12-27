@@ -398,7 +398,7 @@ test('侧栏工具仅走站内查询，切换时丢弃迟到历史，输入草�
   assert.equal(p.data.drawerTab,'tools')
   assert.equal(p.data.loading,false)
   assert.deepEqual(p.data.chats,[])
-  assert.equal(p.data.toolGroups.flatMap(g=>g.items).length,8)
+  assert.equal(p.data.toolGroups.flatMap(g=>g.items).length,10)
   p.chooseMode(mode('model'))
   await p.useTool(event({group:1,index:0}))
   assert.equal(p.data.historyOpen,false)
@@ -488,4 +488,80 @@ test('通用问答按本站响应头展示成果和草稿，下一轮通用聊�
   assert.equal(p.data.turns[1].text,'交付完成')
   await query(p,'通用问题')
   assert.deepEqual(requests.at(-1).history,[])
+})
+
+test('布置任务保留输入，附件只传站内编号，未填完不能确认，断网后只读核对',async t => {
+  const {p,requests} = pageFor(t)
+  p.input({detail:{value:'给视觉组布置一个任务，提交报告'}})
+  p.tools()
+  await p.useTool(event({group:1,index:3}))
+  assert.equal(p.data.composing,true)
+  assert.equal(requests.length,0)
+  assert.match(p.data.input,/视觉组/)
+  const files = require('../miniprogram/utils/files')
+  t.mock.method(files,'upload',async()=>['file-id'])
+  const card = {kind:'action_draft',actionKind:'create_task',title:'待发布任务',status:'pending',
+    fields:[{label:'README',value:'## 要求\n- [ ] 检查'}]}
+  let latest
+  api.assistant.mock.mockImplementation(async body => {
+    const previous = latest?.draftId
+    requests.push(body)
+    latest = {...card,draftId:requests.length,taskChat:{incomplete:!previous,previous,
+      count:requests.length>=3?2:1,selected:requests.length>=3?2:1}}
+    return {text:'任务草稿',card:latest,conversationId:42}
+  })
+  t.mock.method(api,'assistantActionConfirm',async()=>{throw new Error('超时')})
+  t.mock.method(api,'assistantAction',async()=>({card:{...latest,status:'confirmed',result:{summary:'已发布两项任务'}}}))
+  api.assistantAction.mock.mockImplementationOnce(async()=>{throw new Error('断网')})
+  await p.send()
+  assert.equal(p.data.turns[0].card.rows[0].lines[1].text,'☐ 检查')
+  await p.confirmDraft(event({index:0}))
+  assert.equal(api.assistantActionConfirm.mock.callCount(),0)
+  await query(p,'下周五截止')
+  await query(p,'再加一个任务：整理代码')
+  assert.equal(p.data.activeTask,2)
+  p.input({detail:{value:'README 补充使用步骤'}})
+  let picked
+  wx.chooseMessageFile = ({success})=>{picked=success({tempFiles:[{path:'dummy',name:'表.txt',size:9}]})}
+  p.chooseTaskFile()
+  await picked
+  assert.equal(p.data.input,'README 补充使用步骤')
+  assert.deepEqual(requests.at(-1).taskChat,{compose:true,previous:3,attachment:'file-id'})
+  await p.send()
+  assert.ok(requests.every(b=>!b.model && !b.smart && !b.history.length))
+  assert.equal(requests.at(-1).taskChat.previous,4)
+  assert.equal(p.data.turns.filter(turn=>turn.actionPending).length,1)
+  const click = event({index:4})
+  await Promise.all([p.confirmDraft(click),p.confirmDraft(click)])
+  assert.deepEqual(api.assistantActionConfirm.mock.calls[0].arguments,[5,{},'c:42'])
+  assert.equal(p.data.turns.at(-1).needsCheck,true)
+  await p.confirmDraft(click)
+  await p.checkDraft(click)
+  assert.equal(api.assistantActionConfirm.mock.callCount(),1)
+  assert.equal(api.assistantAction.mock.callCount(),2)
+  assert.equal(p.data.turns.at(-1).text,'已发布两项任务')
+  assert.equal(p.data.composing,false)
+})
+
+test('AI 接入在小程序内切换客户端，复制该客户端专属配置链接',async t => {
+  const {p} = pageFor(t)
+  const options = ['Codex','反重力'].map(name=>({name,setup:'添加'+name,auth:'授权',verify:'验证',problem:'排错'}))
+  api.assistant.mock.mockImplementationOnce(async body=>{
+    assert.equal(body.model,false)
+    assert.equal(body.taskChat,undefined)
+    return {text:'指南',card:{kind:'connection',selected:'Codex',options},conversationId:42}
+  })
+  p.input({detail:{value:'保留未发出的任务'}})
+  p.tools()
+  await p.useTool(event({group:3,index:0}))
+  assert.equal(p.data.input,'保留未发出的任务')
+  assert.equal(p.data.turns[0].guide.name,'Codex')
+  p.chooseClient({...event({pos:0}),detail:{value:'1'}})
+  assert.equal(p.data.turns[0].guide.setup,'添加反重力')
+  p.recent()
+  assert.equal(p.data.turns[0].guideIndex,1)
+  let link
+  wx.setClipboardData = ({data})=>{link=data}
+  p.copyClientLink(event({pos:0}))
+  assert.equal(decodeURIComponent(link),'https://schedule.henubci.cn/ai-connect?client=反重力')
 })

@@ -207,7 +207,7 @@ export async function state(tx: TaskTx, actor: CurrentMember, taskId: number) {
     canSetCapacity: enabled && owner && task.kind === "announcement",
     canAssign: enabled && owner,
     canComplete: enabled && owner && !!active.length,
-    canSubmit: enabled && !!member && own?.status !== "approved",
+    canSubmit: enabled && !!member && own?.status !== "approved" && (!round.startsAt || round.startsAt.getTime() <= Date.now()),
     canReview: enabled && owner && !!pending.length,
     pending: enabled && owner ? pending : [],
     targets:

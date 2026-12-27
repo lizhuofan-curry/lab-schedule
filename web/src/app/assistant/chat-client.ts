@@ -6,7 +6,7 @@ import {
   type AssistantReply,
 } from "../../lib/assistant-card-types.ts";
 import { applyReceipt } from "../../lib/assistant-receipt.ts";
-import type { TaskForm } from "../../lib/assistant-model.ts";
+import type { TaskChat, TaskForm } from "../../lib/assistant-model.ts";
 
 export type AssistantUsage = {
   calls: number;
@@ -70,7 +70,7 @@ function parseUsage(value: unknown): AssistantUsage | undefined {
 
 export function historyFor(turns: Turn[], model: boolean) {
   return turns
-    .filter((t) => t.model === model && t.status === "ok")
+    .filter((t) => t.model === model && t.status === "ok" && t.reply.card?.kind !== "action_draft")
     .slice(-6)
     .map(({ q, reply }) => ({ q, text: reply.text.slice(0, 20000) }));
 }
@@ -214,7 +214,15 @@ export function reconcileDraft(turns: Turn[], receipt: ActionDraftCard): Turn[] 
   });
 }
 
-export function keepReceipts(previous: Turn[], current: Turn[]): Turn[] {
+export function keepReceipts(previous: Turn[], current: Turn[], next?: Turn["reply"]): Turn[] {
+  const replaced = next?.card?.kind === "action_draft" && next.card.taskChat?.previous;
+  if (replaced) {
+    const prior = previous.find(t => t.reply.card?.kind === "action_draft" && t.reply.card.draftId === replaced)?.reply.card;
+    if (prior?.kind === "action_draft" && prior.taskChat) previous = reconcileDraft(previous, {
+      ...prior, status: "cancelled", badge: "已替换", subtitle: "请核对下方更新后的草稿",
+      taskChat: { ...prior.taskChat, replaced: true },
+    });
+  }
   const completed = new Map<number, ActionDraftCard>();
   for (const turn of current) {
     const card = turn.reply.card;
@@ -259,6 +267,7 @@ export async function fetchActionDraft(draftId: number): Promise<ActionDraftCard
 export async function confirmActionDraft(
   draftId: number,
   edits?: ActionDraftEditable,
+  scope?: string,
 ): Promise<{
   status: "confirmed";
   card: ActionDraftCard;
@@ -270,7 +279,7 @@ export async function confirmActionDraft(
     cache: "no-store",
     redirect: "error",
     headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(edits ? { edits } : {}),
+    body: JSON.stringify({ edits, scope }),
   });
   const data = (await res.json().catch(() => ({}))) as {
     status?: "confirmed";
@@ -296,9 +305,11 @@ export async function confirmActionDraft(
 
 export async function cancelActionDraft(
   draftId: number,
+  scope?: string,
 ): Promise<{ status: "cancelled"; card: ActionDraftCard }> {
   const res = await fetch(`/api/assistant/actions/${draftId}/cancel`, {
     method: "POST",
+    ...(scope ? { headers: { "Content-Type": "application/json" }, body: JSON.stringify({ scope }) } : {}),
     signal: AbortSignal.timeout(15000),
     cache: "no-store",
     redirect: "error",
@@ -330,6 +341,7 @@ export async function streamAnswer(
     conversationId?: number;
     ephemeral?: boolean;
     taskForm?: TaskForm;
+    taskChat?: TaskChat;
   },
   signal: AbortSignal,
   update: (reply: Turn["reply"]) => void,

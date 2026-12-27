@@ -186,8 +186,9 @@ module.exports = {
     if (local) reply.local = true
     return reply
   },
-  assistantActionConfirm: async (id, edits={}) => (await request('assistant/actions/'+encodeURIComponent(id)+'/confirm','POST',{edits})).data,
-  assistantActionCancel: async id => (await request('assistant/actions/'+encodeURIComponent(id)+'/cancel','POST',{})).data,
+  assistantAction: async id => (await request('assistant/actions/'+encodeURIComponent(id))).data,
+  assistantActionConfirm: async (id, edits={},scope) => (await request('assistant/actions/'+encodeURIComponent(id)+'/confirm','POST',{edits,...(scope ? {scope} : {})})).data,
+  assistantActionCancel: async (id,scope) => (await request('assistant/actions/'+encodeURIComponent(id)+'/cancel','POST',scope ? {scope} : {})).data,
   assistantChats: async () => (await request('assistant/conversations')).data,
   assistantChat: async id => {
     if (!Number.isSafeInteger(id) || id <= 0) throw new Error('请选择有效的对话')

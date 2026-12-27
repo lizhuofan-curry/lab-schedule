@@ -66,7 +66,7 @@ export async function POST(req: Request, context: RouteContext) {
     );
   }
 
-  const outcome = await confirmActionDraft(user, draftId, parsed.data.edits);
+  const outcome = await confirmActionDraft(user, draftId, parsed.data.edits, parsed.data.scope);
   if (!outcome.ok) {
     return json({ error: outcome.error }, outcome.httpStatus);
   }

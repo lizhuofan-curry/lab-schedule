@@ -11,6 +11,7 @@ import {
   CalendarClock,
   Clock3,
   ClipboardList,
+  ClipboardPlus,
   Plus,
   Palette,
   PanelLeft,
@@ -50,8 +51,8 @@ import {
 } from "./chat-client";
 import { ChatHistory } from "./chat-history";
 import { ChatTurn } from "./chat-turn";
-import { TaskComposer } from "./task-composer";
-import type { TaskForm } from "@/lib/assistant-model";
+import { TaskChatContext } from "./chat-cards";
+import { changeRequest } from "@/lib/assistant-plan";
 import s from "./assistant.module.css";
 
 const tools = [
@@ -69,6 +70,7 @@ const tools = [
       ["实验室成员", "已注册的实验室成员有哪些？", Users],
       ["项目小组", "我所在的项目小组有哪些成员？", UsersRound],
       ["任务协作", "我正在执行哪些任务？", ClipboardList],
+      ["布置任务", "在当前对话中准备任务草稿", ClipboardPlus],
       ["消息中心", "我有哪些未读通知？", Bell],
     ],
   ],
@@ -127,7 +129,11 @@ export default function Assistant({
     [sidebar, setSidebar] = useState(""),
     [showScrollDown, setShowScrollDown] = useState(false),
     [notice, setNotice] = useState("");
-  const [taskComposerOpen, setTaskComposerOpen] = useState(false);
+  const [compose, setCompose] = useState(false);
+  const [paused, setPaused] = useState(false);
+  const [thread, setThread] = useState("");
+  const [uploading, setUploading] = useState(false);
+  const attachmentInput = useRef<HTMLInputElement>(null);
 
   const input = useRef<HTMLTextAreaElement>(null),
     scroll = useRef<HTMLDivElement>(null),
@@ -140,6 +146,11 @@ export default function Assistant({
     : chat && chat.turns.length > 0
       ? chat.turns
       : undefined;
+  const draft = turns?.map(t => t.reply.card).findLast(c =>
+    c?.kind === "action_draft" && c.taskChat && c.status === "pending");
+  const taskInfo = draft?.kind === "action_draft" ? draft.taskChat : undefined;
+  const pending = draft?.kind === "action_draft" ? draft.draftId : undefined;
+  const composing = writesEnabled && (compose || pending && !paused);
   const controller = useRef<AbortController | null>(null);
   const follow = useRef(true);
   const sideRef = useRef<HTMLDivElement>(null);
@@ -257,6 +268,9 @@ export default function Assistant({
     setLoadingChat(false);
     follow.current = true;
     setShowScrollDown(false);
+    setThread(enabled ? crypto.randomUUID() : "");
+    setCompose(false);
+    setPaused(false);
     setEphemeral(enabled);
     setEphemeralTurns([]);
     setActive(0);
@@ -271,6 +285,8 @@ export default function Assistant({
     const seq = ++loadSeq.current;
     follow.current = true;
     setShowScrollDown(false);
+    setCompose(false);
+    setPaused(false);
     setEphemeral(false);
     setActive(id);
     setQ("");
@@ -395,6 +411,40 @@ export default function Assistant({
     b.scrollTo({ top: b.scrollHeight, behavior: "smooth" });
   }
 
+  function beginTask(id = pending) {
+    if (busy || loadingChat || loadingHistory || !writesEnabled) return;
+    applyMode("local");
+    setPaused(false);
+    setCompose(!id);
+    if (matchMedia("(max-width: 760px)").matches) switchSide(false);
+    requestAnimationFrame(() => {
+      if (id) document.getElementById("task-draft-" + id)?.scrollIntoView({ block: "center" });
+      else scrollToBottom();
+      input.current?.focus({ preventScroll: true });
+    });
+  }
+
+  async function uploadAttachment(file: File) {
+    if (busy || controller.current) return;
+    if (!file.size || file.size > 10 * 1024 * 1024) return setNotice("文件须非空且不超过 10 MB。");
+    const form = new FormData();
+    form.append("file", file);
+    setBusy(true);
+    setUploading(true);
+    try {
+      const response = await fetch("/api/task-files", { method: "POST", body: form, signal: AbortSignal.timeout(60000) });
+      const result = await response.json();
+      if (!response.ok || !result.data?.id) throw new Error(result.message ?? "文件上传失败，请重试。");
+      setUploading(false);
+      await send("添加任务附件", false, false, undefined, true, result.data.id);
+    } catch (e) {
+      setNotice(e instanceof Error ? e.message : "附件上传失败，请重试。");
+    } finally {
+      setBusy(false);
+      setUploading(false);
+    }
+  }
+
   function askLab(question: string) {
     if (busy || loadingChat || loadingHistory || controller.current) return;
     applyMode("local");
@@ -409,11 +459,20 @@ export default function Assistant({
     retry = false,
     baseTurns?: Turn[],
     fromTool = false,
-    taskForm?: TaskForm,
+    attachment?: string,
+    taskChoice = false,
   ) {
     const question = value.trim();
     if (!question || controller.current || busy || (external && !modelEnabled))
       return;
+    const create = changeRequest(question) === "write" &&
+      /(?:布置|创建|发布|下发|分派|安排|新建|指派|派发|发起|分配|发|建).*(?:任务|作业|待办)/.test(question);
+    const taskChat = writesEnabled && (taskChoice || attachment || (!fromTool && (create || composing)))
+      ? { compose: true, previous: pending, thread: ephemeral ? thread : undefined, attachment } : undefined;
+    if (taskChat) {
+      external = false;
+      setPaused(false);
+    }
     const isEphemeral = ephemeral;
     const request = new AbortController();
     controller.current = request;
@@ -437,7 +496,7 @@ export default function Assistant({
           status,
           error,
         };
-        setEphemeralTurns((old) => [...keepReceipts(previous, old), turn].slice(-40));
+        setEphemeralTurns((old) => [...keepReceipts(previous, old, reply), turn].slice(-40));
       };
       saveEphemeral("pending");
       try {
@@ -446,13 +505,14 @@ export default function Assistant({
             question,
             detail,
             model: external,
-            smart: !external && smart && !retry && !fromTool,
-            history: historyFor(previous, external),
+            smart: !taskChat && !external && smart && !retry && !fromTool,
+            history: taskChat ? [] : historyFor(previous, external),
             ephemeral: true,
-            taskForm,
+            taskChat,
           },
           request.signal,
           (part) => {
+            if (part.card?.kind === "action_draft" && part.card.taskChat) setCompose(false);
             reply = part;
             saveEphemeral("pending");
           },
@@ -495,7 +555,7 @@ export default function Assistant({
           pinned: existing?.pinned ?? false,
           loaded: true,
           persisted: currentPersisted,
-          turns: [...keepReceipts(previous, existing?.turns ?? []), turn].slice(-40),
+          turns: [...keepReceipts(previous, existing?.turns ?? [], reply), turn].slice(-40),
         };
         return [updated, ...rest].slice(0, 50);
       });
@@ -509,14 +569,15 @@ export default function Assistant({
           question,
           detail,
           model: external,
-          smart: !external && smart && !retry && !fromTool,
-          history: historyFor(previous, external),
+          smart: !taskChat && !external && smart && !retry && !fromTool,
+          history: taskChat ? [] : historyFor(previous, external),
           conversationId: requestConversationId,
           ephemeral: false,
-          taskForm,
+          taskChat,
         },
         request.signal,
         (part) => {
+          if (part.card?.kind === "action_draft" && part.card.taskChat) setCompose(false);
           reply = part;
           save("pending");
         },
@@ -584,17 +645,6 @@ export default function Assistant({
         }
       }}
     >
-      {taskComposerOpen && writesEnabled && (
-        <TaskComposer
-          close={() => setTaskComposerOpen(false)}
-          prepare={(taskForm) => {
-            setTaskComposerOpen(false);
-            applyMode("local");
-            if (matchMedia("(max-width: 760px)").matches) switchSide(false);
-            void send("准备发布任务", false, false, undefined, true, taskForm);
-          }}
-        />
-      )}
       {sidebar === "open" && (
         <button
           className={s.shade}
@@ -628,18 +678,6 @@ export default function Assistant({
             <Plus />
             新对话
           </button>
-          {writesEnabled && (
-            <button
-              type="button"
-              className={s.create}
-              disabled={busy}
-              onClick={() => setTaskComposerOpen(true)}
-              title="选择执行成员并生成任务发布草稿"
-            >
-              <ClipboardList />
-              布置任务
-            </button>
-          )}
           <button
             type="button"
             className={s.ephemeralBtn}
@@ -677,14 +715,14 @@ export default function Assistant({
             tools.map(([title, links]) => (
               <section key={title}>
                 <h2>{title}</h2>
-                {links.map(([label, question, Icon]) => (
+                {links.filter(([label]) => label !== "布置任务" || writesEnabled).map(([label, question, Icon]) => (
                   <button
                     type="button"
                     key={label}
                     title={question}
                     className={s.labTool}
                     disabled={busy || loadingChat || loadingHistory}
-                    onClick={() => askLab(question)}
+                    onClick={() => label === "布置任务" ? beginTask() : askLab(question)}
                   >
                     <Icon />
                     {label}
@@ -990,6 +1028,7 @@ export default function Assistant({
               </div>
             </section>
           ) : (
+            <TaskChatContext.Provider value={{ scope: ephemeral ? "t:" + thread : "c:" + active, edit: beginTask }}>
             <div className={s.messages} aria-live="polite">
               {turns.map((turn, i) => (
                 <ChatTurn
@@ -1023,7 +1062,9 @@ export default function Assistant({
                   onFollowUp={
                     !busy
                       ? (nextQ) => {
-                          if (nextQ === "填写任务信息" && writesEnabled) setTaskComposerOpen(true);
+                          if (nextQ === "填写任务信息" && writesEnabled) beginTask();
+                          else if (turn.reply.card?.kind === "action_draft" && turn.reply.card.taskChat)
+                            void send(nextQ, false, false, undefined, true, undefined, true);
                           else askLab(nextQ);
                         }
                       : undefined
@@ -1045,10 +1086,11 @@ export default function Assistant({
                 />
               ))}
             </div>
+            </TaskChatContext.Provider>
           )}
         </div>
 
-        {showScrollDown && (
+        {showScrollDown && !composing && (
           <button
             type="button"
             className={s.scrollBottom}
@@ -1067,6 +1109,22 @@ export default function Assistant({
             void send(q);
           }}
         >
+          {composing && <div className={s.taskGuide}>
+            <div><strong>{taskInfo?.count && taskInfo.count > 1 ? "编辑第 " + taskInfo.selected + " 项" : "布置任务"}</strong>
+              <input type="file" hidden ref={attachmentInput} onChange={e => {
+                const selected = e.target.files?.[0];
+                e.target.value = "";
+                if (selected) void uploadAttachment(selected);
+              }} />
+              <button type="button" disabled={busy} onClick={() => attachmentInput.current?.click()}>
+                <Paperclip />{uploading ? "上传中…" : "上传任务附件"}
+              </button>
+              <button type="button" aria-label="退出任务编辑" disabled={busy}
+                onClick={() => { setCompose(false); setPaused(true); }}><X /></button>
+            </div>
+            <span>{pending ? "试试“再加个任务”“删掉第二项”或“README 补充交付格式”。"
+              : "把任务交给谁？需要完成什么？可以一起告诉我开始和截止时间。"}</span>
+          </div>}
           {notice && (
             <small className={s.composeNotice} role="alert">
               {notice}
@@ -1079,7 +1137,8 @@ export default function Assistant({
             value={q}
             maxLength={2000}
             placeholder={
-              model
+              composing ? pending ? "补充任务信息，或输入 Markdown：正文…" : "给算法组布置任务，下周五前提交评测报告…"
+              : model
                 ? "向外部模型提问，请勿输入隐私信息"
                 : smart
                   ? "仅发送本次问题给模型选工具，数据保留在本站…"
@@ -1100,7 +1159,7 @@ export default function Assistant({
             }}
           />
           <div className={s.actions}>
-            {model && (
+            {model && !composing && (
               <>
                 <input
                   hidden

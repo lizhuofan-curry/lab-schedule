@@ -99,3 +99,7 @@
   .content{padding:28px 24px}.toolbar{padding:10px 24px}.drawer{padding:20px}
   .heading{font-size:37px}.prompt text,.drawerList button{font-size:16px}
 }
+
+.taskGuide{padding:12rpx 18rpx;margin-bottom:12rpx;border-radius:20rpx;background:var(--soft,#f4f1e7)}
+.taskGuide .actions{display:flex;align-items:center;flex-wrap:wrap;gap:12rpx;margin:0 0 8rpx}
+.taskGuide .actions text{font-weight:600;margin-right:auto}

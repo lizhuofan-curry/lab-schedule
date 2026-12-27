@@ -13,6 +13,7 @@ export function applyReceipt(
       lead: reply.lead?.replace("尚未写入数据库", "尚未执行"),
     };
   }
+  if (card.taskChat?.replaced) return { text: "已更新任务草稿。", card };
   const text = card.status === "confirmed"
     ? card.result?.summary || "操作已执行。"
     : card.status === "expired"

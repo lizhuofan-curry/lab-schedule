@@ -2,7 +2,7 @@ import type { TaskForm } from "./assistant-model.ts";
 import { dateKeys, instructionOf } from "./assistant-plan.ts";
 
 type Named = { id: number; name: string };
-type TaskDirectory = {
+export type TaskDirectory = {
   today: string;
   groups: (Named & { members?: Named[] })[];
   members: Named[];
@@ -18,6 +18,20 @@ export type CreateTaskPayload = {
   groupIds: number[];
   directIds: number[];
   targetNames: string[];
+  startsAt?: string;
+  // Additional items are flat. Each keeps its own roster, README, dates and files.
+  others?: CreateTaskPayload[];
+  selected?: number;
+  attachments?: { id: string; name: string }[];
+  chat?: {
+    targets: string;
+    requirements: string;
+    deadlineSet: boolean;
+    incomplete: boolean;
+    previous?: number;
+    raw?: boolean;
+    format?: "checklist" | "numbered" | "bullets";
+  };
   // Only the server needs these. Older drafts don't have them.
   targetSnapshot?: Named[];
   groupSnapshot?: Named[];
@@ -46,7 +60,7 @@ const relativeDay = /(?:下下|下|上|本|这)?(?:周|星期|礼拜)[一二三�
 const datePattern = new RegExp(exactDay.source + "|" + relativeDay.source, "g");
 const invalidDate = "没有识别到唯一有效的截止日期，请使用完整日期，例如「2028年2月29日截止」。";
 
-function parseDeadline(instruction: string, today: string) {
+export function parseDeadline(instruction: string, today: string) {
   const matches = [...instruction.matchAll(datePattern)];
   const rest = instruction.replace(datePattern, "");
   const noDeadline = /(?:无|不限|不设|先不设)截止(?:日期|时间|日)?/g;
@@ -153,7 +167,7 @@ function label(target: Candidate) {
   return target.name + (target.group ? "#组" : "#") + target.id;
 }
 
-function resolveTargets(q: string, target: string | undefined, directory: TaskDirectory) {
+export function resolveTargets(q: string, target: string | undefined, directory: TaskDirectory) {
   const direct = new Set<number>();
   const groups = new Set<number>();
   const targetNames: string[] = [];
@@ -246,7 +260,7 @@ export function parseCreateTaskDraft(q: string, options: TaskDirectory, requireR
   }, options);
 }
 
-function withRoster(targets: CreateTaskPayload, options: TaskDirectory): CreateTaskPayload {
+export function withRoster(targets: CreateTaskPayload, options: TaskDirectory): CreateTaskPayload {
   const selectedGroups = options.groups.filter(g => targets.groupIds.includes(g.id));
   for (const group of selectedGroups) {
     if (group.members?.length === 0)

@@ -237,7 +237,7 @@ export async function queryAssistant(
   }
   if (kind === "tasks" && /(?:能不能|可以|能否|怎么|如何|能帮|可以帮).*(?:布置|发布|分配|创建|新建|指派).*(?:任务|作业|待办)/.test(q)) {
     return !readOnly && isAssistantWritesEnabled()
-      ? { text: "可以。告诉我任务名称和执行人，例如「给小林布置任务『整理组会材料』，明天截止」。也可以点下方按钮选人，核对草稿后再发布。", followUps: ["填写任务信息"] }
+      ? { text: "可以。告诉我任务名称和执行人，例如「给小林布置任务『整理组会材料』，明天截止」。也可以点下方按钮继续对话，核对草稿后再发布。", followUps: ["填写任务信息"] }
       : { text: "当前入口只支持查询。请在任务页布置任务。", href: "/tasks", label: "查看任务" };
   }
   if (!dates.length) return { text: "日期无效，请检查月份和日期。" };
@@ -253,12 +253,15 @@ export async function queryAssistant(
       followUps: ["我的小组有哪些成员？", "今天小组有什么共同空闲时间？"],
     });
   }
-  if (kind === "connect")
-    return link(
-      "在客户端中添加 HenuBCI，连接方式选 Streamable HTTP。打开下方的 AI 接入中心，复制适合该客户端的配置。\n\n登录时核对站点域名，只授权需要的权限。连接后可以问「今天有哪些课？」。请勿在对话里发送口令或令牌。",
-      "/ai-connect",
-      "AI 接入中心",
-    );
+  if (kind === "connect") {
+    const { connectionCard } = await import("./ai-connect-help");
+    const { remoteEndpoint, trialSite } = await import("./ai-connect");
+    const endpoint = remoteEndpoint(process.env.MCP_CONNECT_ENABLED, process.env.BETTER_AUTH_URL);
+    return {
+      text: "每个人都需要单独授权。首次建议只开查询权限，请勿把密码、令牌或 API Key 发到聊天中。",
+      card: connectionCard(q, !!endpoint, trialSite(endpoint, process.env.MCP_CONNECT_TRIAL)),
+    };
+  }
   if (kind === "graph")
     return process.env.V3_GRAPH_ENABLED === "1"
       ? link("请在关系图谱中查看协作记录和来源。", "/graph", "关系图谱")

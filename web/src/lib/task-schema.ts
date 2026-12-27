@@ -47,8 +47,10 @@ const configuration = {
   personalAssignments,
 };
 export const taskCreateSchema = z
-  .object(configuration)
+  .object({ ...configuration, startsAt: deadline.optional() })
   .strict()
+  .refine(v => !v.startsAt || !v.deadline || Date.parse(v.startsAt) < Date.parse(v.deadline),
+    "开始时间须早于截止时间。")
   .refine(
     (v) => v.kind !== "announcement" || v.groupIds.length === 0,
     "公告任务不能选择目标小组。",

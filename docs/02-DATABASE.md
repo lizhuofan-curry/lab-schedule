@@ -97,6 +97,8 @@ existing.end_period >= new.start_period
 
 ## 6. 任务及私有附件
 
+迁移 `0023_task_start.sql` 为 `task_rounds` 增加可空的 `starts_at timestamptz`。空值沿用发布后立即开始的规则，已有轮次不回填。`task_round_start_before_deadline` 要求两者均有值时开始时间早于截止时间。任务与指派通知在确认时创建，开始时间只限制当前轮次提交成果，不延迟通知。回退旧应用时保留新增列，旧应用不会拦截提前提交，应先核查未来开始的轮次。
+
 新增collab_tasks（发布者、当前类型/交付模式、整体状态、当前轮次、修订号）、task_rounds（各轮类型/交付模式、要求、截止时间、人数上限、领取开关、个人/小组目标快照及要求附件）、task_participants（每轮成员、名称快照、活跃状态、重新加入次数）、task_submissions（共同/个人交付键、递增版本、内容、附件、反馈及验收人）、task_events（只追加业务历史）、task_files（私有存储元数据、上传人、大小、SHA-256及关联任务）、task_notifications（收件人、任务/轮次、指派标记、已读状态）。
 
 主键使用identity bigint，附件使用UUID文本标识。JSONB保存明确的ID数组/快照，目标保留历史ID而不级联丢失；发布时校验引用，小组解散保留名称快照。轮次(task_id,number)、参与人(round_id,student_id)、成果(round_id,subject_key,version)唯一，所有外键建立查询索引，状态和正数等CHECK约束。
@@ -179,6 +181,10 @@ Umami使用独立PostgreSQL服务、数据库`umami`及`umami_data`数据卷，�
 - 任务草稿的 `payload` 保存目标组、各组可执行成员和合并去重的执行成员快照。确认时先取得任务关系锁，再按同一成员资格重查。名单变化或旧草稿缺少可核对快照时取消并写入原因 `targets_changed`。任务发布后继续遵循进行中轮次的成员同步规则。
 - 临时对话用 `summary.ephemeral=true` 标记草稿。到期后随新的助手提问分批清理，每批最多 100 条，跳过已加锁的行。清理包括临时草稿的回执，不影响已提交的业务数据和模型用量。无临时标志的旧草稿不参与清理。普通会话重新打开时按本人编号读取最新状态，已过期的待确认卡不再提供操作。
 - 事务与防重放边界：确认执行在单次 PostgreSQL 事务内对目标草稿行加 `FOR UPDATE` 行锁，核对归属 `student_id`、未过期且状态仍为 `pending`，校验可选微调字段后复用现有业务服务（`createTask`/`createWork`/通知已读事务）写入业务表，并将草稿原子更新为 `confirmed`，防止并发双击重复写入。取消仅更新草稿为 `cancelled`，不触碰任何业务表。
+
+会话布置任务复用 `assistant_action_drafts` 的 JSONB。`summary.scope` 区分普通会话与临时会话。`payload` 保留首项，`others` 存储额外任务，`selected` 是当前项下标。每项分别保存执行对象快照、时间、交付方式、Markdown 和私有附件引用。`chat` 记录缺失字段及修订信息。附件字节仍由原上传服务管理，撤销引用不删除文件。旧草稿没有 `chat` 时沿用原确认协议。
+
+同一成员和会话的新建操作使用事务级咨询锁，防止多个页面各自生成可发布批次。修订时锁定本人前一份草稿，将其取消并标记 `replaced`，新草稿继承首版到期时间。确认时先验证整批，再在一个事务内逐项创建任务、绑定附件、生成通知并写回执。任一项失败则整批回滚。
 
 ## AI 助手逐次调用计量
 

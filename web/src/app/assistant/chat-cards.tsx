@@ -1,6 +1,8 @@
 "use client";
 
-import { useEffect, useEffectEvent, useRef, useState } from "react";
+import { guides, selectedClient } from "@/lib/ai-connect-clients";
+import { TaskMarkdown } from "@/components/task-markdown";
+import { createContext, useContext, useEffect, useEffectEvent, useRef, useState } from "react";
 import {
   ArrowUpRight,
   Bell,
@@ -11,6 +13,7 @@ import {
   ChevronUp,
   ClipboardList,
   Clock3,
+  Plug,
   Copy,
   Crown,
   MapPin,
@@ -367,6 +370,8 @@ function ReportBody({ card }: { card: ReportCard }) {
   );
 }
 
+export const TaskChatContext = createContext({ scope: "", edit: (() => {}) as (id: number) => void });
+
 function ActionDraftBody({
   card,
   disabled,
@@ -376,6 +381,8 @@ function ActionDraftBody({
   disabled?: boolean;
   onCardUpdate?: (nextCard: ActionDraftCard) => void;
 }) {
+  const task = useContext(TaskChatContext);
+  const scope = card.taskChat ? task.scope : undefined;
   const [editing, setEditing] = useState(false);
   const [submitting, setSubmitting] = useState<"confirm" | "cancel" | null>(
     null,
@@ -467,8 +474,8 @@ function ActionDraftBody({
         }
       }
       const res = action === "confirm"
-        ? await confirmActionDraft(card.draftId, edits)
-        : await cancelActionDraft(card.draftId);
+        ? await confirmActionDraft(card.draftId, edits, scope)
+        : await cancelActionDraft(card.draftId, scope);
       if (res.card.actionKind !== card.actionKind) throw new Error("Unexpected draft");
       setEditing(false);
       onCardUpdate?.(res.card);
@@ -487,14 +494,16 @@ function ActionDraftBody({
   }
 
   return (
-    <div className={s.draftWrap}>
+    <div className={s.draftWrap} id={"task-draft-" + card.draftId}>
       {card.fields.length > 0 && (
-        <dl className={s.draftGrid}>
+        <dl className={card.taskChat ? s.chatDraft : s.draftGrid}>
           {card.fields.map((field, idx) => (
             <div key={`${field.label}-${idx}`} className={s.draftRow}
-              data-wide={card.actionKind === "create_task" && idx === 2}>
+              data-part={field.label.startsWith("任务 ") ? "title" : field.label === "README" ? "body" : undefined}
+              data-wide={card.actionKind === "create_task" && (idx === 2 || field.label === "README" || field.label === "附件" || field.label.startsWith("时间"))}>
               <dt>{field.label}</dt>
-              <dd className={s.num}>{field.value}</dd>
+              <dd className={s.num}>{card.taskChat && field.label === "README"
+                ? <TaskMarkdown text={field.value} /> : field.value}</dd>
             </div>
           ))}
         </dl>
@@ -566,15 +575,17 @@ function ActionDraftBody({
       )}
       {isPending && !uncertain && (
         <div className={s.draftActions}>
-          <button
+          {!card.taskChat?.incomplete && <button
             type="button"
             className={s.draftConfirmBtn}
             disabled={locked || (deliveryEdit && !description.trim()) || (editing && (!title.trim() || !description.trim()))}
             onClick={() => void submit("confirm")}
           >
             <Check />
-            <span>{checking ? "核对中…" : submitting === "confirm" ? "执行中…" : "确认执行"}</span>
-          </button>
+            <span>{checking ? "核对中…" : submitting === "confirm" ? "执行中…" : card.taskChat ? "确认发布" : "确认执行"}</span>
+          </button>}
+          {card.taskChat && <button type="button" className={s.draftEditBtn} disabled={locked}
+            onClick={() => task.edit(card.draftId)}><Pencil />修改任务</button>}
           {canEdit && !deliveryEdit && (
             <button
               type="button"
@@ -641,6 +652,7 @@ function ActionDraftBody({
 
 function CardIcon({ card }: { card: AssistantCard }) {
   switch (card.kind) {
+    case "connection": return <Plug />;
     case "schedule":
       return <CalendarDays />;
     case "availability":
@@ -660,6 +672,30 @@ function CardIcon({ card }: { card: AssistantCard }) {
       if (card.actionKind === "mark_notifications_read") return <Bell />;
       return <ShieldCheck />;
   }
+}
+
+function ConnectionBody({ card }: {card: Extract<AssistantCard,{kind:"connection"}>}) {
+  const [selected, choose] = useState(card.selected);
+  const guide = card.options.find(o => o.name === selected) ?? card.options[0];
+  const name = selectedClient(guide.name);
+  const docs = guides[name].docs;
+  return <div className={s.clientSteps}>
+    <label>使用的客户端
+      <select value={name} onChange={e => choose(selectedClient(e.target.value))}>
+        {card.options.map(o => <option value={o.name} key={o.name}>{o.name === "DSH" ? "DeepSeek Harness（DSH）" : o.name}</option>)}
+      </select>
+    </label>
+    <ol>
+      <li><b>添加服务</b>{guide.setup}</li>
+      <li><b>本人授权</b>{guide.auth}</li>
+      <li><b>试用验证</b>{guide.verify}</li>
+    </ol>
+    <details key={name}><summary>连接不上怎么办？</summary>{guide.problem}</details>
+    <div>
+      <a href={"/ai-connect?client=" + encodeURIComponent(name)} target="_blank" rel="noopener noreferrer">打开 {name} 接入配置 <ArrowUpRight /></a>
+      {docs && <a href={docs} target="_blank" rel="noopener noreferrer">官方说明 <ArrowUpRight /></a>}
+    </div>
+  </div>;
 }
 
 export function AssistantCardView({
@@ -738,6 +774,7 @@ export function AssistantCardView({
       </header>
 
       <div className={s.cardBody}>
+        {effectiveCard.kind === "connection" && <ConnectionBody card={effectiveCard} />}
         {effectiveCard.kind === "schedule" && <ScheduleBody card={effectiveCard} />}
         {effectiveCard.kind === "availability" && (
           <AvailabilityBody card={effectiveCard} />
@@ -757,7 +794,7 @@ export function AssistantCardView({
             ))}
           </dl>
         )}
-        {effectiveCard.kind === "action_draft" && (
+        {effectiveCard.kind === "action_draft" && !effectiveCard.taskChat?.replaced && (
           <ActionDraftBody
             key={effectiveCard.draftId}
             card={effectiveCard}
