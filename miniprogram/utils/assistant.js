@@ -109,6 +109,16 @@ function cardView(card) {
   let insight = ''
   const items = list(card.items)
   switch (card.kind) {
+    case 'action_draft': {
+      for (const field of list(card.fields)) {
+        if (typeof field.label === 'string' && typeof field.value === 'string')
+          rows.push({title:field.label, note:field.value})
+      }
+      insight = card.status === 'pending' ? '请核对下面内容。确认后才会执行，草稿 15 分钟内有效。' :
+        card.status === 'confirmed' ? '已执行。' : card.status === 'expired' ? '草稿已过期，未执行。' :
+        card.status === 'cancelled' ? '草稿已取消，未执行。' : '这条旧草稿请在网页版继续确认。'
+      break
+    }
     case 'schedule':
     case 'availability': {
       if (!Array.isArray(card.days)) return null
@@ -177,8 +187,11 @@ function turnView(turn, index) {
   const {q,model,reply} = turn
   const view = {index,q,model}
   if (reply.card?.kind === 'action_draft') {
-    // Existing web conversations may contain drafts. Never expose editable fields or actions.
-    return {...view, text:'这条操作请到网页版助手核对最新状态。小程序不会确认或执行操作。'}
+    const card = cardView(reply.card)
+    const legacy = !card ? '这条旧草稿请在网页版继续确认。' : ''
+    return {...view, card, text:card?.insight || legacy || reply.text, lead:reply.lead || '',
+      actionPending:reply.card.status === 'pending', actionId:reply.card.draftId,
+      copyLabel:undefined, source:reply.sourceNote || ''}
   }
   if (model) return {...view,text:reply.text,copyLabel:'复制'}
   const card = cardView(reply.card)

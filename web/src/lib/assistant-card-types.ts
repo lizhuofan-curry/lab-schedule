@@ -1,5 +1,5 @@
 /**
- * Shared structured card and reply types for the HenuBCI read-only assistant.
+ * Structured replies, including member-confirmed operations.
  * Backward-compatible with the legacy `{ text, href?, label? }` reply contract.
  */
 
@@ -128,6 +128,7 @@ export type ReportCard = {
 };
 
 export type ActionDraftKind =
+  | "submit_result" | "approve_result" | "return_result"
   | "create_task"
   | "create_work"
   | "mark_notifications_read";
@@ -144,6 +145,7 @@ export type ActionDraftField = {
 };
 
 export type ActionDraftEditable = {
+  fileIds?: string[];
   title?: string;
   description?: string;
   deadlineDate?: string | null;
@@ -172,7 +174,15 @@ export type ActionDraftCard = {
   result?: ActionDraftResult;
 };
 
+export type DeliveryCard = {
+  kind: "delivery";
+  title: string;
+  subtitle: string;
+  badge: string;
+  fields: ActionDraftField[];
+};
 export type AssistantCard =
+  | DeliveryCard
   | ScheduleCard
   | AvailabilityCard
   | TasksCard
@@ -200,6 +210,7 @@ const VALID_CARD_KINDS = new Set<string>([
   "groups",
   "notifications",
   "report",
+  "delivery",
   "action_draft",
 ]);
 
@@ -247,6 +258,8 @@ export function isAssistantCard(value: unknown): value is AssistantCard {
         typeof candidate.markdown === "string" &&
         Array.isArray(candidate.items)
       );
+    case "delivery":
+      return Array.isArray(candidate.fields) && typeof candidate.badge === "string";
     case "action_draft":
       return (
         typeof candidate.draftId === "number" &&

@@ -8,7 +8,7 @@ import {
   isModelAllowedForMember,
   modelConfig,
 } from "@/lib/assistant-model";
-import { plan } from "@/lib/assistant-plan";
+import { plan, siteOperation } from "@/lib/assistant-plan";
 import { getCurrentMember } from "@/lib/server-auth";
 import { queryAssistant } from "@/lib/assistant-tools";
 import { purgeTemporaryDrafts } from "@/lib/assistant-draft-retention";
@@ -25,10 +25,11 @@ import {
 } from "@/lib/assistant-store";
 
 type RequestSlot = {
-  member?: { studentId: number } | null;
+  member?: Awaited<ReturnType<typeof getCurrentMember>>;
   reply?: AssistantReply;
   ephemeral: boolean;
   readOnly: boolean;
+  taskForm?: import("@/lib/assistant-model").TaskForm;
   fallbackNote?: string;
   requestTime: Date;
   usage?: AssistantUsage;
@@ -98,7 +99,7 @@ async function queryWithCardCapture(
   fallbackNote?: string,
 ) {
   const slot = requestStore.getStore();
-  const reply = await queryAssistant(studentId, question, detail, history, slot?.ephemeral, slot?.readOnly);
+  const reply = await queryAssistant(studentId, question, detail, history, slot?.ephemeral, slot?.readOnly, slot?.taskForm, slot?.member ?? undefined);
   const note = fallbackNote ?? slot?.fallbackNote;
   if (note) reply.sourceNote = [note, reply.sourceNote].filter(Boolean).join(" ");
   if (slot) slot.reply = reply;
@@ -173,8 +174,14 @@ export async function POST(req: Request) {
   if (!parsed.success) {
     return fail(400, "请将问题控制在 1 至 2000 字，或新建对话后重试。");
   }
-  const data = parsed.data;
-  if (data.smart && data.model) return fail(400, "请仅选择一种问答模式。");
+  const input = parsed.data;
+  if (input.taskForm && input.question !== "准备发布任务")
+    return fail(400, "请通过任务表单重新生成草稿。");
+  const useLocal = siteOperation(input.question) || Boolean(input.taskForm);
+  const data = useLocal
+    ? { ...input, model: false, smart: false, history: [] }
+    : input;
+  if (input.smart && input.model) return fail(400, "请仅选择一种问答模式。");
 
   if (!data.ephemeral && data.conversationId !== undefined) {
     let owned;
@@ -250,6 +257,7 @@ export async function POST(req: Request) {
     const slot: RequestSlot = {
       member: user, requestTime, ephemeral: data.ephemeral, fallbackNote,
       // An opt-out only. Never grant a capability based on a client header.
+      taskForm: data.taskForm,
       readOnly: req.headers.get("x-henubci-assistant-mode") === "read-only",
     };
     const res = await requestStore.run(slot, () => basePost(forwardedReq));
@@ -379,9 +387,11 @@ export async function POST(req: Request) {
     // Cancellation skips flush(). Settle the forwarding pipe on either path.
     void res.body.pipeTo(transform.writable, { signal: req.signal }).then(releaseIp, releaseIp);
     handoffToStream = true;
+    const headers = hardenedHeaders(res.headers);
+    if (useLocal) headers.set("X-HenuBCI-Response-Mode", "local");
     return new Response(transform.readable, {
       status: res.status,
-      headers: hardenedHeaders(res.headers),
+      headers,
     });
   } finally {
     if (!handoffToStream) releaseIp();

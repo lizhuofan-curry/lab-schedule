@@ -1,3 +1,4 @@
+import type { TaskForm } from "./assistant-model.ts";
 import { dateKeys, instructionOf } from "./assistant-plan.ts";
 
 type Named = { id: number; name: string };
@@ -13,6 +14,7 @@ export type CreateTaskPayload = {
   description: string;
   delivery: "individual" | "shared";
   deadlineDate: string | null;
+  deadlineTime?: string | null;
   groupIds: number[];
   directIds: number[];
   targetNames: string[];
@@ -81,7 +83,7 @@ function parseDeadline(instruction: string, today: string) {
   };
 }
 
-const createVerb = /布置|分配|指派|派发|派给|派|安排|新建|创建|发起|新增|添加|发布|发/;
+const createVerb = /下发|分派|布置|分配|指派|派发|派给|派|安排|新建|创建|发起|新增|添加|发布|发/;
 const recipientHint = "请按「给成员或小组名称布置任务『任务标题』」重发，多个对象用顿号分隔。";
 const instructionWords = /(?:一个|一项|一条|一份|个|一下|共同交付|一起提交|共享交付|逐人提交|单独交付|独立提交|(?:的)?任务|(?:的)?作业|(?:的)?待办|不限截止时间|无截止日期|不设截止日期|先不设截止日|不设截止日)/g;
 
@@ -106,7 +108,7 @@ function readInstruction(q: string, today: string) {
   const after = head.slice(verb.index + verb[0].length).trim();
   // Only resolve names from the explicit target phrase, never a title or description.
   const prefix = before.match(/^(?:分配给|指派给|派发给|给|向|为|让)(.*)$/);
-  const suffix = after.match(/^(?:一个|一条|一份|一项|任务|作业|待办|共同交付|一起提交|共享交付|[，,\s])*(?:分配给|指派给|派发给|给|向|为)(.*)$/);
+  const suffix = after.match(/^(?:个|一个|一条|一份|一项|任务|作业|待办|共同交付|一起提交|共享交付|[，,\s])*(?:分配给|指派给|派发给|给|向|为)(.*)$/);
   const assignee = quoted ? after.match(/负责人(?:选|为|是)\s*([^，,。]+)/) : null;
   const reversed = !prefix && !suffix ? before.match(/^(?:把|将)(.+?)(?:的)?$/) : null;
   const reversedTarget = reversed ? after.match(/^([^，,。]+)(?:[，,。]|$)/) : null;
@@ -196,9 +198,55 @@ function resolveTargets(q: string, target: string | undefined, directory: TaskDi
   return { directIds: [...direct], groupIds: [...groups], targetNames };
 }
 
-export function parseCreateTaskDraft(q: string, options: TaskDirectory): CreateTaskPayload {
-  const { target, deadlineDate, title, modifiers } = readInstruction(q, options.today);
-  const targets = resolveTargets(q, target, options);
+// Resolve structured selections from today's eligible roster. Never accept display
+// names, snapshot data or the publisher from the client.
+export function fromTaskForm(form: TaskForm, options: TaskDirectory): CreateTaskPayload {
+  const { deadlineDate, deadlineTime } = form;
+  if (deadlineDate && (!isCalendarDate(deadlineDate) || deadlineDate < options.today))
+    throw new DraftClarification("请核对截止日期，不能早于今天。");
+  if (!deadlineDate && deadlineTime) throw new DraftClarification("请先选择截止日期。");
+  const directIds = [...new Set(form.directIds)];
+  const groupIds = [...new Set(form.groupIds)];
+  const targetNames = [
+    ...directIds.map(id => {
+      const member = options.members.find(m => m.id === id);
+      if (!member) throw new DraftClarification("成员名单有变化，请重新选择执行人。");
+      return member.name + "#" + id;
+    }),
+    ...groupIds.map(id => {
+      const group = options.groups.find(g => g.id === id);
+      if (!group) throw new DraftClarification("小组名单有变化，请重新选择小组。");
+      return group.name + "（小组）";
+    }),
+  ];
+  if (!targetNames.length) throw new DraftClarification("请选择至少一名执行成员或一个小组。");
+  return withRoster({ ...form, directIds, groupIds, targetNames, description: form.description || form.title }, options);
+}
+
+export function parseCreateTaskDraft(q: string, options: TaskDirectory, requireRecipient = false): CreateTaskPayload {
+  let text = q.trim().replace(/^(?:请|帮我|帮忙|麻烦|替我|给我帮忙|帮我把|请你|\s)*(?:布置并发布|布置和发布)/, "布置");
+  // Normalize only a standalone clock with an explicit date, never text inside a title.
+  const clock = text.match(/(?:今天|明天|后天|(?:下|本|这)?周[一二三四五六日天]|\d{1,2}[月-]\d{1,2}[日号]?)\s*((?:[01]?\d|2[0-3])[:：][0-5]\d)\s*(?:前|截止)/);
+  let deadlineTime: string | undefined;
+  if (clock && !/[「『“"《][^」』”"》]*$/.test(text.slice(0, clock.index)) &&
+      !/[「『“"《][^」』”"》]*\d[:：]\d/.test(text)) {
+    deadlineTime = clock[1].replace("：", ":").padStart(5, "0");
+    text = text.replace(clock[0], clock[0].replace(clock[1], "").replace(/前$/, "截止"));
+  }
+  text = text.replace(/^(.*?(?:任务|作业|待办))\s*[：:]\s*([^，,：:「『“"《]+)[，,]\s*((?:今天|明天|后天|(?:下|本|这)?周[一二三四五六日天])截止)[。！!]?$/, "$1「$2」$3");
+  const { target, deadlineDate, title, modifiers } = readInstruction(text, options.today);
+  if (requireRecipient && (!target || title === "新建协作任务"))
+    throw new DraftClarification("请补充执行人和任务名称。可以点「填写任务信息」选成员或小组，核对草稿后再发布。");
+  if (deadlineTime && !deadlineDate) throw new DraftClarification(invalidDate);
+  const targets = resolveTargets(text, target, options);
+  return withRoster({
+    ...targets, title, deadlineDate, deadlineTime,
+    description: "由 AI 助手草稿整理：" + title + "。请按时完成并在任务页提交成果。",
+    delivery: /共同交付|一起提交|共享交付/.test(modifiers) ? "shared" : "individual",
+  }, options);
+}
+
+function withRoster(targets: CreateTaskPayload, options: TaskDirectory): CreateTaskPayload {
   const selectedGroups = options.groups.filter(g => targets.groupIds.includes(g.id));
   for (const group of selectedGroups) {
     if (group.members?.length === 0)
@@ -216,9 +264,5 @@ export function parseCreateTaskDraft(q: string, options: TaskDirectory): CreateT
     groupMemberIds: Object.fromEntries(selectedGroups.map(g =>
       [g.id, (g.members ?? []).map(m => m.id).sort((a, b) => a - b)]
     )),
-    title,
-    description: "由 AI 助手草稿整理：" + title + "。请按时完成并在任务页提交成果。",
-    delivery: /共同交付|一起提交|共享交付/.test(modifiers) ? "shared" : "individual",
-    deadlineDate,
   };
 }

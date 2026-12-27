@@ -207,6 +207,40 @@ Page(withSharing({
     const extra = card?.kind === 'report' ? card.markdown : card?.kind === 'availability' ? card.copyNotice : ''
     wx.setClipboardData({data:extra || text,fail:()=>wx.showToast({title:'复制失败，请长按文字复制',icon:'none'})})
   },
+  async confirmDraft(e) {
+    if (!this.current() || this.data.busy) return
+    const index = Number(e.currentTarget.dataset.index)
+    const item = this.records[index]
+    const id = item?.reply?.card?.kind === 'action_draft' ? item.reply.card.draftId : 0
+    if (!id || item.reply.card.status !== 'pending') return
+    this.setData({busy:true,error:''})
+    try {
+      const result = await api.assistantActionConfirm(id)
+      if (!this.current()) return
+      if (!result?.card || result.card.draftId !== id) throw new Error('确认回执格式异常，请到网页助手核对')
+      item.reply.card = result.card
+      this.setData({...this.latest(),busy:false})
+    } catch (err) {
+      if (this.current()) this.handleError(err,'error')
+    }
+  },
+  async cancelDraft(e) {
+    if (!this.current() || this.data.busy) return
+    const index = Number(e.currentTarget.dataset.index)
+    const item = this.records[index]
+    const id = item?.reply?.card?.kind === 'action_draft' ? item.reply.card.draftId : 0
+    if (!id || item.reply.card.status !== 'pending') return
+    this.setData({busy:true,error:''})
+    try {
+      const result = await api.assistantActionCancel(id)
+      if (!this.current()) return
+      if (!result?.card || result.card.draftId !== id) throw new Error('取消回执格式异常，请刷新后重试')
+      item.reply.card = result.card
+      this.setData({...this.latest(),busy:false})
+    } catch (err) {
+      if (this.current()) this.handleError(err,'error')
+    }
+  },
   prompt(e) {
     if (this.data.busy || this.data.mode === 'model') return
     const question = e.currentTarget.dataset.text

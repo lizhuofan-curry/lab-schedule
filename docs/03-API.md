@@ -237,11 +237,11 @@ Caddy仅将`/metrics/script.js`和`/metrics/api/send`代理到独立Umami服务�
 
 `GET /api/task-files` 可按 offset 获取本人未关联文件，每页最多 50 项，也可按 id 精确复核。删除前重新核对归属和绑定状态。教务同步继续使用本人接口，独立终端拉取后只形成待核对的整表草稿。
 
-## AI 助手只读问答与会话持久化
+## AI 助手问答、任务草稿与会话持久化
 
 同源已登录启用成员向 `POST /api/assistant` 发送 JSON。服务端从会话确定成员身份。禁止传入成员编号。此接口使用 `application/x-ndjson` 流和 `Cache-Control: private, no-store`。
 
-小程序发送 `X-HenuBCI-Assistant-Mode: read-only`。该请求遇到业务写入意图时不创建操作草稿，仍按所选会话模式处理历史和用量。此请求头只能收窄本次问答的能力，不授予身份或权限。网页端原有的草稿与本人确认流程不变。
+网页和小程序发送 `X-HenuBCI-Assistant-Mode: task-confirm-v1` 时共用任务草稿与本人确认流程。该请求头不授予身份或权限，服务端仍以登录成员、写入开关和业务权限为准。需要布置任务、提交成果、重新提交、通过或退回时，助手只生成待确认草稿，客户端展示内容后由本人确认或取消。明确使用 `read-only` 的客户端仍会拦截写入意图并保持只读。
 
 ```json
 {"question":"下周三下午有什么课？","detail":false,"model":false,"smart":false,"history":[],"conversationId":1,"ephemeral":false}
@@ -273,7 +273,7 @@ Caddy仅将`/metrics/script.js`和`/metrics/api/send`代理到独立Umami服务�
 |---|---|---|---|
 | GET | `/api/assistant/actions/:id` | 本人 | 返回最新 `{card}`，使用 `private, no-store`。关闭写入后仍可读。无效编号返回 `400`，未登录、游客和已停用账号返回 `401`，跨账号、不存在或已清理返回 `404`。查询失败时不能据此判断业务是否已执行。 |
 
-仅当服务端显式配置 `ASSISTANT_WRITES_ENABLED=1` 时启用（默认 `0` 关闭，关闭时保持 0-token 写意图拦截，确认接口返回 `403`）。支持三类受控写操作：`create_task`（布置任务）、`create_work`（记录个人工作进展）、`mark_notifications_read`（批量标记本人未读通知已读，单次上限 50 条）；其他危险写操作（如删课、改他人记录）仍直接拒绝。命中受控写意图时，`POST /api/assistant` 不直接写业务表，而是创建 15 分钟有效的 `pending` 草稿并返回 `kind: "action_draft"` 交互式确认卡片。
+仅当服务端显式配置 `ASSISTANT_WRITES_ENABLED=1` 时启用（默认 `0` 关闭，关闭时保持 0-token 写意图拦截，确认接口返回 `403`）。支持受控写操作：`create_task`（布置任务）、`create_work`（记录个人工作进展）、`mark_notifications_read`（批量标记本人未读通知已读，单次上限 50 条）、`submit_result`（提交或重交成果）、`approve_result`（验收通过）和 `return_result`（退回修改）；其他危险写操作（如删课、改他人记录）仍直接拒绝。命中受控写意图时，`POST /api/assistant` 不直接写业务表，而是创建 15 分钟有效的 `pending` 草稿并返回 `kind: "action_draft"` 交互式确认卡片。
 
 | 方法 | 路径 | 权限 | 说明 |
 |---|---|---|---|

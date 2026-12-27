@@ -142,7 +142,7 @@ async function files(tx: TaskTx, actor: CurrentMember, ids: string[]) {
     reject("只允许使用本人上传且尚未关联的附件。", "INVALID_FILE", 403);
   return ids.map((id) => rows.find((f) => f.id === id)!);
 }
-async function state(tx: TaskTx, actor: CurrentMember, taskId: number) {
+export async function state(tx: TaskTx, actor: CurrentMember, taskId: number) {
   const { task, round } = await current(tx, taskId);
   const active = (await participants(tx, round.id)).filter((p) => p.active);
   const ids = sorted(active.map((p) => p.studentId));

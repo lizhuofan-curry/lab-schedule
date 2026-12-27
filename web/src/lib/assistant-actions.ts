@@ -12,6 +12,7 @@ import { changeRequest, instructionOf } from "./assistant-plan.ts";
 import {
   DraftClarification,
   isCalendarDate,
+  fromTaskForm,
   parseCreateTaskDraft,
   type CreateTaskPayload,
 } from "./assistant-task-draft.ts";
@@ -54,7 +55,7 @@ export function classifyWriteIntent(q: string): WriteIntentKind {
     return "create_work";
   }
   if (
-    /(?:(?:布置|发布|新建|创建|发起|新增|添加|安排|派发|派给|派|发|指派|分配|建).*(?:任务|作业|待办)|(?:任务|作业|待办).*(?:派给|分给|指派给)|(?:派给|分给|指派给))/.test(
+    /(?:(?:布置|下发|分派|发布|新建|创建|发起|新增|添加|安排|派发|派给|派|发|指派|分配|建).*(?:任务|作业|待办)|(?:任务|作业|待办).*(?:派给|分给|指派给)|(?:派给|分给|指派给))/.test(
       text,
     )
   ) {
@@ -67,6 +68,7 @@ export const actionConfirmBodySchema = z
   .strictObject({
     edits: z
       .strictObject({
+        fileIds: z.array(z.string().uuid()).max(5).refine(ids => new Set(ids).size === ids.length).optional(),
         title: z.string().trim().min(1, "标题不能为空。").max(120, "标题最多 120 字。").optional(),
         description: z
           .string()
@@ -113,10 +115,10 @@ function extractQuotedOrColonTitle(q: string): string | null {
   return null;
 }
 
-function deadlineDateToIso(dateStr: string | null): string | null {
+function deadlineDateToIso(dateStr: string | null, time?: string | null): string | null {
   if (!dateStr) return null;
   if (!isCalendarDate(dateStr)) return null;
-  return `${dateStr}T23:59:59+08:00`;
+  return dateStr + "T" + (time ? time + ":00" : "23:59:59") + "+08:00";
 }
 
 export type CreateWorkPayload = {
@@ -183,7 +185,7 @@ export function buildActionDraftFields(
       }] : []),
       {
         label: "截止时间",
-        value: p.deadlineDate ? `${p.deadlineDate} 23:59（北京时间）` : "不限截止时间",
+        value: p.deadlineDate ? `${p.deadlineDate} ${p.deadlineTime ?? "23:59"}（北京时间）` : "不限截止时间",
       },
       {
         label: "交付方式",
@@ -202,6 +204,10 @@ export function buildActionDraftFields(
       },
       { label: "进展说明", value: p.description || "无" },
     ];
+  }
+  if (kind !== "mark_notifications_read") {
+    const p = payload as import("./assistant-delivery").DeliveryPayload;
+    return p.fields;
   }
   const p = payload as MarkNotificationsPayload;
   const preview =
@@ -246,11 +252,15 @@ export function buildActionDraftCard(params: {
   resultMeta?: Record<string, unknown> | null;
 }): ActionDraftCard {
   const titleMap: Record<ActionDraftKind, string> = {
+    submit_result: "提交成果", approve_result: "验收通过", return_result: "退回修改",
     create_task: "任务发布确认",
     create_work: "个人工作记录确认",
     mark_notifications_read: "未读消息批量已读确认",
   };
   const subtitleMap: Record<ActionDraftKind, string> = {
+    submit_result: "检查汇报和本次选定的附件，确认后才提交",
+    approve_result: "仅发布者本人可确认通过这版成果",
+    return_result: "填写具体修改意见后再确认退回",
     create_task: "核对目标、截止日期与要求后点击确认发布",
     create_work: "核对工作标题、状态与说明后点击确认保存",
     mark_notifications_read: "确认后将把以下未读通知批量标记为已读",
@@ -271,7 +281,7 @@ export function buildActionDraftCard(params: {
     actionKind: params.kind,
     status: params.status,
     title: params.status === "pending" ? titleMap[params.kind] :
-      ({ create_task: "任务发布", create_work: "个人工作记录", mark_notifications_read: "批量标记已读" })[params.kind] + "回执",
+      ({ submit_result: "提交成果", approve_result: "验收通过", return_result: "退回修改", create_task: "任务发布", create_work: "个人工作记录", mark_notifications_read: "批量标记已读" })[params.kind] + "回执",
     subtitle: params.status === "pending" ? subtitleMap[params.kind] :
       params.status === "confirmed" ? "以下为确认时的内容" : "草稿已失效，未执行操作",
     badge: DRAFT_BADGE_LABELS[params.status],
@@ -320,11 +330,12 @@ export async function prepareWriteActionDraft(
   q: string,
   today: string,
   ephemeral = false,
+  taskForm?: import("./assistant-model").TaskForm,
 ): Promise<AssistantReply> {
   const intent = classifyWriteIntent(q);
   if (intent === "unsupported") {
     return {
-      text: "当前仅支持「布置任务」「记录个人工作」「批量标记未读通知已读」三类受控写操作，其他修改或删除操作未开放。",
+      text: "当前支持布置任务、提交成果、验收、记录个人工作和标记已读。提交或验收时请指明任务编号，例如「查看任务 #12 的成果」。",
     };
   }
 
@@ -348,10 +359,13 @@ export async function prepareWriteActionDraft(
     if (!self) return { text: "账号不可用，请重新登录后核对成员身份。" };
     let payload: CreateTaskPayload;
     try {
-      payload = parseCreateTaskDraft(q, { today, groups, members, self });
+      const directory = { today, groups, members, self };
+      payload = taskForm ? fromTaskForm(taskForm, directory) : parseCreateTaskDraft(q, directory, true);
+      if (payload.deadlineDate && Date.parse(deadlineDateToIso(payload.deadlineDate, payload.deadlineTime)!) <= Date.now())
+        throw new DraftClarification("截止时间已过，请选择将来的时间。");
     } catch (error) {
       if (error instanceof DraftClarification)
-        return { text: error.message, followUps: error.followUps };
+        return { text: error.message, followUps: error.followUps ?? ["填写任务信息"] };
       throw error;
     }
     const summary = {
@@ -640,7 +654,11 @@ export async function confirmActionDraft(
         };
       }
 
-      if ((draft.kind !== "create_work" && edits?.status !== undefined) ||
+      const delivery = draft.kind === "submit_result" || draft.kind === "return_result" || draft.kind === "approve_result";
+      if ((draft.kind !== "submit_result" && edits?.fileIds !== undefined) ||
+          (delivery && edits?.title !== undefined) ||
+          (draft.kind === "approve_result" && edits?.description !== undefined) ||
+          (draft.kind !== "create_work" && edits?.status !== undefined) ||
           (draft.kind !== "create_task" && edits?.deadlineDate !== undefined) ||
           (draft.kind === "mark_notifications_read" && edits && Object.keys(edits).length > 0)) {
         return {
@@ -650,7 +668,7 @@ export async function confirmActionDraft(
         };
       }
 
-      if (draft.kind === "create_task") await lockTaskGraph(tx);
+      if (draft.kind === "create_task" || delivery) await lockTaskGraph(tx);
       const [owner] = await tx.select({ id: students.id }).from(students)
         .where(and(
           eq(students.id, actor.studentId),
@@ -675,13 +693,18 @@ export async function confirmActionDraft(
       let updatedPayload: Record<string, unknown> = { ...draft.payload };
       let result: ActionDraftResult;
 
-      if (draft.kind === "create_task") {
+      if (delivery) {
+        const { executeDelivery } = await import("./assistant-delivery");
+        const applied = await executeDelivery(tx, actor, draft.kind, draft.payload, edits, draft.expiresAt);
+        updatedPayload = applied.payload;
+        result = applied.result;
+      } else if (draft.kind === "create_task") {
         const p = draft.payload as CreateTaskPayload;
         const mergedTitle = edits?.title ?? p.title;
         const mergedDescription = edits?.description ?? p.description;
         const mergedDeadlineDate =
           edits?.deadlineDate !== undefined ? edits.deadlineDate : p.deadlineDate;
-        const isoDeadline = deadlineDateToIso(mergedDeadlineDate);
+        const isoDeadline = deadlineDateToIso(mergedDeadlineDate, p.deadlineTime);
         if (mergedDeadlineDate && (!isoDeadline || Date.parse(isoDeadline) < now.getTime())) {
           return {
             ok: false as const,
@@ -715,10 +738,11 @@ export async function confirmActionDraft(
           title: mergedTitle,
           description: mergedDescription,
           deadlineDate: mergedDeadlineDate,
+          deadlineTime: mergedDeadlineDate ? p.deadlineTime : null,
         };
         result = {
           summary: `已发布任务「${mergedTitle}」（编号 #${created.id}）。`,
-          href: "/tasks",
+          href: "/tasks/" + created.id,
           label: "查看任务",
           recordId: created.id,
         };
