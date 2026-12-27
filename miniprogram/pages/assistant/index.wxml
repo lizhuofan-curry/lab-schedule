@@ -1,0 +1,148 @@
+<block wx:if="{{sharePreview}}"><include src="../../utils/share.wxml"/></block>
+<view wx:elif="{{ready}}" class="assistant">
+  <view class="toolbar">
+    <button class="iconBtn" bindtap="openDrawer" disabled="{{busy}}" aria-label="打开对话侧栏"><image src="/assets/ui/menu.png"/></button>
+    <button class="pill" bindtap="newChat" disabled="{{busy}}"><image src="/assets/ui/plus.png"/>新对话</button>
+    <button class="pill" bindtap="tools" disabled="{{busy}}"><image src="/assets/ui/grid.png"/>工具</button>
+    <button class="iconBtn privacy {{ephemeral?'active':''}}" aria-pressed="{{ephemeral}}" aria-label="{{ephemeral?'退出临时对话':'开启临时对话'}}" bindtap="toggleTemporary" disabled="{{busy}}">
+      <image src="/assets/ui/{{ephemeral?'private':'temporary'}}.png"/>
+    </button>
+  </view>
+  <scroll-view class="feed" scroll-y="{{!historyOpen && !menu}}" scroll-into-view="{{anchor}}" scroll-with-animation>
+    <view class="content">
+      <view wx:if="{{ephemeral}}" class="notice">
+        <image src="/assets/ui/private.png"/>
+        <text>临时对话不保存历史，离开页面后清空。模型调用仍计入今日额度。</text>
+        <button class="pill" bindtap="toggleTemporary" disabled="{{busy}}">退出临时对话</button>
+      </view>
+      <view wx:if="{{!turns.length && !pending}}" class="welcome">
+        <image class="brandMark" src="/assets/logo.png" mode="aspectFit" aria-hidden="true"/>
+        <view class="kicker">HenuBCI 实验室助手</view>
+        <view class="heading">{{mode==='model'?'想一起聊点什么？':'今天想查点什么？'}}</view>
+        <view wx:if="{{mode==='model'}}" class="intro">可以讨论学习问题、理清思路或润色文字。通用问答无法查看实验室数据。</view>
+        <block wx:else>
+          <view class="intro">查课表、看任务，或找个时间开组会。助手只做查询，修改请到对应页面完成。</view>
+          <view class="prompts">
+            <button wx:for="{{prompts}}" wx:key="icon" class="prompt" data-text="{{item.text}}" bindtap="prompt">
+              <image src="/assets/ui/{{item.icon}}.png"/><text>{{item.text}}</text><image class="arrow" src="/assets/ui/upRight.png"/>
+            </button>
+          </view>
+          <view class="minor">常用查询</view>
+          <view class="shortcuts">
+            <button wx:for="{{shortcuts}}" wx:key="icon" class="pill" data-text="{{item.text}}" bindtap="prompt"><image src="/assets/ui/{{item.icon}}.png"/>{{item.label}}</button>
+          </view>
+        </block>
+      </view>
+      <button wx:if="{{offset}}" class="paging" bindtap="older" disabled="{{busy}}">查看更早的对话</button>
+      <view wx:for="{{turns}}" wx:for-item="turn" wx:for-index="pos" wx:key="index" class="turn" id="turn-{{turn.index}}">
+        <view class="question"><text user-select>{{turn.q}}</text></view>
+        <view class="byline"><image src="/assets/logo.png" mode="aspectFit"/>{{turn.model?'通用问答':'实验室助手'}}</view>
+        <view wx:if="{{turn.lead}}" class="lead">{{turn.lead}}</view>
+        <view wx:if="{{turn.card}}" class="result">
+          <view class="resultHead"><text>{{turn.card.title}}</text><text wx:if="{{turn.card.badge}}" class="chip">{{turn.card.badge}}</text></view>
+          <view wx:if="{{turn.card.subtitle}}" class="caption subtitle">{{turn.card.subtitle}}</view>
+          <block wx:for="{{turn.card.rows}}" wx:for-item="row" wx:for-index="n" wx:key="id">
+            <block wx:if="{{n<4 || turn.expanded}}">
+              <view class="group" wx:if="{{row.group}}">{{row.group}}</view>
+              <view class="resultRow">
+                <view class="rowTitle"><text user-select>{{row.title}}</text><text wx:if="{{row.tag}}" class="status {{row.urgent?'urgent':''}}">{{row.tag}}</text></view>
+                <view class="caption note" wx:if="{{row.note}}"><text user-select>{{row.note}}</text></view>
+              </view>
+            </block>
+          </block>
+          <button class="expand" wx:if="{{turn.card.rows.length>4}}" data-pos="{{pos}}" bindtap="expand">{{turn.expanded?'收起':'展开全部 '+turn.card.rows.length+' 条'}}</button>
+          <view wx:if="{{turn.source}}" class="source">{{turn.source}}</view>
+        </view>
+        <text wx:if="{{turn.text}}" user-select class="answer">{{turn.text}}</text>
+        <view wx:if="{{!turn.card && turn.source}}" class="source">{{turn.source}}</view>
+        <view class="actions">
+          <button wx:if="{{turn.copyLabel}}" data-index="{{turn.index}}" bindtap="copy">{{turn.copyLabel}}</button>
+          <button wx:if="{{turn.linkLabel}}" class="go" data-index="{{turn.index}}" bindtap="openLink" disabled="{{busy}}">{{turn.linkLabel}} ›</button>
+        </view>
+        <view class="follow" wx:if="{{!busy && !earlier && mode!=='model' && pos===turns.length-1 && turn.followUps && turn.followUps.length}}">
+          <button wx:for="{{turn.followUps}}" wx:key="*this" data-text="{{item}}" data-local="{{true}}" bindtap="prompt">{{item}}</button>
+        </view>
+      </view>
+      <button wx:if="{{earlier}}" class="paging" bindtap="recent">回到最新对话</button>
+      <view wx:if="{{pending}}" id="pending">
+        <view class="question">{{pending}}</view>
+        <view class="byline"><image src="/assets/logo.png" mode="aspectFit"/>{{partial?'通用问答 · 生成中':mode==='model'?'正在思考…':'正在查询实验室数据…'}}</view>
+        <text wx:if="{{partial}}" class="answer">{{partial}}</text>
+      </view>
+      <view wx:if="{{unsaved}}" class="caption">有回答未确认保存，请在离开前复制需要的内容。</view>
+    </view>
+  </scroll-view>
+  <view class="dock">
+    <view wx:if="{{error}}" class="failure" aria-role="alert">{{error}}</view>
+    <view wx:if="{{mode!=='local'}}" class="caption hint">{{hint}}</view>
+    <view class="composer {{ephemeral?'temporary':''}}">
+      <textarea wx:if="{{!historyOpen && !menu}}" value="{{input}}" maxlength="2000" cursor-spacing="88" show-confirm-bar="{{false}}" bindinput="input" disabled="{{busy}}" aria-label="输入问题" placeholder-class="placeholder" placeholder="{{ephemeral?'临时对话不会保存历史，问点什么…':mode==='model'?'输入想讨论的问题…':'问问今天的课表、明天的上课地点、任务或共同空闲…'}}"/>
+      <view wx:else class="inputShadow">{{input || '输入问题…'}}</view>
+      <view class="controls">
+        <button class="pill" bindtap="openMenu" data-menu="mode" disabled="{{busy}}" aria-label="选择问答模式">
+          <image src="/assets/ui/{{mode==='local'?'database':mode==='smart'?'grid':'inbox'}}.png"/>
+          {{mode==='local'?'仅查实验室':mode==='smart'?'智能选工具':'通用问答'}}<image class="down" src="/assets/ui/down.png"/>
+        </button>
+        <button class="pill" bindtap="openMenu" data-menu="detail" disabled="{{busy}}" aria-label="选择回答详略">{{detail?'详细':'快速'}}<image class="down" src="/assets/ui/down.png"/></button>
+        <button wx:if="{{busy}}" bindtap="stop" class="send" aria-label="停止接收">停止</button>
+        <button wx:else bindtap="send" class="send" disabled="{{!input}}" aria-label="{{error?'重试':'发送'}}">
+          <block wx:if="{{error}}">重试</block><image wx:else src="/assets/ui/send.png"/>
+        </button>
+      </view>
+    </view>
+  </view>
+  <block wx:if="{{historyOpen}}">
+    <view class="shade" bindtap="closeHistory" aria-label="返回对话"></view>
+    <view class="drawer">
+      <view class="drawerHead">
+        <image class="brandMark" src="/assets/logo.png" aria-hidden="true"/>
+        <view>HenuBCI 助手<view class="caption">课表与实验室协作</view></view>
+        <button class="iconBtn" bindtap="closeHistory" aria-label="关闭侧栏"><image src="/assets/ui/close.png"/></button>
+      </view>
+      <view class="drawerActions">
+        <button class="pill" bindtap="newChat"><image src="/assets/ui/plus.png"/>新对话</button>
+        <button class="pill {{ephemeral?'active':''}}" bindtap="toggleTemporary"><image src="/assets/ui/temporary.png"/>{{ephemeral?'退出临时':'临时'}}</button>
+      </view>
+      <view class="drawerTabs">
+        <button class="{{drawerTab==='history'?'selected':''}}" bindtap="history" disabled="{{ephemeral}}"><image src="/assets/ui/history.png"/>历史</button>
+        <button class="{{drawerTab==='tools'?'selected':''}}" bindtap="tools"><image src="/assets/ui/grid.png"/>实验室工具</button>
+      </view>
+      <scroll-view wx:if="{{drawerTab==='history'}}" scroll-y class="drawerList">
+        <view class="minor">最近的对话</view>
+        <view class="caption">对话与网页版同步，临时对话不保存历史。</view>
+        <view wx:if="{{loading}}" class="quiet">正在读取对话…</view>
+        <button wx:elif="{{historyError}}" class="failure" bindtap="history">{{historyError}}　刷新列表</button>
+        <view wx:elif="{{!chats.length}}" class="quiet">还没有保存的对话</view>
+        <button wx:for="{{chats}}" wx:key="id" class="chatItem {{item.id===conversationId?'current':''}}" disabled="{{loading}}" bindtap="restore" data-id="{{item.id}}">
+          <text wx:if="{{item.pinned}}" class="chip">置顶</text>
+          <text class="chatTitle">{{item.title}}</text><text>›</text>
+        </button>
+      </scroll-view>
+      <scroll-view wx:else scroll-y class="drawerList">
+        <view wx:for="{{toolGroups}}" wx:for-item="group" wx:for-index="i" wx:key="title">
+          <view class="minor">{{group.title}}</view>
+          <button wx:for="{{group.items}}" wx:key="label" class="tool" bindtap="useTool" data-index="{{index}}" data-group="{{i}}" aria-label="站内查询{{item.label}}">
+            <image src="/assets/ui/{{item.icon}}.png"/><text>{{item.label}}</text><image src="/assets/ui/ask.png"/>
+          </button>
+        </view>
+      </scroll-view>
+      <button class="backHome" bindtap="backToSchedule"><image src="/assets/ui/home.png"/>返回课表</button>
+    </view>
+  </block>
+  <block wx:if="{{menu}}">
+    <view class="shade" bindtap="closeMenu"></view>
+    <view class="options">
+      <view class="drawerHead">{{menu==='mode'?'问答模式':'回答详略'}}<button class="iconBtn" bindtap="closeMenu" aria-label="关闭选项"><image src="/assets/ui/close.png"/></button></view>
+      <block wx:if="{{menu==='mode'}}">
+        <button wx:for="{{modes}}" wx:key="key" class="option {{mode===item.key?'active':''}}" bindtap="chooseMode" data-mode="{{item.key}}" aria-pressed="{{mode===item.key}}">
+          <view>{{item.label}} {{mode===item.key?'✓':''}}</view><view class="caption">{{item.hint}}</view>
+        </button>
+        <view wx:if="{{quota}}" class="caption">今日模型用量　{{quota.calls}} / {{quota.callsLimit}} 次　{{quota.tokens}} / {{quota.tokensLimit}} Token</view>
+      </block>
+      <block wx:else>
+        <button class="option {{!detail?'active':''}}" bindtap="toggleDetail" data-detail="brief">快速 {{!detail?'✓':''}}</button>
+        <button class="option {{detail?'active':''}}" bindtap="toggleDetail" data-detail="full">详细 {{detail?'✓':''}}</button>
+      </block>
+    </view>
+  </block>
+</view>

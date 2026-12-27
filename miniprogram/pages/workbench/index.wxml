@@ -1,6 +1,7 @@
 <block wx:if="{{sharePreview}}"><include src="../../utils/share.wxml"/></block>
 <block wx:else>
 <view class="page">
+  <view class="kicker">我的日程</view>
   <view class="line"><view class="heading">个人工作台</view><text class="muted">{{day}}</text></view>
   <view class="tabs"><view wx:for="{{metrics}}" wx:key="key" data-key="{{item.key}}" class="{{section===item.key?'on':''}}" bindtap="select">{{item.label}}<view class="number">{{item.value}}</view></view></view>
   <view class="hint">{{hint}}</view>

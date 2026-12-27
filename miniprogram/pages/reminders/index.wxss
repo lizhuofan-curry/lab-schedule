@@ -1,7 +1,10 @@
 @import "../tasks/common.wxss";
-.reminders .note{font-size:24rpx;color:#62728b;margin-top:10rpx}
-.reminders .choice{border-top:1rpx solid #e4ebf6;margin-top:20rpx;padding-top:20rpx}
+.reminders .note{font-size:24rpx;color:var(--ink-soft);margin-top:10rpx}
+.reminders .choice{border-top:1rpx solid var(--line);margin-top:20rpx;padding-top:20rpx}
 .reminders .choice button{flex-shrink:0;font-size:25rpx;width:auto!important}
 .reminders .group,.reminders .green{margin-top:26rpx;text-align:center}
-.reminders .group .note{color:#3057bd}
+.reminders .group .note{color:var(--accent-text)}
 .reminders .group button{width:100%!important;margin-bottom:0}
+@media(min-width:600px){
+  .reminders .note,.reminders .choice button{font-size:16px}
+}

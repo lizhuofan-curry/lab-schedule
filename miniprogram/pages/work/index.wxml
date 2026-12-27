@@ -35,6 +35,7 @@
     </view>
   </block>
   <block wx:else>
+    <view class="kicker">个人进展</view>
     <view class="heading">工作记录</view>
     <view class="muted">记录个人进展，无需领取或验收</view>
     <view class="line selector">

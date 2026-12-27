@@ -1,6 +1,7 @@
 <block wx:if="{{sharePreview}}"><include src="../../utils/share.wxml"/></block>
 <block wx:else>
 <view class="page">
+  <view class="kicker">消息中心</view>
   <input value="{{keyword}}" placeholder="搜索任务名称、消息或发布者" maxlength="80" confirm-type="search" bindinput="search" bindconfirm="refresh"/>
   <view class="tabs">
     <view class="{{grouped?'':'on'}}" bindtap="filter" data-type="mode" data-value="list">按时间</view>
