@@ -1,0 +1,24 @@
+<view wx:if="{{focus && !busy && !error}}" class="focusCard focus-{{focus.kind}}">
+  <view class="line focusTop">
+    <view class="focusLabel"><view class="liveDot" wx:if="{{focus.kind==='live'}}"></view>{{focus.label}}</view>
+    <text class="focusBadge" wx:if="{{focus.badge}}">{{focus.badge}}</text>
+  </view>
+  <view class="focusTitle">{{focus.title}}</view>
+  <view class="focusInfo">{{focus.caption}}</view>
+  <view class="liveTrack" wx:if="{{focus.kind==='live'}}"><view style="width:{{focus.progress}}%"></view></view>
+  <view class="focusNext" wx:if="{{focus.follow}}">{{focus.follow}}</view>
+  <view class="focusJump" wx:if="{{focus.kind==='quiet' && focus.action}}" aria-role="button" data-index="{{focus.index}}" bindtap="selectDay">{{focus.action}} ›</view>
+  <block wx:if="{{focus.kind==='slots'}}">
+    <view wx:if="{{focus.bars.length>1}}" class="slotBars">
+      <view wx:for="{{focus.bars}}" wx:key="slot" class="barRow {{focus.slot===item.slot?'chosenBar':''}}" data-slot="{{item.slot}}" bindtap="inspectSlot" aria-role="button" aria-label="{{item.label}} 开始，净空闲 {{item.net}} 分钟">
+        <text>{{item.label}}</text>
+        <view class="track"><view style="width:{{item.width}}%"></view></view>
+        <text>{{item.net}} 分钟</text>
+      </view>
+    </view>
+    <view class="line slotFooter">
+      <text>{{focus.bars.length>1?'点选时段对比净时长':'仅按已录入课表计算'}}</text>
+      <text class="focusCopy" aria-role="button" bindtap="copySlot">复制时段</text>
+    </view>
+  </block>
+</view>

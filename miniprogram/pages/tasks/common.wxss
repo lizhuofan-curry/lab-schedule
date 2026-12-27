@@ -12,6 +12,8 @@
 .hint,.muted{color:#60718a;font-size:26rpx}
 .hint,.error{margin:22rpx 0}
 .warn,.error{color:#ab4139;font-size:26rpx}
+.recovery{margin:18rpx 0;padding:22rpx 26rpx;border-radius:20rpx;background:#fff3e5;color:#874111;font-size:26rpx;line-height:1.6}
+.recovery text{display:block;font-weight:600;color:#79360a;margin-top:6rpx}
 input,textarea{display:block;min-width:0;max-width:100%;width:100%;background:#f1f4fb;border:2rpx solid #dce5f5;padding:20rpx 22rpx;border-radius:18rpx;margin:20rpx 0;font-size:28rpx;color:#192b49}
 input{height:92rpx;padding-top:0;padding-bottom:0;line-height:1.4}
 textarea{height:210rpx;line-height:1.55}

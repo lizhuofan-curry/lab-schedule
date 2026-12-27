@@ -1,3 +1,4 @@
+<view wx:if="{{checkReminder}}" class="recovery" bindtap="checkReminderState" aria-role="button">提醒状态未确认<text>查看微信提醒 ›</text></view>
 <view wx:if="{{!blocked && shortcuts.length}}" class="shortcut">
   <view class="line" wx:for="{{shortcuts}}" wx:key="kind">
     <view>

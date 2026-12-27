@@ -15,7 +15,11 @@ Page({
     const key=sections.find(([k])=>k===options.section) || sections.find(([k])=>this.owner.overview && this.owner.overview[k])
     this.setData({section:key?key[0]:'todo'})
   },
-  onShow(){return this.refresh()},
+  onShow(){
+    if(this.owner===api.viewer())return this.refresh()
+    this.setData({rows:[],metrics:metrics(),more:false,day:'',error:''})
+    wx.reLaunch({url:'/pages/index/index'})
+  },
   onHide(){this.seq=(this.seq||0)+1},
   onUnload(){this.seq=(this.seq||0)+1},
   onPullDownRefresh(){return this.refresh()},
@@ -39,6 +43,7 @@ Page({
     try{
       const data=await api.workbench(key,offset)
       if(!active())return
+      if(data.memberId!=null && data.memberId!==owner.id)throw Error('账号已变化')
       if(append && data.day!==this.data.day)return this.refresh()
       const rows=data.rows.map(r=>({...r,uid:key==='review'?r.submission_id:r.id,
         time:key==='courses'?(r.start && r.finish?r.start+' – '+r.finish:'第 '+r.start_period+'–'+r.end_period+' 节'):date(r.deadline)}))

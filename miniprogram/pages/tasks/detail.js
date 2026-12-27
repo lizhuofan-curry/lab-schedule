@@ -25,6 +25,7 @@ Page({
     this.targetSubmission=Number(options.submission)
   },
   onShow(){
+    if(!this.checkTaskOwner())return
     // Returning from the file chooser or the background must not reset the draft.
     if (!this.task || this.returningFromEditor) {
       this.returningFromEditor=false
@@ -128,6 +129,7 @@ Page({
         command={action,body:body.trim(),links:urls,roundId:d.roundId,expectedVersion:d.version,requestKey:key(),fileIds:[]}
       }
       if(!await confirm(title,d.title+' · 第 '+d.number+' 轮\n'+extra+notice)) return
+      if(this.unloaded || this.taskOwner!==api.viewer())return
       const viewer=api.viewer()
       if(action==='submit') command.fileIds=await upload(this.data.uploads,this)
       if(this.unloaded || viewer!==api.viewer()) return

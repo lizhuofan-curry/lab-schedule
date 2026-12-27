@@ -14,9 +14,9 @@
       <text wx:if="{{!onlyUnread}}" bindtap="toggle">未读</text>
       <text wx:else class="selected">未读</text>
     </view>
-    <text wx:if="{{batch}}" bindtap="mark" data-id="0" class="action">标为已读（{{batch}}）</text>
+    <text wx:if="{{batch && !needsCheck}}" bindtap="mark" data-id="0" class="action">标为已读（{{batch}}）</text>
   </view>
-  <view class="error" wx:if="{{error}}" bindtap="retry">{{error}}</view>
+  <view class="recovery" wx:if="{{error}}" bindtap="retry" aria-role="button">{{error}}<text>{{needsCheck?'只刷新，不重复操作':'重新加载'}}</text></view>
   <view class="card {{item.readAt?'':'fresh'}}" wx:for="{{items}}" wx:key="id">
     <view bindtap="open" data-id="{{item.id}}">
       <view class="line muted"><text class="{{item.readAt?'':'action'}}">{{item.readAt?'已读':'● 未读'}} · {{item.assignment?'任务指派':'任务动态'}}</text>{{item.time}}</view>
@@ -26,11 +26,11 @@
     </view>
     <view class="line foot">
       <text bindtap="open" data-id="{{item.id}}" class="action">查看任务 ›</text>
-      <text wx:if="{{!item.readAt}}" bindtap="mark" data-id="{{item.id}}" class="tag">标为已读</text>
+      <text wx:if="{{!item.readAt && !needsCheck}}" bindtap="mark" data-id="{{item.id}}" class="tag">标为已读</text>
     </view>
   </view>
   <view class="empty muted" wx:if="{{!items.length && !busy && !error}}">{{next?'本批暂无匹配消息':onlyUnread?'暂无未读消息':'暂无消息'}}</view>
   <view class="hint" wx:if="{{busy}}">正在更新…</view>
-  <button wx:if="{{hasLocal || next}}" class="light" disabled="{{busy}}" bindtap="more">{{hasLocal?'显示更多消息':'加载更早消息'}}</button>
-  <button wx:if="{{readCount && !onlyUnread}}" class="cleanup" disabled="{{busy}}" bindtap="clearRead">清理已加载的已读消息（{{readCount}}）</button>
+  <button wx:if="{{(hasLocal || next) && !needsCheck}}" class="light" disabled="{{busy}}" bindtap="more">{{hasLocal?'显示更多消息':'加载更早消息'}}</button>
+  <button wx:if="{{readCount && !onlyUnread && !needsCheck}}" class="cleanup" disabled="{{busy}}" bindtap="clearRead">清理已读消息（{{readCount>10000?10000:readCount}}）</button>
 </view>

@@ -21,6 +21,12 @@ Page({
     })
   },
   active(){return !this.closed && this.owner && !this.owner.guest && this.owner===api.viewer()},
+  onShow(){
+    if(this.active())return
+    this.file=null
+    this.setData({name:'',stage:'',image:'',text:'',page:0,total:0,pdf:false,error:'请重新进入任务'})
+    wx.reLaunch({url:'/pages/index/index'})
+  },
   onUnload(){
     this.closed=true
     discard(this.local)

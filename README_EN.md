@@ -10,7 +10,7 @@
   </p>
   <p>
     <a href="https://schedule.henubci.cn">Web app</a> ·
-    <a href="https://github.com/lizhuofan-curry/lab-schedule/releases/tag/wechat-v1.0.4-preview.1">WeChat preview</a> ·
+    <a href="https://github.com/lizhuofan-curry/lab-schedule/releases/tag/wechat-v1.0.5-preview.2">WeChat preview</a> ·
     <a href="https://github.com/lizhuofan-curry/HenuBCI-MCP">MCP and CLI</a> ·
     <a href="#local">Run locally</a> ·
     <a href="docs/04-DEPLOYMENT.md">Self-hosting</a> ·
@@ -89,7 +89,7 @@ Select Lin Xiaoman to see her groups, tasks she created, assignments, and work l
 | Log progress | Maintain work logs and explore their connections in the graph | Update progress, review personal history, and see recent work by others |
 | AI assistant | Built-in AI assistant with confirmed actions, 6 structured cards, synced history & ephemeral mode across 4 themes | Not built in; use the web app or read-only MCP clients |
 
-[Download the WeChat 1.0.4-preview.1 source and checksums](https://github.com/lizhuofan-curry/lab-schedule/releases/tag/wechat-v1.0.4-preview.1). In **共同空闲** (shared availability), tap **查找本周最佳时段** to compare the longest remaining slot on each day of the selected week. The app suggests up to three days. Tap to jump to a date or long-press to copy one or more times. **我的课表 → 导入检查** only previews the current semester. Use the web app to save an import.
+[Download the WeChat 1.0.5-preview.2 source and checksums](https://github.com/lizhuofan-curry/lab-schedule/releases/tag/wechat-v1.0.5-preview.2). The mini program builds contextual cards locally for class progress, task deadlines, reviews and available time. No model calls are involved. In **共同空闲** (shared availability), tap **查找本周最佳时段** to compare the longest remaining slot on each day of the selected week. The app suggests up to three days. Tap to jump to a date or long-press to copy one or more times. **我的课表 → 导入检查** only previews the current semester. Use the web app to save an import.
 
 > [!IMPORTANT]
 > The Mini Program source points to the live site by default. Both clients share data and message read status. Before testing, follow the [configuration guide](miniprogram/README.md) to switch to an isolated instance and use fictional data.

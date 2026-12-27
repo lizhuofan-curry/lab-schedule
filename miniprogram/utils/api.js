@@ -72,7 +72,7 @@ function send(path, method, data, binary, timeout=15000) {
           : timeout ? '连接超时，请检查网络后重试'
           : '无法连接 HenuBCI，请检查网络后重试'
         reject(Object.assign(new Error(message), {
-          transient: !domain && !timeout && /connection (reset|closed)|ECONNRESET|network changed/i.test(reason)
+          transient: !domain && !timeout && /connection[ _-](reset|closed|aborted)|ECONNRESET|network[ _-]changed/i.test(reason)
         }))
       }
     })
@@ -138,7 +138,7 @@ async function fetchData(path, body) {
 
 // Share only identical in-flight reads. Never keep results, credentials or writes.
 function read(path, body) {
-  if (!identity || (body && path !== 'availability/query')) return fetchData(path, body)
+  if (!identity || (body && path !== 'availability/query' && path !== 'notifications/search')) return fetchData(path, body)
   const key = body ? path + JSON.stringify(body) : path
   if (pending.has(key)) return pending.get(key)
   const flight = fetchData(path, body).finally(() => {

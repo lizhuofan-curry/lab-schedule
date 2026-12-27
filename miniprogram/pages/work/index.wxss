@@ -7,6 +7,15 @@ textarea{height:360rpx}
 .paused{background:#fff1dc;color:#8f5712}
 .selector{margin-top:28rpx}
 .selector button{min-height:84rpx}
+.distribution{padding:26rpx 28rpx;background:#fff;border:2rpx solid #e3eaf6;border-radius:26rpx;font-weight:600}
+.segments,.legend,.legend>view{display:flex;align-items:center}
+.segments{height:18rpx;border-radius:12rpx;overflow:hidden;margin:24rpx 0 18rpx}
+.segments view{height:100%}
+.segment-active{background:#416adc}
+.segment-paused{background:#eda543}
+.segment-completed{background:#18a58c}
+.legend{gap:12rpx 24rpx;color:#405571;font-weight:400;flex-wrap:wrap;font-size:25rpx}
+.swatch{width:14rpx;height:14rpx;border-radius:50%;margin-right:9rpx}
 .card .line{flex-wrap:wrap}
 .card .line .muted{font-size:24rpx}
 .gate{margin-top:90rpx;padding:42rpx;text-align:center}

@@ -1,6 +1,13 @@
 <view class="page">
   <view class="line"><view class="heading">任务协作</view><button wx:if="{{!guest}}" bindtap="create">＋ 发布任务</button></view>
   <view class="muted">{{guest?'浏览实验室任务':'分配任务、提交成果，跟进团队验收'}}</view>
+  <view wx:if="{{!guest && priorities.length && !busy && !error && !query && !filter && !calendar}}" class="priorities">
+    <view wx:for="{{priorities}}" wx:key="key" class="priority priority-{{item.key}}" bindtap="openPriority" data-key="{{item.key}}" aria-role="button">
+      <view class="line"><text>{{item.title}}</text><text>›</text></view>
+      <view class="number">{{item.value}}<text>{{item.unit}}</text></view>
+      <view class="context">{{item.label}}</view>
+    </view>
+  </view>
   <view class="tabs" wx:if="{{!guest}}">
     <view bindtap="viewMode" data-mode="list" class="{{!calendar?'on':''}}">列表</view>
     <view bindtap="viewMode" data-mode="calendar" class="{{calendar?'on':''}}">任务日历</view>
@@ -9,7 +16,8 @@
   <view class="tabs">
     <view wx:for="{{guest?['全部','进行中']:['全部','进行中','我执行的','我发布的']}}" wx:key="*this"  data-i="{{index}}" bindtap="select" class="{{filter===index?'on':''}}">{{item}}</view>
   </view>
-  <view class="line hint assignment" wx:if="{{!guest && shortcuts.length}}">
+  <view wx:if="{{!guest && checkReminder}}" class="recovery" bindtap="checkReminderState" aria-role="button">提醒状态未确认<text>查看微信提醒 ›</text></view>
+  <view class="line hint assignment" wx:elif="{{!guest && shortcuts.length}}">
     <text>{{shortcuts[0].requiresDeadline?'有截止时间的指派':'新指派'}} · 7 天内一次</text>
     <button class="light" data-kind="assignment" bindtap="quickSubscribe" disabled="{{busy || !!quickBusy}}" loading="{{!!quickBusy}}">订阅微信提醒</button>
   </view>
