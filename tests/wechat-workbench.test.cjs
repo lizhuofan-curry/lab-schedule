@@ -1,5 +1,6 @@
 const {test,beforeEach}=require('node:test')
 const assert=require('node:assert/strict')
+const {readFileSync}=require('node:fs')
 const api=require('../miniprogram/utils/api')
 const calendar=require('../miniprogram/utils/task-calendar')
 const wait=ms=>new Promise(resolve=>setTimeout(resolve,ms))
@@ -25,6 +26,27 @@ beforeEach(()=>{
   api.viewer=()=>user
   urls=[]
   global.wx={navigateTo:o=>urls.push(o.url),reLaunch:o=>urls.push(o.url),stopPullDownRefresh(){}}
+})
+test('空闲、任务和工作只从底栏直达，我的保留消息、提醒和个人概览',()=>{
+  const markup=readFileSync(require.resolve('../miniprogram/pages/me/index.wxml'),'utf8')
+  assert.doesNotMatch(markup,/任务协作|工作记录|共同空闲|bindtap="open"/)
+  const tabs=require('../miniprogram/app.json').tabBar.list
+  for(const path of ['pages/free/index','pages/tasks/list','pages/work/index']){
+    assert.equal(tabs.filter(tab=>tab.pagePath===path).length,1)
+    assert.ok(!markup.includes(path))
+  }
+  const me=page('me/index')
+  for(const action of ['workbench','showInbox','showReminders','manage','logout']){
+    assert.ok(markup.includes('bindtap="'+action+'"'))
+    assert.equal(typeof me[action],'function')
+  }
+  me.setData({guest:false,canRemind:true})
+  me.showInbox()
+  me.showReminders()
+  me.setData({guest:true})
+  me.showInbox()
+  me.showReminders()
+  assert.deepEqual(urls,['/pages/inbox/index','/pages/reminders/index'])
 })
 test('我的先渲染、快速离开不查询、再进入复用概览，切换用户不泄漏',async()=>{
   const p=page('me/index')

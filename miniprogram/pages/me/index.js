@@ -93,9 +93,6 @@ Page({
     }catch(e){if(user===api.viewer())this.handleFailure(e)}
     finally{if(user===api.viewer())this.setData({busy:false})}
   },
-  open(e){
-    wx.switchTab({url:e.currentTarget.dataset.url})
-  },
   async logout(){
     if(this.data.busy) return
     this.setData({busy:true})
