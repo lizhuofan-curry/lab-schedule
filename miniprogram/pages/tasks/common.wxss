@@ -5,7 +5,7 @@
 .sub{font-size:31rpx;margin:10rpx 0 18rpx}
 .line,.actions,.tabs{display:flex;align-items:center;justify-content:space-between;gap:14rpx}
 .line>view,.line>text,.line>picker,.tabs>view{min-width:0;max-width:100%}
-.card{margin:22rpx 0;background:white;border-radius:26rpx;padding:28rpx;box-shadow:0 6rpx 24rpx #16356908}
+.card{margin:20rpx 0;background:white;border:2rpx solid #e5ebf6;border-radius:26rpx;padding:28rpx;box-shadow:0 6rpx 20rpx #16356906}
 .tag,.link{color:#3057bd;background:#edf2ff;border-radius:14rpx;padding:8rpx 16rpx;font-size:25rpx}
 .link{display:block;margin:16rpx 0;word-break:break-all}
 .green{color:#08796d}
@@ -25,7 +25,7 @@ textarea{height:210rpx;line-height:1.55}
 .body{display:block;white-space:pre-wrap;margin:12rpx 0;word-break:break-all}
 .tabs{background:#e6edfc;border-radius:20rpx;padding:8rpx;margin:20rpx 0;gap:6rpx;align-items:stretch}
 .tabs>view{flex:1;display:flex;flex-direction:column;align-items:center;justify-content:center;border-radius:15rpx;text-align:center;font-size:26rpx;padding:16rpx 4rpx}
-.on{background:white;color:#3057bd;font-weight:600}
+.on{background:white;color:#254fb2;font-weight:600;box-shadow:0 2rpx 8rpx #173a7e0d}
 .shortcut{background:white;border-radius:22rpx;padding:20rpx 24rpx;margin:20rpx 0;font-size:28rpx}
 .shortcut .line{margin-bottom:8rpx}
 .shortcut .line button{font-size:25rpx}

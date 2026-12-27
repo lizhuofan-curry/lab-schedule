@@ -10,12 +10,18 @@ function row(t) {
   return { id:t.id, title:t.title, publisher:t.publisher, status:t.status, label:statuses[t.status],
     type:t.kind === 'announcement' ? '公告' : '指定', deadline:date(t.deadline),
     late:t.status === 'active' && !!t.deadline && Date.parse(t.deadline)<Date.now(),
-    mine:!!t.mine, executing:!!t.executing }
+    mine:!!t.mine, executing:!!t.executing,
+    delivery:t.delivery==='shared'?'共同交付':t.delivery==='individual'?'分别交付':'' }
+}
+function subjectKey(round,member){
+  return round.delivery==='shared'?'shared':'member:'+member.studentId+':'+member.generation
 }
 function detail(t, number, user) {
   const r = t.rounds.find(x=>x.number===number)
+  if(!r)throw Error('任务轮次已变化，请刷新后重试')
   const active = t.members.filter(m=>m.roundId===r.id && m.active)
-  const subject = m=>r.delivery==='shared' ? 'shared' : 'member:'+m.studentId+':'+m.generation
+  const subject = m=>subjectKey(r,m)
+  const subjects=new Set(active.map(subject))
   const own = active.find(m=>m.studentId===user)
   const current = t.currentRound===number
   const ongoing = current && t.status==='active'
@@ -28,6 +34,8 @@ function detail(t, number, user) {
     if (!prior || prior.version<s.version) latest.set(s.subjectKey,s)
   }
   const mine = own && latest.get(subject(own))
+  const reviewable=s=>publisher && ongoing && latest.get(s.subjectKey)===s &&
+    subjects.has(s.subjectKey) && s.status==='pending'
   const files = ids=>(ids||[]).map(id=>t.files.find(f=>f.id===id)).filter(Boolean).map(f=>({...f,format:f.name.split(".").pop().toUpperCase()}))
   return {
     id:t.id, title:r.title, description:r.description, publisher:t.publisher,
@@ -45,11 +53,12 @@ function detail(t, number, user) {
       return {id:m.studentId,name:m.name+(m===own?'（我）':''),job:job ? job.description:'',
         progress:last ? reviews[last.status]:'未提交'}
     }),
+    reviewCount:submissions.filter(reviewable).length,
     submissions:submissions.map(s=>{
       const newest=latest.get(s.subjectKey)===s
-      const valid=active.some(m=>subject(m)===s.subjectKey)
+      const valid=subjects.has(s.subjectKey)
       return {id:s.id, name:s.authorName, version:s.version, date:date(s.createdAt),
-        review:publisher && ongoing && newest && valid && s.status==='pending',
+        review:reviewable(s),
         status:reviews[s.status]+(!newest?' · 历史版':!valid?' · 历史成员':''),
         body:s.body,links:s.links,files:files(s.fileIds),feedback:s.feedback}
     })
@@ -105,4 +114,4 @@ async function save(page,id,body) {
     throw e
   }
 }
-module.exports={date,row,detail,key,confirm,run,save}
+module.exports={date,row,detail,key,confirm,run,save,subjectKey}

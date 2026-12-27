@@ -10,7 +10,7 @@
   </p>
   <p>
     <a href="https://schedule.henubci.cn">打开网页版</a> ·
-    <a href="https://github.com/lizhuofan-curry/lab-schedule/releases/tag/wechat-v1.0.4-preview.1">微信小程序预览包</a> ·
+    <a href="https://github.com/lizhuofan-curry/lab-schedule/releases/tag/wechat-v1.0.5-preview.1">微信小程序预览包</a> ·
     <a href="https://github.com/lizhuofan-curry/HenuBCI-MCP">MCP 与命令行</a> ·
     <a href="#local">本地运行</a> ·
     <a href="docs/04-DEPLOYMENT.md">自托管部署</a> ·
@@ -89,7 +89,7 @@
 | 📝 记录进展 | 维护个人记录，通过关系图查看协作来源 | 更新进展，回顾本人历史和成员近期工作 |
 | 🤖 AI 助手 | 内置 AI 助手与写入确认、6 类业务卡片、会话持久化与临时对话（支持四套主题） | 暂未内置，可通过网页版或 MCP 只读查询 |
 
-**微信小程序 1.0.4-preview.1** 提供[源码下载与校验文件](https://github.com/lizhuofan-curry/lab-schedule/releases/tag/wechat-v1.0.4-preview.1)。在「共同空闲」点 **查找本周最佳时段**，每天取最长的一段，最多推荐 3 天。轻点定位日期，长按复制单条或本组结果。「我的课表 → 导入检查」只预览当前学期，写入课表请使用网页端。
+**微信小程序 1.0.5-preview.1** 提供[源码下载与校验文件](https://github.com/lizhuofan-curry/lab-schedule/releases/tag/wechat-v1.0.5-preview.1)。课表按实际开学日计算教学周。工作台可定位待验收成果，成员或版本变化时提示核对。在「共同空闲」一次勾选多人，再点 **查找本周最佳时段**，每天取最长的一段，最多推荐 3 天。轻点定位日期，长按复制单条或本组结果。「我的课表 → 导入检查」只预览当前学期，写入课表请使用网页端。
 
 > [!IMPORTANT]
 > 小程序源码默认连接正式站。两端共用业务数据和消息已读状态。开发测试前，请按[小程序配置指南](miniprogram/README.md)切换到隔离环境，使用虚构数据。

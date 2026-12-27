@@ -49,10 +49,14 @@ Page({
   async load(member,scope,stack){
     const owner=this.user
     const id=this.ids[member]
+    if(!id || owner!==api.viewer())return
     const own=id===this.user.id
     if(!own) scope='recent'
     const page=await api.workList(id,scope,stack[stack.length-1])
     if(this.gone || owner!==api.viewer()) return
+    if(!page || !Array.isArray(page.records) || (page.scope!=null && page.scope!==scope) ||
+       page.records.some(r=>!r || (r.studentId!=null && r.studentId!==id) || typeof r.description!=='string'))
+      throw Error('工作记录与当前成员或筛选范围不符，请刷新')
     this.pendingCheck=null
     this.stack=stack
     this.next=page.nextCursor

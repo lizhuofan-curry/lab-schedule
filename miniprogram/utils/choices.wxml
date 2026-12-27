@@ -5,14 +5,16 @@
       <text>{{choice.title}}</text>
       <text class="sheetClose" aria-role="button" bindtap="closeChoices">取消</text>
     </view>
+    <view class="sheetOwner" wx:if="{{choice.adding}}">已包含 {{names[member]}} · 共 {{choice.count}} 人</view>
     <input wx:if="{{choice.searchable}}" class="sheetSearch" placeholder="搜索成员姓名" bindinput="searchMembers" maxlength="64" confirm-type="search"/>
     <scroll-view scroll-y class="sheetList" style="height:{{choice.searchable || choice.options.length > 5 ? 500 : choice.options.length * 100}}rpx">
       <view wx:if="{{!choice.options.length}}" class="sheetNone">没有匹配的成员</view>
       <view wx:for="{{choice.options}}" wx:key="i" class="sheetRow {{item.selected?'sheetActive':''}}"
         data-index="{{index}}" data-member-index="{{item.i}}" bindtap="chooseOption" aria-role="button" aria-label="{{item.label}}{{item.selected?'，已选中':''}}">
         <text class="sheetName">{{item.label}}</text>
-        <text wx:if="{{item.selected}}" class="sheetTick">✓</text>
+        <text wx:if="{{choice.adding || item.selected}}" class="sheetTick {{item.selected?'checked':''}}">{{item.selected?'✓':''}}</text>
       </view>
     </scroll-view>
+    <button wx:if="{{choice.adding}}" bindtap="applyChoices">查看 {{choice.count}} 人的空闲时间</button>
   </view>
 </view>

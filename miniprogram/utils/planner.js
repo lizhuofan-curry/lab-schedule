@@ -3,8 +3,14 @@ const freeWeek=require('./free-week')
 const choices = require('./choices')
 const markTab = require('./mark-tab')
 const api = require('./api')
-const { weekView, lessons } = require('./calendar')
+const { weekView, lessons, weekCourses } = require('./calendar')
 const { run } = require('./tasks')
+
+function withCounts(days,courses){
+  const counts=Array(8).fill(0)
+  for(const course of courses)counts[course.weekday]++
+  return days.map(day=>({...day,count:day.outside?0:counts[day.weekday]}))
+}
 
 // Each native tab owns its results. Only share the selection within this login.
 module.exports = function planner(tab) {
@@ -43,10 +49,12 @@ module.exports = function planner(tab) {
     },
     goDay(index){
       const {week,total,selected,busy,days,choice,error}=this.data
-      if(!days.length || busy || choice || index===selected || this.user!==api.viewer())return
+      if(!days.length || busy || choice || !Number.isInteger(index) || index < -1 || index > 7 ||
+        index===selected || this.user!==api.viewer())return
       const target=week+Math.floor(index/7)
       if(target<1 || target>total)return
       const day=(index+7)%7
+      if(target===week && days[day].outside)return
       if(tab || target!==week || error)return this.run(()=>this.load(target,day))
       this.showDay(day)
       this.remember()
@@ -60,10 +68,10 @@ module.exports = function planner(tab) {
       if(newDay){
         this.clockDay=today
         const view=weekView(this.semester,week)
-        this.setData({days:view.days,current:view.current})
+        this.setData({days:tab?view.days:withCounts(view.days,this.courses),current:view.current})
       }
       if(!tab && (newDay || days[selected].iso===today) && this.courses.length){
-        const rows=withStatus(lessons(this.courses,this.periods,selected),days[selected].iso)
+        const rows=withStatus(lessons(this.courses,this.periods,days[selected].weekday-1),days[selected].iso)
         if(rows.some((r,i)=>r.status!==this.data.lessons[i]?.status))this.setData({lessons:rows})
       }
       if(tab && this.weekResults)this.setData({suggestions:freeWeek.recommend(this.weekResults,this.periods,this.data.minimum)})
@@ -86,6 +94,7 @@ module.exports = function planner(tab) {
       if (!user || !user.planner) return wx.reLaunch({url:'/pages/index/index'})
       if (this.user && this.user!==user) {
         this.cancelWeek()
+        this.closeChoices()
         this.dayRanges=[]
         this.semester=this.periods=null
         this.setData({choice:null,ownTerm:false})
@@ -132,37 +141,45 @@ module.exports = function planner(tab) {
       this.courses = []
       this.requested={member:this.data.member,week:requested,selected}
       Object.assign(owner.planner,this.requested)
-      this.setData({lessons:[], ranges:[]})
+      this.setData({lessons:[], ranges:[],weekLessons:0})
       const id = this.ids[this.data.member]
       if (!this.semester) {
         const { semester, periods } = await api.calendar(id)
         if (this.unloaded || api.viewer()!==owner || this.pending) return
+        if(!semester || !Number.isInteger(semester.weekCount) || semester.weekCount<1 ||
+          !Number.isFinite(Date.parse(semester.startDate)) || !Array.isArray(periods))
+          throw Error('学期数据不完整，请下拉刷新')
         this.periods = periods
         this.semester = semester
       }
       const semester = this.semester
       const week = weekView(semester, requested)
       this.clockDay=clock().day
-      this.setData({...week, total:semester.weekCount, term:semester.name,
-        selected:selected == null ? week.selected : selected})
+      const last=week.days.filter(d=>!d.outside).length-1
+      if(last<0)throw Error('这一周已超出学期，请刷新课表')
+      this.setData({...week, lastDate:week.days[last].date, total:semester.weekCount, term:semester.name,
+        selected:Number.isInteger(selected)?Math.max(0,Math.min(selected,last)):week.selected})
       this.requested={member:this.data.member,week:week.week,selected:this.data.selected}
       if (!this.hidden) this.remember()
       if (this.data.tab === 1) {
         const ids = [id, ...this.data.extra.map(i => this.ids[i])]
-        const free = await api.free(ids, week.week, this.data.selected + 1)
+        const day=week.days[this.data.selected]
+        const free = await api.free(ids, week.week, day.weekday)
         if (this.unloaded || owner!==api.viewer() || this.pending) return
-        this.dayRanges=freeWeek.readDay(free,semester,week.week,this.data.selected,week.days[this.data.selected].iso)
+        this.dayRanges=freeWeek.readDay(free,semester,week.week,day.weekday-1,day.iso,ids)
         this.setData({ranges:freeWeek.matches(this.dayRanges,this.data.minimum)})
         this.scheduleClock()
         return
       }
       const result = await api.schedule(id, semester.id, week.week)
       if (this.unloaded || owner!==api.viewer() || this.pending) return
-      this.courses = result.courses
+      this.courses = weekCourses(result,id,semester,week.week)
+      const days=withCounts(week.days,this.courses)
+      this.setData({days,weekLessons:days.reduce((sum,d)=>sum+d.count,0)})
       this.showDay(this.data.selected)
     },
     refresh() {
-      this.run(() => {
+      return this.run(() => {
         this.semester = null
         return this.load(this.data.week, this.data.selected)
       })
@@ -182,18 +199,24 @@ module.exports = function planner(tab) {
       if (this.data.busy || index === this.data.member) return
       const extra = this.data.extra
       if (!extra.includes(index) && extra.length >= 99) return wx.showToast({title:'最多选择100人', icon:'none'})
-      this.setData({extra:extra.includes(index) ? extra.filter(i => i !== index) : extra.concat(index)})
-      this.run(() => this.load(this.data.week, this.data.selected))
+      return this.applyExtra(extra.includes(index) ? extra.filter(i => i !== index) : extra.concat(index))
+    },
+    applyExtra(extra){
+      if(this.data.busy || this.hidden || this.user!==api.viewer() || !tab ||
+        extra.length>99 || extra.some(i=>!this.ids[i] || i===this.data.member))return
+      this.setData({extra})
+      return this.run(() => this.load(this.data.week, this.data.selected))
     },
     move(e) {
       const step = Number(e.currentTarget.dataset.step)
-      this.run(() => step ? this.load(this.data.week + step, this.data.selected) : this.load())
+      if(step && (this.data.week+step<1 || this.data.week+step>this.data.total))return
+      return this.run(() => step ? this.load(this.data.week + step, this.data.selected) : this.load())
     },
     selectDay(e) {
       return this.goDay(Number(e.currentTarget.dataset.index))
     },
     showDay(selected) {
-      const rows=lessons(this.courses,this.periods,selected)
+      const rows=lessons(this.courses,this.periods,this.data.days[selected].weekday-1)
       const list=withStatus(rows,this.data.days[selected].iso)
       this.setData({selected,lessons:list})
       this.scheduleClock()

@@ -1,4 +1,5 @@
 const api=require('./api')
+const {subjectKey}=require('./tasks')
 const {choices,subscribe,feedback}=require('./reminders')
 
 // A grant covers the next matching event across the account, never a particular task.
@@ -8,7 +9,7 @@ function suggestions(task,number,user) {
   const kinds=[]
   const own=task.members.find(m=>m.roundId===round.id && m.active && m.studentId===user)
   if(own){
-    const key=round.delivery==='shared'?'shared':'member:'+user+':'+own.generation
+    const key=subjectKey(round,own)
     const latest=task.submissions.filter(s=>s.roundId===round.id && s.subjectKey===key)
       .reduce((last,s)=>!last || s.version>last.version?s:last,null)
     if(latest && latest.status==='pending'){
