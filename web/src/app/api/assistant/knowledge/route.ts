@@ -109,7 +109,7 @@ export async function POST(request:Request) {
               const passages = await knowledgePassages(file.name,bytes,taskPdfText,index?[]:terms);
               if (!/\.(pdf|docx|xlsx|md|txt|markdown|csv)$/i.test(file.name)) skipped++;
               for (const passage of passages)
-                rows.push({...ref,attachment:files,source:privateId ? source : source+" · "+file.name,...passage,locator:locatorForLocation(passage.location)});
+                rows.push({...ref,file:id,attachment:files,source:privateId ? source : source+" · "+file.name,...passage,locator:locatorForLocation(passage.location)});
             } catch { skipped++; }
           }
         }

@@ -190,7 +190,7 @@ export function Knowledge({initial,close,localAvailable}:{localAvailable:boolean
     {result?.hits.map((hit,i)=><section key={i}>
       {i===0 && !result.comparison && <strong>{hit.table ? "最相关的表格记录" : "最相关的原文"}</strong>}
       <a href={citationHref(hit)} target="_blank" rel="noopener noreferrer">[{i+1}] {hit.title} ↗</a>
-      <small>{hit.locator ? <>{hit.locator.label} · </> : null}{!hit.file && <>任务 #{hit.task} · 第 {hit.round} 轮 · </>}{hit.source} · {hit.location}</small>
+      <small>{hit.locator ? <>{hit.locator.label} · </> : null}{hit.task!==null && <>任务 #{hit.task} · 第 {hit.round} 轮 · </>}{hit.source} · {hit.location}</small>
       <blockquote>{hit.text}</blockquote>
     </section>)}
   </dialog>;

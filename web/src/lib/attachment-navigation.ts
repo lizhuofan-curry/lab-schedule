@@ -10,12 +10,14 @@ export function attachmentLogin(request: Request, id: string) {
     const page = query.get("page");
     if (page && /^[1-9]\d{0,8}$/.test(page)) target += "&page=" + page;
     const kind = query.get("kind"), value = query.get("value");
-    if (kind && /^(docx-paragraph|xlsx-cell|text-line)$/.test(kind) && value && value.length <= 80)
+    if (!page && kind && value && (
+      (kind === "xlsx-cell" && /^sheet\d+\.xml:[A-Z]{1,3}[1-9]\d{0,6}$/.test(value)) ||
+      (["docx-paragraph","text-line"].includes(kind) && /^[1-9]\d{0,8}$/.test(value))))
       target += "&kind=" + encodeURIComponent(kind) + "&value=" + encodeURIComponent(value);
   }
   return "/login?next=" + encodeURIComponent(target);
 }
 
 export function isAttachmentReturn(path: string | null): boolean {
-  return !!path && /^\/api\/task-files\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}(?:\?preview=1(?:(?:&page=[1-9]\d{0,8})|(?:&kind=(?:docx-paragraph|xlsx-cell|text-line)&value=[^&]{1,80})){0,2})?$/i.test(path);
+  return !!path && /^\/api\/task-files\/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}(?:\?preview=1(?:&page=[1-9]\d{0,8}|&kind=(?:docx-paragraph|text-line)&value=[1-9]\d{0,8}|&kind=xlsx-cell&value=sheet\d+\.xml%3A[A-Z]{1,3}[1-9]\d{0,6})?)?$/i.test(path);
 }
