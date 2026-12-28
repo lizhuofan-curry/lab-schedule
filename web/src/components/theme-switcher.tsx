@@ -91,13 +91,14 @@ export function ThemeSwitcher({ compact = false }: { compact?: boolean }) {
         {themes.map((item) => (
           <button
             key={item.id}
+            data-theme-choice={item.id}
             type="button"
             className={theme === item.id ? "theme-option active" : "theme-option"}
             onClick={() => selectStoredTheme(item.id)}
             aria-pressed={theme === item.id}
             title={item.label}
           >
-            <span className="theme-swatch" style={{ background: `linear-gradient(90deg, ${item.colors[0]} 0 49%, ${item.colors[1]} 51% 100%)` }} />
+            <span className="theme-swatch" style={{ background: `linear-gradient(90deg, var(--preview-bg, ${item.colors[0]}) 0 49%, var(--preview-action, ${item.colors[1]}) 51% 100%)` }} />
             <span>{item.label}</span>
           </button>
         ))}

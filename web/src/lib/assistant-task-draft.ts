@@ -26,7 +26,9 @@ export type CreateTaskPayload = {
   attachments?: { id: string; name: string }[];
   chat?: {
     targets: string;
-    memberCheck?: MemberCheck;
+    groupChoice?: { token: string; memberId: number; options: { id: number; name: string }[] };
+    referenceMember?: { id: number; name: string };
+    memberCheck?: MemberCheck & { groupTarget?: string };
     requirements: string;
     deadlineSet: boolean;
     incomplete: boolean;

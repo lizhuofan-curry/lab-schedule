@@ -430,16 +430,44 @@ const host = "example.test";
       assert.equal(await p.locator(".aiTable").evaluate((e) => e.scrollWidth === e.clientWidth), true);
       assert.ok((await p.innerText("#stamp")).includes(day(0).slice(5).replace("-", "/")));
       await p.evaluate(() => window.scrollTo(0, 0));
-      for (const theme of ["white", "night", "warm", "ink"]) {
+      const themes = ["white", "night", "warm", "ink"];
+      const applyTheme = async (section, theme) => {
         await p.click("#palette");
         await p.click('[data-theme-choice="' + theme + '"]');
         assert.equal(await p.getAttribute("html", "data-theme"), theme);
         assert.equal(await p.evaluate(() => localStorage.getItem("board.theme")), theme);
-        assert.equal(await p.inputValue("#byOutcome"), "fallback");
         await check();
+        const appearance = await p.evaluate(async (ai) => {
+          const action = document.querySelector(ai ? "#exportAI" : "#save");
+          await Promise.all(action.getAnimations().map((animation) => animation.finished));
+          const stage = getComputedStyle(document.querySelector("#stage"));
+          const metric = getComputedStyle(document.querySelector(ai ? "#extra .metric" : "#trafficView .metric"));
+          return {
+            canvas: stage.backgroundColor,
+            surface: metric.backgroundColor,
+            outline: metric.borderTopColor,
+            action: getComputedStyle(action).backgroundColor,
+          };
+        }, section === "ai");
+        await shot(section + "-" + theme);
+        return appearance;
+      };
+      const appearances = new Map();
+      for (const theme of themes) {
+        appearances.set(theme, await applyTheme("ai", theme));
+        assert.equal(await p.inputValue("#byOutcome"), "fallback");
       }
       if (mobile) await p.click("#home");
       else await visit("访问总览");
+      const beforeTheme = await metrics();
+      for (const theme of themes) {
+        assert.deepEqual(await applyTheme("overview", theme), appearances.get(theme), theme + " differs across views");
+        assert.deepEqual(await metrics(), beforeTheme);
+      }
+      for (const key of ["canvas", "surface", "outline", "action"]) {
+        assert.equal(new Set([...appearances.values()].map(colors => colors[key])).size, themes.length,
+          key + " did not change with each theme on " + width);
+      }
       await shot("ink");
       assert.equal(await p.locator("#byMember").count(), 0);
       assert.equal(await p.locator("#exportAI, #aiStart, #aiEnd").count(), 0);

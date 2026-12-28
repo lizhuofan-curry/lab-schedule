@@ -82,6 +82,40 @@ function render(p: CreateTaskPayload, chat: Chat) {
     p.delivery === "shared" ? "协作完成，共同提交一份成果。" : "每位执行成员分别提交自己的成果。"].join("\n");
 }
 
+// Resolve the person first. A correction must never turn a group request into a direct assignment.
+const groupReference = /^([^，,、。；;\s]+?)(?:所在|所属)(?:的)?(?:项目小组|项目组|小组|组)$/;
+function groupTargets(chat: Chat, directory: TaskDirectory) {
+  delete chat.groupChoice;
+  if (!/所在|所属/.test(chat.targets)) return;
+  const parts = targetParts(chat.targets, directory);
+  for (const [index, token] of parts.entries()) {
+    const name = token.match(groupReference)?.[1];
+    if (!name || directory.groups.some(g => g.name === token)) continue;
+    const matches = /^(我|本人|自己)$/.test(name) ? [directory.self] :
+      directory.members.filter(m => m.name === name || m.name + "#" + m.id === name);
+    if (matches.length !== 1) {
+      const options = matches.length ? matches.map(({ id, name }) => ({ id, name })) : nearestMembers(name, directory.members);
+      chat.memberCheck = { raw: name, groupTarget: token, options: options.slice(0, 3) };
+      return;
+    }
+    const person = matches[0];
+    if (parts.length === 1) chat.referenceMember = { id: person.id, name: person.name };
+    const groups = directory.groups.filter(g => g.members?.some(m => m.id === person.id));
+    if (!groups.length)
+      throw new DraftClarification("「" + person.name + "」目前没有可指派的小组。请指定其他小组或执行人。");
+    const key = (g: {name:string; id:number}) => g.name + "#组" + g.id;
+    if (groups.length > 1) {
+      chat.groupChoice = { token, memberId: person.id, options: groups.map(({id,name}) => ({id,name})) };
+      const choices = groups.map(g => parts.map((part,i) => i === index ? key(g) : part).join("、"));
+      throw new DraftClarification("「" + person.name + "」属于多个小组，请选择要指派的一个：" +
+        groups.map((g,i) => (i+1) + ". " + g.name).join("、") + "。", choices.slice(0, 4));
+    }
+    parts[index] = key(groups[0]);
+  }
+  // Pin the resolved group for later edits, even if the member changes groups.
+  chat.targets = parts.join("、");
+}
+
 function memberPrompt({ raw, options }: MemberCheck, directory: TaskDirectory) {
   if (!options.length) return { lead: "请直接告诉我「" + raw + "」应改成谁的完整姓名。", followUps: [] };
   const labels = options.map(m => memberLabel(m, options));
@@ -118,10 +152,66 @@ function answerMember(s: string, chat: Chat, directory: TaskDirectory) {
   const member = selected ?? (exact.length === 1 ? exact[0] : undefined);
   const replacement = member ? member.name + "#" + member.id : typed;
   const parts = targetParts(chat.targets, directory);
-  if (!parts.includes(check.raw)) throw new DraftClarification("执行人列表已变化，请重新指定执行人。");
-  chat.targets = parts.map(t => t === check.raw ? replacement : t).join("、");
+  const token = check.groupTarget ?? check.raw;
+  if (!parts.includes(token)) throw new DraftClarification("执行人列表已变化，请重新指定执行人。");
+  chat.targets = parts.map(t => t === token ? replacement + (check.groupTarget ? "所在的小组" : "") : t).join("、");
   delete chat.memberCheck;
   return true;
+}
+
+// Interpret short replies only against the active task, before parsing task numbers.
+function contextualReply(input: string, task: CreateTaskPayload, directory: TaskDirectory) {
+  const chat = task.chat!;
+  const value = clean(input).replace(/^(?:我的意思是|我是说|其实|那就|那)[，,\s]*/, "")
+    .replace(/[，,\s]*(?:其他|其它|其余|别的)(?:都)?(?:不变|照旧|保持不变)$/, "").replace(/[吧啊！!]+$/, "");
+  const ordinal = value.match(/^(?:就)?(?:选择|选|要|用|是)?第([一二两三四五六七八九十\d]+)(?:个|组|个组|个小组)?$/);
+  const choice = chat.groupChoice;
+  if (choice) {
+    const named = choice.options.filter(g => g.name === value.replace(/^(?:就)?(?:选择|选|要|用)/, ""));
+    if (ordinal || named.length) {
+      const option = ordinal ? choice.options[numberOf(ordinal[1])-1] : named.length === 1 ? named[0] : undefined;
+      if (!option) throw new DraftClarification("请按上次列出的小组序号选择。");
+      const group = directory.groups.find(g => g.id === option.id && g.name === option.name);
+      if (!group?.members?.some(m => m.id === choice.memberId))
+        throw new DraftClarification("小组成员已变化，请重新指定执行人。");
+      const parts = targetParts(chat.targets, directory);
+      return "执行人改为" + parts.map(t => t === choice.token ? group.name + "#组" + group.id : t).join("、");
+    }
+  }
+  if (ordinal && chat.memberCheck?.options.length) {
+    const member = chat.memberCheck.options[numberOf(ordinal[1])-1];
+    if (!member) throw new DraftClarification("请按候选成员的序号选择。");
+    return "选" + memberLabel(member, chat.memberCheck.options);
+  }
+  const ref = value.match(/^(?:(对|是的|没错)[，,\s]*)?(?:还是|就|只|改|换|改成|换成|执行人改为|执行人是|执行人为)?(?:给|选|让|交给|发给|指派给|就是)?[他她](本人|一个人|们组|那组|(?:所在|所属)?的?(?:项目组|小组|组))(?:负责|来做)?$/);
+  if (ref) {
+    const group = !/本人|一个人/.test(ref[2]);
+    if (chat.memberCheck) {
+      if (!ref[1] || chat.memberCheck.options.length !== 1 || !group)
+        throw new DraftClarification("请先确认成员姓名，再指定本人或所在小组。");
+      if (chat.memberCheck.groupTarget) return "是的";
+      const check = chat.memberCheck.options[0];
+      if (!directory.members.some(m => m.id === check.id && m.name === check.name))
+        throw new DraftClarification("成员信息已变化，请重新指定。");
+      return "执行人改为" + targetParts(chat.targets,directory).map(t =>
+        t === chat.memberCheck!.raw ? check.name + "#" + check.id + "所在的小组" : t).join("、");
+    }
+    const member = task.directIds.length === 1 && !task.groupIds.length ?
+      task.targetSnapshot?.find(m => m.id === task.directIds[0]) : chat.referenceMember;
+    if (!member || !directory.members.some(m => m.id === member.id && m.name === member.name))
+      throw new DraftClarification("你指的是哪位成员？请告诉我完整姓名。");
+    return "执行人改为" + member.name + "#" + member.id + (group ? "所在的小组" : "");
+  }
+  const shift = value.match(/^(?:把)?(?:截止(?:时间|日期|日)?)?(?:再)?(推迟|延后|往后推|顺延|提前)([一二两三四五六七八九十\d]+)天$/);
+  if (shift) {
+    const days = numberOf(shift[2]);
+    if (!task.deadlineDate || !(days >= 1 && days <= 365))
+      throw new DraftClarification("请指定明确的截止日期和时间。");
+    const date = new Date(task.deadlineDate + "T00:00:00Z");
+    date.setUTCDate(date.getUTCDate() + (shift[1] === "提前" ? -days : days));
+    return "截止时间改为" + date.toISOString().slice(0,10) + (task.deadlineTime ?? "");
+  }
+  return input;
 }
 
 function reviseTask(question: string, directory: TaskDirectory, old?: CreateTaskPayload,
@@ -176,6 +266,19 @@ function reviseTask(question: string, directory: TaskDirectory, old?: CreateTask
   } else if (/^(?:查看|预览|显示|生成|整理)(?:一下)?(?:任务)?readme$/i.test(s) && old) {
     return { payload: p, text: "这是当前任务的 README，可以继续补充或替换内容。" };
   } else {
+    const correction = s.replace(/^(?:我的意思是|我是说|我指的是|其实是|应该是)[，,：:\s]*/, "");
+    if (/^(?:把|将)?(?:执行人|负责人|执行对象|指派给|分配给|给|让)/.test(correction))
+      s = correction.replace(/^((?:把|将)?(?:执行人|负责人|执行对象))位(?=.+(?:所在|所属))/, "$1为");
+    const choice = correction.replace(/^(?:选择|选中|选|换成|改为|改成)\s*/, "");
+    const token = choice.split(/[，,。；;]/, 1)[0];
+    const person = token.match(groupReference)?.[1];
+    // Keep free-form README, title and requirement edits out of recipient parsing.
+    if (person && (/^(?:选择|选中|选|换成|改为|改成)/.test(correction) ||
+        /^(我|本人|自己)$/.test(person) || directory.members.some(m => m.name === person) ||
+        (!/^(?:给|向|让|为|执行人|要求|标题|不)/.test(person) && nearestMembers(person,directory.members).length)))
+      s = "执行人改为" + choice;
+    else if (old && choice !== correction && directory.groups.some(g => g.name === choice))
+      s = "执行人改为" + choice;
     const target = s.match(/^(?:把|将)?(再加上|加上|追加执行人|增加成员|添加成员|执行人|执行对象|负责人|指派给|分配给|派给|给|向|为|让)(?:改为|换成|改成|设为|是|为|[：:])?\s*(.+?)(?=(?:布置|创建|发布|下发|分派|安排|新建|指派|派发|发起|分配|(?:发|建)(?=(?:一个|一项|个|一条)?(?:任务|作业|待办))|[,，。；;\n]|$))/);
     if (target) {
       const name = clean(target[2]).replace(/(?:全体成员|全员|负责)$/, "");
@@ -246,14 +349,29 @@ function reviseTask(question: string, directory: TaskDirectory, old?: CreateTask
     }
   }
 
+  // Repair only the exact auto-generated placeholder from older drafts.
+  if (explicitTarget && !chat.raw && !old?.chat?.targets && old?.title && p.title === old.title &&
+      chat.requirements === old.title && /^(?:选择|选中|选)/.test(old.title) &&
+      groupReference.test(old.title) && chat.targets === old.title.replace(/^(?:选择|选中|选)/, "")) {
+    p.title = chat.requirements = "";
+  }
   let error: DraftClarification | undefined;
   p.directIds = []; p.groupIds = []; p.targetNames = [];
   p.targetSnapshot = []; p.groupSnapshot = []; p.groupMemberIds = {};
-  if (explicitTarget) delete chat.memberCheck;
+  if (explicitTarget) {
+    delete chat.memberCheck;
+    const pending = chat.groupChoice;
+    const selected = pending?.options.find(g => chat.targets === g.name + "#组" + g.id);
+    if (!selected || !directory.groups.some(g => g.id === selected.id &&
+        g.members?.some(m => m.id === pending?.memberId))) delete chat.referenceMember;
+  }
   if (chat.targets && !chat.memberCheck) {
     try {
-      const names = resolveTargets(chat.targets, chat.targets, directory);
-      Object.assign(p, withRoster({ ...p, ...names }, directory));
+      groupTargets(chat, directory);
+      if (!chat.memberCheck) {
+        const names = resolveTargets(chat.targets, chat.targets, directory);
+        Object.assign(p, withRoster({ ...p, ...names }, directory));
+      }
     } catch (e) {
       if (!(e instanceof DraftClarification)) throw e;
       if (e.memberCheck) chat.memberCheck = e.memberCheck;
@@ -296,6 +414,7 @@ export function advanceTask(question: string, directory: TaskDirectory, old?: Cr
     throw new DraftClarification("这个附件已在草稿中，请勿重复添加。");
   let active = old?.selected ?? 0;
   let instruction = question.trim().replace(/^(?:帮我|请|麻烦|替我|一下|\s)+/, "");
+  if (old && !file) instruction = contextualReply(instruction, items[active], directory);
   let s = clean(instruction);
   let text = "", followUps: string[] | undefined;
   const add = s.match(/^(?:再|另)?(?:增加|添加|加上|加|新增|另建|新建|布置)(?:一项|一个|个|一条|项|条)?(?:新)?任务(?:[：:，,]\s*)?([\s\S]*)$/);
@@ -356,6 +475,11 @@ export function advanceTask(question: string, directory: TaskDirectory, old?: Cr
     const current = { ...check, options };
     items[active].chat = { ...items[active].chat!, memberCheck: current };
     const prompt = memberPrompt(current, directory);
+    if (check.groupTarget) {
+      if (options.length > 1 && options.every(m => m.name === check.raw))
+        prompt.lead = "有多位「" + check.raw + "」，请选择要查找小组的成员。";
+      prompt.lead += " 核对后将查找这位成员所在的小组。";
+    }
     return { payload, ...prompt, text: options.length
       ? "选人只会更新草稿。也可以直接回复正确的姓名。"
       : "其他任务信息已保留，补充执行人后可以继续编辑。" };

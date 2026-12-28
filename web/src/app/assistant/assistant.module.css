@@ -338,6 +338,16 @@
   justify-content: center;
   padding: 5px;
 }
+.pop [data-theme-choice="warm"] { --preview-bg: #fffaf1; --preview-action: #c4eb79; }
+.pop [data-theme-choice="ink"] { --preview-bg: #18171b; --preview-action: #ffd970; }
+.pop [data-theme-choice="night"] { --preview-bg: #0d1629; --preview-action: #86dcff; }
+.pop [data-theme-choice="white"] { --preview-bg: #f6f8fc; --preview-action: #aacbff; }
+.pop :global(.theme-option.active) {
+  background: var(--accent-soft);
+  color: var(--ink);
+  border: 1px solid var(--outline);
+  box-shadow: 0 2px var(--lift);
+}
 .pop label {
   display: flex;
   justify-content: space-between;
@@ -1933,7 +1943,6 @@
 }
 
 
-/* 暖色纸面只在助手内使用，保留警告、错误和停止操作的语义色。 */
 :global(html[data-theme="warm"]) .shell {
   --paper: #fffaf1;
   --panel: #fffdf8;
@@ -1945,47 +1954,92 @@
   --accent-soft: #fff3bd;
   --accent-text: #694719;
   --outline: #2a2036;
+  --action: #c4eb79;
+  --lift: #2a2036;
 }
-:global(html[data-theme="warm"]) .main {
-  background-image: radial-gradient(circle, #39294819 1px, transparent 1.3px);
+:global(html[data-theme="ink"]) .shell {
+  --paper: #18171b;
+  --panel: #242228;
+  --ink: #fff6e0;
+  --ink-soft: #c8bfaf;
+  --line: #444045;
+  --line-dark: #80776a;
+  --surface-soft: #322f33;
+  --accent-soft: #493c22;
+  --accent-text: #ffda73;
+  --outline: #d7bc78;
+  --action: #ffd970;
+  --lift: #080708;
+}
+:global(html[data-theme="night"]) .shell {
+  --paper: #0d1629;
+  --panel: #15223a;
+  --ink: #e8f2ff;
+  --ink-soft: #b1c3df;
+  --line: #314461;
+  --line-dark: #627fa6;
+  --surface-soft: #1b2d4c;
+  --accent-soft: #203f69;
+  --accent-text: #97c7ff;
+  --outline: #80aeed;
+  --action: #86dcff;
+  --lift: #060c17;
+}
+:global(html[data-theme="white"]) .shell {
+  --paper: #f6f8fc;
+  --panel: #ffffff;
+  --ink: #20283b;
+  --ink-soft: #535f76;
+  --line: #d9deea;
+  --line-dark: #909bb1;
+  --surface-soft: #edf1f8;
+  --accent-soft: #e0ebff;
+  --accent-text: #244db3;
+  --outline: #27344e;
+  --action: #aacbff;
+  --lift: #27344e;
+}
+.shell .main {
+  background-image: radial-gradient(circle, color-mix(in srgb, var(--ink) 5%, transparent) 1px, transparent 1.3px);
   background-size: 24px 24px;
 }
-:global(html[data-theme="warm"]) .compose {
-  background: #fff;
+.shell .compose {
+  background: var(--panel);
   border: 2px solid var(--outline);
-  box-shadow: 0 4px var(--outline);
+  box-shadow: 0 4px var(--lift);
   border-radius: 22px;
 }
-:global(html[data-theme="warm"]) .compose:focus-within {
-  box-shadow: 0 4px var(--outline), 0 0 0 5px #ffefaa;
+.shell .compose:focus-within {
+  box-shadow: 0 4px var(--lift), 0 0 0 5px color-mix(in srgb, var(--accent-text) 27%, transparent);
 }
-:global(html[data-theme="warm"]) .actions .send:not(.stop) {
-  background: #c4eb79;
+.shell .actions .send:not(.stop) {
+  background: var(--action);
   border: 1.5px solid var(--outline);
-  color: var(--outline);
-  box-shadow: 0 2px var(--outline);
+  color: #201b2c;
+  box-shadow: 0 2px var(--lift);
 }
-:global(html[data-theme="warm"]) .actions .send:disabled {
-  background: #eee8df;
+.shell .actions .send:disabled {
+  background: var(--surface-soft);
+  color: var(--ink-soft);
   opacity: .65;
   box-shadow: none;
 }
-:global(html[data-theme="warm"]) .actions .modePill {
+.shell .actions .modePill {
   background: var(--panel);
-  border: 1px solid #95899b;
+  border: 1px solid var(--line-dark);
 }
-:global(html[data-theme="warm"]) .acceptSuggestion kbd {
-  background: #c4eb79;
-  color: var(--ink);
-  border-color: var(--outline);
-  box-shadow: 0 1px var(--outline);
+.shell .acceptSuggestion kbd {
+  background: var(--action);
+  color: #201b2c;
+  border-color: #201b2c;
+  box-shadow: 0 1px var(--lift);
 }
-:global(html[data-theme="warm"]) .bubble {
-  background: #fff3bd;
+.shell .bubble {
+  background: var(--accent-soft);
   border: 1.5px solid var(--outline);
-  box-shadow: 0 2px var(--outline);
+  box-shadow: 0 2px var(--lift);
 }
-:global(html[data-theme="warm"]) .response .card {
-  border: 1px solid #a59bac;
-  box-shadow: 0 2px #39294821;
+.shell .response .card {
+  border: 1px solid var(--line-dark);
+  box-shadow: 0 2px color-mix(in srgb, var(--lift) 20%, transparent);
 }
