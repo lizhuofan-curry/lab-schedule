@@ -1,5 +1,6 @@
+import { memberLabel, nearestMembers, type MemberCheck } from "./assistant-member-match.ts";
 import {
-  DraftClarification, parseDeadline, resolveTargets, withRoster,
+  DraftClarification, parseDeadline, resolveTargets, targetParts, withRoster,
   type CreateTaskPayload, type TaskDirectory,
 } from "./assistant-task-draft.ts";
 
@@ -81,6 +82,48 @@ function render(p: CreateTaskPayload, chat: Chat) {
     p.delivery === "shared" ? "协作完成，共同提交一份成果。" : "每位执行成员分别提交自己的成果。"].join("\n");
 }
 
+function memberPrompt({ raw, options }: MemberCheck, directory: TaskDirectory) {
+  if (!options.length) return { lead: "请直接告诉我「" + raw + "」应改成谁的完整姓名。", followUps: [] };
+  const labels = options.map(m => memberLabel(m, options));
+  const followUps = labels.map(label => "选" + label);
+  if (options.length < 3) followUps.push(options.length === 1 ? "不是" : "都不是");
+  const names = options.map((m,i) => {
+    const groups = directory.groups.filter(g => g.members?.some(v => v.id === m.id)).map(g => g.name);
+    return "「" + labels[i] + "」" + (groups.length && options.length > 1 ? "（" + groups.slice(0,2).join("、") + "）" : "");
+  });
+  const lead = "没找到「" + raw + "」。" + (names.length === 1
+    ? "你指的是" + names[0] + "吗？"
+    : "你指的是哪位成员？" + names.join("、"));
+  return { lead, followUps };
+}
+
+// A reply chooses one token of the current draft, never an entire new roster or a publication.
+function answerMember(s: string, chat: Chat, directory: TaskDirectory) {
+  const check = chat.memberCheck;
+  if (!check) return false;
+  const value = s.replace(/[！!。]+$/, "");
+  if (/^(?:都不是|不是|不对|不是[他她]|换个人)$/.test(value)) {
+    check.options = [];
+    return true;
+  }
+  const yes = /^(?:是|是的|对|对的|没错|就是[他她]|是[他她]|对，就是[他她])$/.test(value);
+  if (yes && check.options.length !== 1) return true;
+  const typed = clean(value.replace(/^(?:不是[，,]\s*)?(?:是的|是|选择|选|就是|改成|改为)/, ""));
+  const selected = yes ? check.options[0] : check.options.find(m => memberLabel(m, check.options) === typed);
+  const exact = directory.members.filter(m => m.name === typed || m.name + "#" + m.id === typed);
+  if (!selected && !exact.length && (/^(?:给|让|加上|再加|标题|要求|执行人|附件|删除|取消|确认)/.test(typed) ||
+    directory.groups.some(g => g.name === typed) || !nearestMembers(typed, directory.members).length)) return false;
+  if (selected && !directory.members.some(m => m.id === selected.id && m.name === selected.name))
+    throw new DraftClarification("这位成员的名字或注册状态已变化，请重新指定执行人。");
+  const member = selected ?? (exact.length === 1 ? exact[0] : undefined);
+  const replacement = member ? member.name + "#" + member.id : typed;
+  const parts = targetParts(chat.targets, directory);
+  if (!parts.includes(check.raw)) throw new DraftClarification("执行人列表已变化，请重新指定执行人。");
+  chat.targets = parts.map(t => t === check.raw ? replacement : t).join("、");
+  delete chat.memberCheck;
+  return true;
+}
+
 function reviseTask(question: string, directory: TaskDirectory, old?: CreateTaskPayload,
   file?: { id: string; name: string }, now = Date.now()) {
   const p: CreateTaskPayload = old ? structuredClone(old) : {
@@ -89,7 +132,10 @@ function reviseTask(question: string, directory: TaskDirectory, old?: CreateTask
   };
   const chat = p.chat ??= { targets: "", requirements: "", deadlineSet: false, incomplete: true };
   let s = clean(question).replace(/^(?:请|帮我|帮忙|麻烦|替我|一下|\s)+/, "");
-  if (/^(?:好的?|确认(?:发布|执行)?|发布吧?|(?:直接)?发吧|可以|是的|取消|算了|不要发布|先不发|继续|重试)[！!。]*$/.test(s))
+  const answered = !file && answerMember(s, chat, directory);
+  if (!answered && /^(?:是|对|不是|都不是)[！!。]*$/.test(s))
+    throw new DraftClarification("没有匹配的待确认姓名。请说「执行人改为…」并填写完整姓名。");
+  if (!answered && /^(?:好的?|确认(?:发布|执行)?|发布吧?|(?:直接)?发吧|可以|是的|取消|算了|不要发布|先不发|继续|重试)[！!。]*$/.test(s))
     throw new DraftClarification("没有执行操作。请在最新草稿上点击「确认发布」或「取消」。");
   const verbatim = question.trim().replace(/^(?:请|帮我|帮忙|麻烦|替我|一下|\s)+/, "");
   s = s.replace(/^((?:把|将|给|在|删除|删掉|补充|追加|添加|更新)?\s*(?:任务)?\s*)readme\s*/i,
@@ -100,7 +146,9 @@ function reviseTask(question: string, directory: TaskDirectory, old?: CreateTask
   const raw = /^(?:把|将)?(?:任务)?readme(?:改为|改成|换成)(?:清单|有序列表|无序列表|编号列表|待办清单)(?:格式)?$/i.test(s) ? null : verbatim.match(/^(?:把|将)?(?:任务要求|正文)?(?:改为|改成|使用)?\s*(?:markdown|readme)\s*(?:改为|改成|换成|重写为|[：:])\s*([\s\S]+)$/i);
   const remove = s.match(/^(?:删除|移除|去掉)第?(\d+)?个?附件\s*(\d+)?$/);
   let explicitTarget = false;
-  if (file) {
+  if (answered) {
+    s = "";
+  } else if (file) {
     if ((p.attachments?.length ?? 0) >= 5 || p.attachments?.some(f => f.id === file.id))
       throw new DraftClarification("请勿重复添加附件，每个任务最多 5 个文件。");
     (p.attachments ??= []).push(file);
@@ -173,9 +221,12 @@ function reviseTask(question: string, directory: TaskDirectory, old?: CreateTask
     if (s && !explicitTarget && (s.includes("#") || !chat.targets ||
       directory.members.some(m => m.name === s) || directory.groups.some(g => g.name === s))) {
       const part = s.split(/[，,。；;]/)[0];
-      if (/^(本人|我|自己)$|#(?:组)?\d+$/.test(part) || [...directory.members, ...directory.groups].some(m =>
+      if (/^(本人|我|自己)$|#(?:组)?\d+$/.test(part) ||
+        (!chat.targets && old?.title && nearestMembers(part, directory.members).length) ||
+        [...directory.members, ...directory.groups].some(m =>
         part === m.name || part.startsWith(m.name + "和") || part.startsWith(m.name + "、"))) {
         chat.targets = part;
+        explicitTarget = true;
         s = clean(s.slice(part.length));
       }
     }
@@ -198,13 +249,15 @@ function reviseTask(question: string, directory: TaskDirectory, old?: CreateTask
   let error: DraftClarification | undefined;
   p.directIds = []; p.groupIds = []; p.targetNames = [];
   p.targetSnapshot = []; p.groupSnapshot = []; p.groupMemberIds = {};
-  if (chat.targets) {
+  if (explicitTarget) delete chat.memberCheck;
+  if (chat.targets && !chat.memberCheck) {
     try {
       const names = resolveTargets(chat.targets, chat.targets, directory);
       Object.assign(p, withRoster({ ...p, ...names }, directory));
     } catch (e) {
       if (!(e instanceof DraftClarification)) throw e;
-      error = e;
+      if (e.memberCheck) chat.memberCheck = e.memberCheck;
+      else error = e;
     }
   }
   if (p.title.length > 120 || chat.targets.length > 1000) throw new DraftClarification("任务名称或执行对象过长，请缩短后重试。");
@@ -213,13 +266,13 @@ function reviseTask(question: string, directory: TaskDirectory, old?: CreateTask
   const start = p.startsAt ? Date.parse(p.startsAt) : null;
   const end = p.deadlineDate ? Date.parse(p.deadlineDate + "T" + (p.deadlineTime || "23:59") + ":00+08:00") : null;
   const missing = [
-    error?.message ?? (!p.targetSnapshot?.length ? "请告诉我执行人或小组的完整名称。" : ""),
+    error?.message ?? (!chat.memberCheck && !p.targetSnapshot?.length ? "请告诉我执行人或小组的完整名称。" : ""),
     !p.title && "请告诉我任务名称或要完成的内容。",
     !chat.deadlineSet && "什么时候截止？也可以说「不设截止时间」。",
     start && start < now && "开始时间已过，请重新指定或说「立即开始」。",
     end && end <= Math.max(now, start ?? 0) && "请把截止时间设在当前时间和开始时间之后。",
   ].filter(Boolean);
-  chat.incomplete = !!missing.length;
+  chat.incomplete = !!chat.memberCheck || !!missing.length;
   return {
     payload: p, text: missing.join("\n") || "任务草稿已整理好。请核对成员、时间和要求，点击「确认发布」后才会创建任务并通知成员。",
     followUps: error?.followUps?.map(choice => "执行人改为" + choice) ?? (!chat.deadlineSet ? ["不设截止时间"] : undefined),
@@ -235,7 +288,9 @@ export function taskItems(p: CreateTaskPayload) {
 
 type TaskFile = { id: string; name: string };
 export function advanceTask(question: string, directory: TaskDirectory, old?: CreateTaskPayload,
-  file?: TaskFile, now = Date.now()) {
+  file?: TaskFile, now = Date.now()): {
+    payload: CreateTaskPayload; text: string; lead?: string; followUps?: string[];
+  } {
   const items = old ? taskItems(old) : [];
   if (file && items.some(t => t.attachments?.some(f => f.id === file.id)))
     throw new DraftClarification("这个附件已在草稿中，请勿重复添加。");
@@ -294,6 +349,16 @@ export function advanceTask(question: string, directory: TaskDirectory, old?: Cr
   if (incomplete >= 0 && !items[active].chat?.incomplete) {
     text = "第 " + (incomplete+1) + " 项还没填完，请先补齐再一起发布。";
     followUps = ["编辑第" + (incomplete+1) + "项"];
+  }
+  const check = items[active].chat?.memberCheck;
+  if (check) {
+    const options = check.options.filter(o => directory.members.some(m => o.id === m.id && o.name === m.name));
+    const current = { ...check, options };
+    items[active].chat = { ...items[active].chat!, memberCheck: current };
+    const prompt = memberPrompt(current, directory);
+    return { payload, ...prompt, text: options.length
+      ? "选人只会更新草稿。也可以直接回复正确的姓名。"
+      : "其他任务信息已保留，补充执行人后可以继续编辑。" };
   }
   return { payload, text, followUps };
 }

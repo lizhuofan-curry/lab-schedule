@@ -95,3 +95,83 @@ test("客户端指南逐项提供配置、授权、验证、排错，关闭和�
   assert.match(connectionCard("DeepSeek",false,false).subtitle,/未开放/);
   assert.match(connectionCard("Kimi",true,true).subtitle,/模拟账号/);
 });
+
+const roster = {...directory, members:[...members,{id:5,name:"林嘉鹏"},{id:6,name:"林嘉文"}]};
+test("只给出最接近的成员，口头选人不等于发布，继续追问任务名",()=>{
+  const reply = advanceTask("布置任务给林嘉棚",roster);
+  assert.match(reply.lead!,/你指的是「林嘉鹏」吗/);
+  assert.deepEqual(reply.followUps,["选林嘉鹏","不是"]);
+  assert.deepEqual(reply.payload.directIds,[]);
+  assert.equal(reply.payload.chat?.incomplete,true);
+  for (const answer of ["是", "是的", "对", "就是他", reply.followUps![0]]) {
+    const result = advanceTask(answer,roster,reply.payload);
+    assert.deepEqual(result.payload.directIds,[5]);
+    assert.equal(result.payload.title,"");
+    assert.match(result.text,/任务名称/);
+    assert.equal(result.payload.chat?.incomplete,true);
+    assert.equal(result.payload.chat?.memberCheck,undefined);
+  }
+  assert.throws(()=>advanceTask("确认发布",roster,reply.payload),/没有执行/);
+});
+
+test("漏字、错序、同音和多处同音只推荐，明确编号和无关联输入不猜",()=>{
+  for (const typo of ["林鹏","林鹏嘉","林嘉朋","林家朋","林嘉嘉鹏","林佳鹏"]) {
+    const reply = advanceTask("给"+typo+"布置任务「汇报」，不设截止时间",roster);
+    assert.match(reply.lead!,/林嘉鹏/,typo);
+    assert.equal(reply.payload.chat?.incomplete,true);
+  }
+  for (const raw of ["林嘉鹏#99","天空","林","大家","视觉二组"]) {
+    const reply = advanceTask("布置任务给"+raw,roster);
+    assert.equal(reply.lead,undefined);
+    assert.deepEqual(reply.payload.directIds,[]);
+  }
+  assert.deepEqual(advanceTask("布置任务给林嘉文",roster).payload.directIds,[6]);
+  assert.deepEqual(advanceTask("布置任务给视觉组",roster).payload.groupIds,[1]);
+});
+
+test("重名或同分时不接受笼统肯定，拒绝推荐保留同行人、README 和附件",()=>{
+  const q = advanceTask("给视觉组和小霖布置任务「提交周报」，不设截止时间",roster);
+  assert.match(q.lead!,/小林#2.*算法组.*小林#3/);
+  assert.deepEqual(advanceTask("是的",roster,q.payload).payload.directIds,[]);
+  const selected = advanceTask(q.followUps![1],roster,q.payload);
+  assert.deepEqual(selected.payload.directIds,[3]);
+  assert.deepEqual(selected.payload.groupIds,[1]);
+  const f = advanceTask("添加任务附件",roster,q.payload,{id:"a",name:"note.md"});
+  const declined = advanceTask("都不是",roster,f.payload);
+  assert.deepEqual(declined.followUps,[]);
+  assert.equal(declined.payload.chat?.incomplete,true);
+  const corrected = advanceTask("林嘉文",roster,declined.payload).payload;
+  assert.deepEqual(corrected.groupIds,[1]);
+  assert.deepEqual(corrected.directIds,[6]);
+  assert.equal(corrected.chat?.incomplete,false);
+  assert.deepEqual(corrected.attachments,f.payload.attachments);
+  assert.equal(corrected.description,q.payload.description);
+  const tied = advanceTask("布置任务给林嘉东",roster);
+  assert.deepEqual(tied.followUps,["选林嘉鹏","选林嘉文","都不是"]);
+  assert.deepEqual(advanceTask("对",roster,tied.payload).payload.directIds,[]);
+});
+
+test("仅替换当前项的错名，选择时重新检查原成员身份",()=>{
+  const original = advanceTask("给小陈布置任务「实验」，不设截止时间",roster);
+  const extra = advanceTask("再加一个任务：给林嘉棚布置任务「核对」",roster,original.payload);
+  assert.throws(()=>advanceTask("是", {...roster,members:[...members,{id:7,name:"林嘉鹏"}]},extra.payload),/已变化/);
+  const fixed = advanceTask("是",roster,extra.payload);
+  assert.deepEqual(taskItems(fixed.payload).map(t=>t.directIds),[[4],[5]]);
+  assert.equal(fixed.payload.others?.[0].title,"核对");
+});
+
+test("先写任务再补人名，否认后能改名或再核对，不把姓名写进标题",()=>{
+  const draft = advanceTask("布置任务「整理报告」，不设截止时间", roster);
+  const first = advanceTask("林嘉棚", roster, draft.payload);
+  assert.match(first.lead!, /林嘉鹏/);
+  const retry = advanceTask("不是，是林嘉雯", roster, first.payload);
+  assert.match(retry.lead!, /林嘉文/);
+  const selected = advanceTask("是，林嘉文", roster, retry.payload);
+  assert.deepEqual(selected.payload.directIds, [6]);
+  assert.equal(selected.payload.title, "整理报告");
+  assert.equal(selected.payload.chat?.incomplete, false);
+  const disabled = advanceTask("补充要求：数据表", directory, first.payload);
+  assert.doesNotMatch(JSON.stringify(disabled), /林嘉鹏/);
+  assert.equal(disabled.payload.chat?.incomplete, true);
+  assert.deepEqual(advanceTask("给小陈", roster, first.payload).payload.directIds, [4]);
+});

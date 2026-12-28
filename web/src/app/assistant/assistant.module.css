@@ -1370,6 +1370,23 @@
   flex-wrap: wrap;
   gap: 6px;
 }
+.taskPrompt {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--ink);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.taskPrompt + .followList .followBtn {
+  min-height: 40px;
+  font-size: 14px;
+  padding: 7px 14px;
+}
+.taskPrompt + .followList .followBtn:first-child:nth-last-child(2) {
+  background: var(--surface-soft);
+  color: var(--accent-text);
+}
 .followBtn {
   font-size: 12px;
   font-weight: 500;

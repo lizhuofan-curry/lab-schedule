@@ -180,7 +180,7 @@ export function buildActionDraftFields(
         return [
           {label: "任务 " + (i+1) + (selected ? " · 当前" : ""), value: item.title || "待补充任务名称"},
           {label: "执行人", value: count ? count + " 人 · " + names.join("、") +
-            (item.groupSnapshot?.length ? "（含" + item.groupSnapshot.map(g => g.name).join("、") + "）" : "") : "待选择"},
+            (item.groupSnapshot?.length ? "（含" + item.groupSnapshot.map(g => g.name).join("、") + "）" : "") : item.chat?.memberCheck ? "待核对姓名" : "待选择"},
           {label:"时间 · 北京时间", value:start + " → " + end},
           {label:"交付", value:item.delivery === "shared" ? "共同提交" : "分别提交"},
           ...(item.attachments?.length ? [{label:"附件",value:item.attachments.map((f,n) => (n+1) + ". " + f.name).join("\n")}] : []),
@@ -308,15 +308,18 @@ export function buildActionDraftCard(params: {
 
   const payload = params.payload as CreateTaskPayload;
   const chat = params.kind === "create_task" && payload.chat;
-  const incomplete = !!chat && taskItems(payload).some(t => t.chat?.incomplete);
-  const count = 1 + (payload.others?.length ?? 0);
+  const items = chat ? taskItems(payload) : [];
+  const incomplete = items.some(t => t.chat?.incomplete);
+  const needsName = !!items[payload.selected ?? 0]?.chat?.memberCheck;
+  const pendingTitle = needsName ? "核对执行人" : incomplete ? "补充任务信息" :
+    chat ? "待发布任务 · " + items.length + " 项" : titleMap[params.kind];
   return {
     kind: "action_draft",
-    ...(chat ? { taskChat: { previous: chat.previous, incomplete, count, selected: (payload.selected ?? 0) + 1 } } : {}),
+    ...(chat ? { taskChat: { previous: chat.previous, incomplete, count: items.length, selected: (payload.selected ?? 0) + 1 } } : {}),
     draftId: params.id,
     actionKind: params.kind,
     status: params.status,
-    title: params.status === "pending" ? incomplete ? "补充任务信息" : chat ? "待发布任务 · " + count + " 项" : titleMap[params.kind] :
+    title: params.status === "pending" ? pendingTitle :
       ({ submit_result: "提交成果", approve_result: "验收通过", return_result: "退回修改", create_task: "任务发布", create_work: "个人工作记录", mark_notifications_read: "批量标记已读" })[params.kind] + "回执",
     subtitle: params.status === "pending" ? chat ? "在会话中修改，确认前不会通知成员" : subtitleMap[params.kind] :
       params.status === "confirmed" ? "以下为确认时的内容" : "草稿已失效，未执行操作",
@@ -974,7 +977,7 @@ export async function prepareChatTask(
         .from(taskFiles).where(and(eq(taskFiles.id, chat.attachment), eq(taskFiles.creatorId, studentId),
           isNull(taskFiles.taskId), isNull(taskFiles.deletingAt))) : [];
       if (chat.attachment && !file) return { text: "附件已失效或不可用，请重新上传。" };
-      const { payload, text, followUps } = advanceTask(q, { today, groups, members, self },
+      const { payload, text, lead, followUps } = advanceTask(q, { today, groups, members, self },
         prior?.payload as CreateTaskPayload | undefined, file, now.getTime());
       if (prior) {
         payload.chat!.previous = prior.id;
@@ -985,7 +988,7 @@ export async function prepareChatTask(
         studentId, kind: "create_task", status: "pending", payload, summary: { ephemeral, scope },
         createdAt: now, expiresAt: prior?.expiresAt ?? new Date(now.getTime() + DRAFT_TTL_MS),
       }).returning();
-      return { text, followUps, card: actionCardFromRow(row), sourceNote: "仅本人可确认 · 草稿自首次创建起 15 分钟内有效" };
+      return { text, lead, followUps, card: actionCardFromRow(row), sourceNote: "仅本人可确认 · 草稿自首次创建起 15 分钟内有效" };
     });
   } catch (e) {
     if (e instanceof DraftClarification) return { text: e.message, followUps: e.followUps };

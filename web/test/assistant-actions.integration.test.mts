@@ -904,3 +904,29 @@ test("同一临时会话同时新建或修订只保留一个有效版本，不�
   assert.equal((await execute(id,owner,JSON.stringify({scope}))).status,410);
   assert.deepEqual(await counts(),before);
 });
+
+test("错名候选需本人在原会话另行选人，选人不发布，停用后不再推荐",async()=>{
+  const {prepareChatTask} = await import("@/lib/assistant-actions");
+  const person = await register("林嘉鹏","suggest101");
+  const thread = randomUUID();
+  const scope = JSON.stringify({scope:"t:"+thread});
+  const ask = (q:string,previous?:number,actor=owner,id=thread) =>
+    prepareChatTask(actor.id,q,"2026-12-28",{thread:id,previous,compose:true},true);
+  const baseline = await counts();
+  const first = await ask("给林嘉棚布置任务「汇报」，不设截止时间");
+  assert.match(first.lead!,/你指的是「林嘉鹏」吗/);
+  assert.ok(first.card?.kind==="action_draft" && first.card.taskChat?.incomplete);
+  const id = first.card.draftId;
+  assert.equal((await execute(id,owner,scope)).status,409);
+  assert.equal((await ask("是",id,other)).card,undefined);
+  assert.equal((await ask("是",id,owner,randomUUID())).card,undefined);
+  const selected = await ask(first.followUps![0],id);
+  assert.ok(selected.card?.kind==="action_draft" && !selected.card.taskChat?.incomplete);
+  assert.ok(selected.card.fields.some(f=>f.label==="执行人" && f.value.includes("林嘉鹏")));
+  assert.deepEqual(await counts(),baseline);
+  await sql`update students set enabled=false where id=${person.id}`;
+  assert.equal((await execute(selected.card.draftId,owner,scope)).status,409);
+  const now = await ask("布置任务给林嘉棚",undefined,owner,randomUUID());
+  assert.doesNotMatch(JSON.stringify(now),/林嘉鹏/);
+  assert.deepEqual(await counts(),baseline);
+});

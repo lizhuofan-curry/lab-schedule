@@ -565,3 +565,28 @@ test('AI 接入在小程序内切换客户端，复制该客户端专属配置�
   p.copyClientLink(event({pos:0}))
   assert.equal(decodeURIComponent(link),'https://schedule.henubci.cn/ai-connect?client=反重力')
 })
+
+test('错名只点选当前草稿的候选，选人不触发发布',async t=>{
+  const {p,requests} = pageFor(t)
+  t.mock.method(api,'assistantActionConfirm',async()=>assert.fail('选人不能发布'))
+  api.assistant.mock.mockImplementation(async body=>{
+    requests.push(body)
+    const first = !body.taskChat.previous
+    return {conversationId:42,lead:first?'你指的是「林嘉鹏」吗？':'',text:'请补充任务信息',
+      followUps:first?['选林嘉鹏','不是']:[],card:{
+        kind:'action_draft',actionKind:'create_task',draftId:requests.length,status:'pending',title:'补充任务信息',
+        fields:[{label:'执行人',value:first?'待核对姓名':'林嘉鹏'}],
+        taskChat:{incomplete:true,previous:body.taskChat.previous,count:1,selected:1}
+      }}
+  })
+  await query(p,'布置任务给林嘉棚')
+  const turn = p.data.turns[0]
+  assert.match(turn.lead,/你指的是/)
+  assert.equal(turn.incomplete,true)
+  await p.prompt(event({local:true,text:turn.followUps[0]}))
+  assert.equal(requests[1].taskChat.previous,1)
+  assert.equal(requests[1].question,'选林嘉鹏')
+  assert.equal(requests[1].model,false)
+  assert.equal(requests[1].smart,false)
+  assert.equal(api.assistantActionConfirm.mock.callCount(),0)
+})
