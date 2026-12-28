@@ -1,3 +1,4 @@
+import { indexedVectors } from "./knowledge-index.ts";
 import type { Citation } from "./knowledge";
 
 // Only explicit, opt-in local inference. Never use the general chat provider.
@@ -27,7 +28,7 @@ function matchesObject(question:string, text:string) {
   return siteLabels(question).every(site=>sites.has(site)) && identifiers.every(id=>text.includes(id));
 }
 
-function clauses(text:string) {
+export function clauses(text:string) {
   return text.split(/[，；。！？;\n]/).map(c=>c.trim()).filter(Boolean);
 }
 
@@ -185,7 +186,7 @@ export function titleScope(question:string, rows:Citation[]) {
 
 // For explicit compound questions, extract complete statements instead of
 // asking a small model to synthesize facts from unrelated passages.
-const facets = [
+export const facets = [
   /负责人|联系人|谁负责|由谁负责/, /集合地点|集合地|在哪(?:里|儿)?集合/,
   /集合时间|几点集合|何时集合/, /报名截止时间|报名截止日期|何时截止/,
   /报名费用?/, /材料费/, /交通费/, /住宿费/, /餐费/, /押金/, /携带物品|要带什么|携带|需带/,
@@ -238,19 +239,7 @@ export function numericCell(question:string,hit:Citation) {
   return supportedAnswer(JSON.stringify({answer:value,source:1,quote:hit.text}),[hit],question);
 }
 
-export async function localSearch(question:string, rows:Citation[], exact:Citation[], signal:AbortSignal) {
-  // Resolve named documents before any fallback. A quoted title isn't a
-  // requirement that the title must appear inside the cited sentence itself.
-  const titles = titleScope(question,rows);
-  const scoped = (r:Citation)=>!titles.length || titles.includes(r.title);
-  exact = exact.filter(scoped);
-  const pool = rows.filter(scoped).slice(0,64);
-  for (const title of titles) {
-    const quoted = "《"+title+"》";
-    question = question.replace(question.includes(quoted) ? quoted : title,"").trim();
-  }
-  const config = localConfig(process.env);
-  if (!config || !pool.length || !question) return {hits:exact,semantic:false};
+async function modelClient(config:NonNullable<ReturnType<typeof localConfig>>,signal:AbortSignal) {
   const post = async (path:string,body:object)=>{
     const res = await fetch(config.base+path,{method:"POST",redirect:"error",cache:"no-store",
       headers:{"Content-Type":"application/json"},body:JSON.stringify(body),
@@ -258,19 +247,58 @@ export async function localSearch(question:string, rows:Citation[], exact:Citati
     if (!res.ok) throw new Error("本机模型不可用");
     return res.json();
   };
+  let version="";
+  for (const model of [config.embed,config.chat]) {
+    const info = await post("show",{model});
+    if(model===config.embed) version=JSON.stringify([config.base,model,info.modified_at,info.details]);
+    if (info.remote_host || info.remote_model || !info.details?.family) throw new Error("仅支持本机模型");
+  }
+  return {post,version};
+}
+
+export async function manageIndex(rows:Citation[],scope:string,signal:AbortSignal,mode:"inspect"|"rebuild"){
+  const config=localConfig(process.env);
+  if(!config || !rows.length) throw new Error("无法建立索引");
+  const {post,version}=await modelClient(config,signal);
+  const texts=rows.map(r=>r.text.slice(0,280));
+  const values=await indexedVectors("文档索引",texts,version,
+    async input=>(await post("embed",{model:config.embed,input})).embeddings,scope,process.env.KNOWLEDGE_INDEX_DIR,mode);
+  return {indexed:values.length-Number(mode==="rebuild"),total:texts.length};
+}
+
+export async function localSearch(question:string, rows:Citation[], exact:Citation[], signal:AbortSignal, scope?:string, retrieveOnly=false) {
+  // Resolve named documents before any fallback. A quoted title isn't a
+  // requirement that the title must appear inside the cited sentence itself.
+  const titles = titleScope(question,rows);
+  const scoped = (r:Citation)=>!titles.length || titles.includes(r.title);
+  exact = exact.filter(scoped);
+  const same=(a:Citation,b:Citation)=>a.task===b.task && a.round===b.round && a.file===b.file &&
+    a.attachment===b.attachment && a.source===b.source && a.location===b.location;
+  const priority=(row:Citation)=>exact.findIndex(hit=>same(hit,row));
+  const candidates=rows.filter(scoped);
+  const pool = candidates.length<=64 ? candidates : candidates.sort((a,b)=>
+    Number(priority(b)>=0)-Number(priority(a)>=0)).slice(0,64);
+  for (const title of titles) {
+    const quoted = "《"+title+"》";
+    question = question.replace(question.includes(quoted) ? quoted : title,"").trim();
+  }
+  const config = localConfig(process.env);
+  if (!config || !pool.length || !question) return {hits:exact,semantic:false};
   let hits = exact, semantic = false;
   try {
-    for (const model of [config.embed,config.chat]) {
-      const info = await post("show",{model});
-      if (info.remote_host || info.remote_model || !info.details?.family) throw new Error("仅支持本机模型");
-    }
+    const {post,version}=await modelClient(config,signal);
     const query = retrievalQuestion(question);
-    const {embeddings} = await post("embed",{model:config.embed,input:[query,...pool.map(r=>r.text.slice(0,280))]});
+    const embeddings=await indexedVectors(query,pool.map(r=>r.text.slice(0,280)),version,
+      async input=>(await post("embed",{model:config.embed,input})).embeddings,scope);
     if (embeddings.length!==pool.length+1) throw new Error("向量数量不一致");
     const compound=compoundEvidence(question,pool);
-    if (compound && titles.length<=1) return {...compound,semantic:true};
+    if (!retrieveOnly && compound && titles.length<=1) return {...compound,semantic:true};
     const ranked = pool.map((row,i)=>({row,score:similarity(embeddings[0],embeddings[i+1])}))
-      .filter(m=>m.score>=0.55 || (query!==question && m.score>=0.4 && m.row.text.includes("终审"))).sort((a,b)=>b.score-a.score);
+      .filter(m=>m.score>=0.55 || (query!==question && m.score>=0.4 && m.row.text.includes("终审")))
+      .map(m=>{
+        const rank=priority(m.row);
+        return {...m,hybrid:m.score+(rank<0 ? 0 : 0.08/(1+rank))};
+      }).sort((a,b)=>b.hybrid-a.hybrid);
     // When a row key and column are explicit, prefer their intersection over
     // a high vector score for the row label alone. Ambiguous cells stay read-only.
     const cells = pool.filter(({table})=>table && table.key.length>=2 &&
@@ -281,7 +309,7 @@ export async function localSearch(question:string, rows:Citation[], exact:Citati
     hits = combined.filter((r,i)=>combined.findIndex(v=>v.task===r.task && v.file===r.file && v.round===r.round && v.source===r.source && v.attachment===r.attachment &&
       v.location===r.location)===i).slice(0,6).map(r=>({...r,text:r.text.slice(0,280)}));
     semantic = true;
-    if (compound!==null && hits.length && titles.length<=1 && cells.length<=1) {
+    if (!retrieveOnly && compound!==null && hits.length && titles.length<=1 && cells.length<=1) {
       if(hits[0].table && !cells.length && structured.filter(r=>r.table?.column.endsWith(hits[0].table!.column.slice(-2))).length>1)
         return {hits,semantic};
       const direct=cells.length===1 && hits[0].table && numericCell(question,hits[0]);

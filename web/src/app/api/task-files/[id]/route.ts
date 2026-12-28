@@ -1,6 +1,6 @@
 import { attachmentLogin } from "@/lib/attachment-navigation";
 import { memberFor, readInput, taskError } from "@/lib/task-http";
-import { deleteTaskFile, downloadTaskFile, previewTaskPdfPage } from "@/lib/task-file-service";
+import { deleteTaskFile, downloadTaskFile, previewTaskFileLocation, previewTaskPdfPage } from "@/lib/task-file-service";
 import { taskFileDeleteSchema } from "@/lib/task-schema";
 export async function DELETE(request: Request, { params }: { params: Promise<{ id: string }> }) {
   try {
@@ -20,6 +20,8 @@ export async function GET(
     const query = new URL(request.url).searchParams;
     const preview = query.get("preview") === "1";
     const page = query.get("page");
+    const kind = query.get("kind"), value = query.get("value");
+    if (preview && kind && value) return await previewTaskFileLocation(id, actor, kind, value);
     if (preview && page !== null) return await previewTaskPdfPage(id, actor, page);
     return await downloadTaskFile(id, actor, preview, request.headers.get("range"));
   } catch (e) {

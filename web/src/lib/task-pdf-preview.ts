@@ -87,7 +87,7 @@ export async function taskPdfPage(bytes: Buffer, hash: string, number: number): 
   }
 }
 
-// Only opt-in knowledge retrieval passes an OCR page set. Other callers
+// Only knowledge retrieval passes an OCR page set. Other callers
 // keep text-layer-only extraction and the original page limit.
 export async function taskPdfText(bytes: Buffer, pages:8|32=8, recognized?:Set<number>) {
   const data = await convert("pdftotext", ["-f", "1", "-l", String(pages), "-enc", "UTF-8", "-", "-"], bytes, 512 * 1024);

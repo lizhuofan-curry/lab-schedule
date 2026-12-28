@@ -20,3 +20,8 @@ test("程序读取附件仍返回原鉴权响应", () => {
     assert.equal(attachmentLogin(new Request("https://example.invalid"+file,{headers:{"sec-fetch-mode":mode,accept:"text/html"}}),id),null);
   assert.equal(attachmentLogin(new Request("https://example.invalid"+file),id),null);
 });
+test("引用回跳只允许受控的段落和单元格", () => {
+  assert.ok(isAttachmentReturn(file+"?preview=1&kind=docx-paragraph&value=12"));
+  assert.ok(isAttachmentReturn(file+"?preview=1&kind=xlsx-cell&value=sheet1.xml%3AB2"));
+  assert.equal(isAttachmentReturn(file+"?preview=1&kind=script&value=1"),false);
+});

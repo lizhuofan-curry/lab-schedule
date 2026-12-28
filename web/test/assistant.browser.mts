@@ -330,6 +330,17 @@ async function verify(browser: Browser, ctx: BrowserContext, username: string, w
       await page.screenshot({path:join(process.env.UI_ARTIFACT_DIR,"local-qa-"+width+".png")});
     console.log(width,"local model answer and source OK");
   }
+  await library.getByLabel("上传文档").setInputFiles(["甲","乙"].map((name,i)=>({
+    name:name+".md",mimeType:"text/markdown",buffer:Buffer.from("材料费为 "+(20+5*i)+" 元")
+  })));
+  await expect(library).toContainText("已选 2 / 4");
+  await library.getByLabel("知识库问题").fill("对比材料费");
+  await library.getByRole("button",{name:"查找"}).click();
+  await expect(library).toContainText("相差 5元");
+  await expect(library.locator("blockquote")).toHaveCount(2);
+  assert.ok(await library.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  if(process.env.UI_ARTIFACT_DIR)
+    await page.screenshot({path:join(process.env.UI_ARTIFACT_DIR,"compare-"+width+".png")});
   assert.equal(sent.length,count);
   await library.getByRole("button",{name:"关闭知识库"}).click();
   await expect(library).toHaveCount(0);

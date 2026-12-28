@@ -5,6 +5,7 @@ import path from "node:path";
 import type { CurrentMember } from "./server-auth";
 import { fileRecord, saveFileRecord, markFileDeletion, finishFileDeletion, TaskError } from "./task-service";
 import { validateTaskFile, taskFilePreviewType } from "./task-file-rules";
+import { attachmentPassages } from "./assistant-excerpts";
 import { taskPdfPage } from "./task-pdf-preview";
 
 // Runtime uploads are private volume data, never bundled with application files.
@@ -171,4 +172,24 @@ export async function downloadTaskFile(
     }
   }
   return new Response(new Uint8Array(bytes), { headers });
+}
+
+function htmlEscape(value: string) {
+  return value.replace(/[&<>"']/g, c => ({"&":"&amp;", "<":"&lt;", ">":"&gt;", '"':"&quot;", "'":"&#39;"}[c]!));
+}
+
+export async function previewTaskFileLocation(id: string, actor: CurrentMember, kind: string, value: string) {
+  const { file, bytes } = await readVerifiedTaskFile(id, actor);
+  const ext = file.name.toLowerCase().split(".").pop() ?? "";
+  if (!(["docx", "xlsx", "md", "txt", "csv", "markdown"] as string[]).includes(ext))
+    throw new TaskError("FILE_PREVIEW_UNSUPPORTED", "该格式暂不支持定位预览，请下载后查看。", 422);
+  if (!/^(docx-paragraph|xlsx-cell|text-line)$/.test(kind) || value.length > 80)
+    throw new TaskError("INVALID_LOCATION", "引用位置无效。", 422);
+  const samples: { location: string; text: string }[] = [];
+  const passages = await attachmentPassages(file.name, bytes, async () => "", undefined, samples);
+  const selected = passages.filter(p => kind === "docx-paragraph" ? p.location === `段落 ${value}` :
+    kind === "xlsx-cell" ? p.location === value.replace(":", " · ") : p.location === `第 ${value} 行`);
+  if (!selected.length) throw new TaskError("LOCATION_NOT_FOUND", "找不到引用位置，请打开原文件核对。", 404);
+  const body = selected.map(p => `<article id="citation-location"><h2>${htmlEscape(p.location)}</h2><p>${htmlEscape(p.text)}</p></article>`).join("");
+  return new Response(`<!doctype html><meta charset="utf-8"><title>${htmlEscape(file.name)} · 引用定位</title><style>body{font:16px system-ui;max-width:760px;margin:32px auto;padding:0 18px;color:#242038}article{border:2px solid #242038;border-radius:14px;padding:16px;background:#fffdf7}h2{font-size:18px}</style><h1>${htmlEscape(file.name)}</h1>${body}`, { headers: { "content-type": "text/html; charset=utf-8", "content-security-policy": "default-src 'none'; style-src 'unsafe-inline'; base-uri 'none'", "cache-control": "private, no-store" } });
 }
