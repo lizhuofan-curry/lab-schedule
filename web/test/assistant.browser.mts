@@ -329,14 +329,53 @@ async function verifyMemberCheck(browser: Browser, width: number) {
   await fits(page);
   if (process.env.UI_ARTIFACT_DIR)
     await page.screenshot({path:join(process.env.UI_ARTIFACT_DIR,"member-check-"+width+".png")});
-  if (mobile) await ask("是的");
-  else await choose.click();
+  const suggestions = page.getByRole("group", {name:"任务草稿建议"});
+  await expect(suggestions).toBeVisible();
+  await input.press("Shift+Tab");
+  await expect(input).not.toBeFocused();
+  await expect(input).toHaveValue("");
+  await input.fill("保留我的修改");
+  await input.press("Tab");
+  await expect(input).toHaveValue("保留我的修改");
+  await input.fill("");
+  await page.getByLabel("退出任务编辑").click();
+  await expect(suggestions).toHaveCount(0);
+  await article.getByRole("button",{name:"修改任务"}).click();
+  await expect(suggestions).toBeVisible();
+  await input.focus();
+  await input.press("ArrowDown");
+  await input.press("Tab");
+  await expect(input).toHaveValue("不是");
+  await expect(suggestions).toHaveCount(0);
+  await input.fill("");
+  await input.press("Tab");
+  await expect(input).toHaveValue("选"+expected);
+  await expect(prompt).toBeVisible();
+  assert.equal((await tasks()).length, 0);
+  if (mobile) {
+    await input.fill("");
+    await suggestions.getByRole("button",{name:"填入建议：选"+expected}).click();
+    await expect(input).toBeFocused();
+    await expect(input).toHaveValue("选"+expected);
+  }
+  await input.press("Enter");
   await expect(article).toContainText("1 人 · " + expected);
   await expect(article).toContainText("请告诉我任务名称");
   await expect(publish).toHaveCount(0);
   await expect(choose).toHaveCount(0);
+  await input.press("Tab");
+  await expect(input).toHaveValue("不设截止时间");
   await ask("标题改为「" + title + "」，明天截止，要求：补充数据表");
   await expect(article).toContainText("补充数据表");
+  await expect(publish).toBeVisible();
+  await input.focus();
+  await input.press("Tab");
+  await expect(input).toHaveValue("预览README");
+  await ask("执行人改为" + (mobile ? "模拟已" : "模拟假"));
+  await expect(choose).toBeVisible();
+  if (mobile) await ask("是的");
+  else await choose.click();
+  await expect(article).toContainText("1 人 · " + expected);
   await expect(publish).toBeVisible();
   await ask("执行人改为模拟假");
   await expect(publish).toHaveCount(0);
@@ -350,6 +389,7 @@ async function verifyMemberCheck(browser: Browser, width: number) {
   assert.equal((await tasks()).length, 0);
   await publish.click();
   await expect(article.getByRole("status")).toContainText("已发布任务");
+  await expect(suggestions).toHaveCount(0);
   const saved = await tasks();
   assert.equal(saved.length, 1);
   const people = await sql`select p.name from task_participants p join task_rounds r on r.id=p.round_id
