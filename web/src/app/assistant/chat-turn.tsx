@@ -39,6 +39,8 @@ export function ChatTurn({
   const { q, reply, model, status, error } = turn;
 
   const hasCard = Boolean(!model && reply.card);
+  const taskPrompt = reply.card?.kind === "action_draft" && reply.card.taskChat &&
+    reply.card.status === "pending" ? reply.lead : undefined;
   const hasAnswer = Boolean(reply.text.trim() || reply.lead || hasCard);
   const insight = hasCard && reply.card ? describeCard(reply.card) : null;
   const showTextSummary =
@@ -141,12 +143,13 @@ export function ChatTurn({
         </div>
       )}
 
-      {!model && reply.lead && (reply.card?.kind !== "action_draft" || reply.card.status === "pending") &&
+      {!model && reply.lead && !taskPrompt && (reply.card?.kind !== "action_draft" || reply.card.status === "pending") &&
         <p className={s.lead}>{reply.lead}</p>}
 
       {hasCard && reply.card && (
         <AssistantCardView
           card={reply.card}
+          taskPrompt={taskPrompt}
           followUps={reply.followUps}
           sourceNote={reply.sourceNote}
           href={reply.href}

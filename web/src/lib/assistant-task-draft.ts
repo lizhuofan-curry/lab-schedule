@@ -1,3 +1,4 @@
+import { nearestMembers, type MemberCheck } from "./assistant-member-match.ts";
 import type { TaskForm } from "./assistant-model.ts";
 import { dateKeys, instructionOf } from "./assistant-plan.ts";
 
@@ -25,6 +26,7 @@ export type CreateTaskPayload = {
   attachments?: { id: string; name: string }[];
   chat?: {
     targets: string;
+    memberCheck?: MemberCheck;
     requirements: string;
     deadlineSet: boolean;
     incomplete: boolean;
@@ -40,9 +42,11 @@ export type CreateTaskPayload = {
 
 export class DraftClarification extends Error {
   followUps?: string[];
-  constructor(message: string, followUps?: string[]) {
+  memberCheck?: MemberCheck;
+  constructor(message: string, followUps?: string[], memberCheck?: MemberCheck) {
     super(message);
     this.followUps = followUps;
+    this.memberCheck = memberCheck;
   }
 }
 
@@ -167,14 +171,18 @@ function label(target: Candidate) {
   return target.name + (target.group ? "#组" : "#") + target.id;
 }
 
+export function targetParts(target: string, directory: TaskDirectory) {
+  // A complete registered name such as “和平组” takes precedence over separators.
+  return target.split(/\s*[、,，；;]\s*/).flatMap(part =>
+    choicesFor(part, directory).length ? [part] : part.split(/\s*(?:和|以及|及|与)\s*/)
+  );
+}
+
 export function resolveTargets(q: string, target: string | undefined, directory: TaskDirectory) {
   const direct = new Set<number>();
   const groups = new Set<number>();
   const targetNames: string[] = [];
-  // A complete registered name such as “和平组” takes precedence over separators.
-  const parts = (target ?? "本人").split(/\s*[、,，；;]\s*/).flatMap(part =>
-    choicesFor(part, directory).length ? [part] : part.split(/\s*(?:和|以及|及|与)\s*/)
-  );
+  const parts = targetParts(target ?? "本人", directory);
   for (const raw of new Set(parts)) {
     if (!raw) throw new DraftClarification(recipientHint);
     if (/^(?:我|自己|我自己|本人)$/.test(raw)) {
@@ -184,6 +192,16 @@ export function resolveTargets(q: string, target: string | undefined, directory:
     }
     const candidates = choicesFor(raw, directory);
     if (!candidates.length) {
+      const options = nearestMembers(raw, directory.members);
+      if (options.length) {
+        const start = target ? q.indexOf(target) : -1;
+        const followUps = start < 0 ? [] : options.map(m => {
+          const corrected = parts.map(t => t === raw ? m.name + "#" + m.id : t).join("、");
+          return q.slice(0, start) + corrected + q.slice(start + target!.length);
+        }).filter(x => x.length <= 2000);
+        throw new DraftClarification("没找到「" + raw + "」。你指的是" +
+          options.map(m => "「" + m.name + "」").join("或") + "吗？", followUps, { raw, options });
+      }
       throw new DraftClarification("找不到可指派的「" + raw + "」，请核对完整名称与注册状态。" + recipientHint);
     }
     if (candidates.length > 1) {

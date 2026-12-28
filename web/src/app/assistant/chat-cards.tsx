@@ -700,6 +700,7 @@ function ConnectionBody({ card }: {card: Extract<AssistantCard,{kind:"connection
 
 export function AssistantCardView({
   card,
+  taskPrompt,
   followUps,
   sourceNote,
   href,
@@ -709,6 +710,7 @@ export function AssistantCardView({
   onCardUpdate,
 }: {
   card: AssistantCard;
+  taskPrompt?: string;
   followUps?: string[];
   sourceNote?: string;
   href?: string;
@@ -804,13 +806,14 @@ export function AssistantCardView({
         )}
       </div>
 
-      {followUps && followUps.length > 0 && onFollowUp && (
+      {(taskPrompt || (followUps && followUps.length > 0 && onFollowUp)) &&
+        (effectiveCard.kind !== "action_draft" || effectiveCard.status === "pending") && (
         <div className={s.followUps}>
-          <span className={s.followLabel}>
+          {taskPrompt ? <p className={s.taskPrompt} role="status">{taskPrompt}</p> : <span className={s.followLabel}>
             <Sparkles />
             继续追问
-          </span>
-          <div className={s.followList}>
+          </span>}
+          {followUps && followUps.length > 0 && onFollowUp && <div className={s.followList}>
             {followUps.map((question) => (
               <button
                 key={question}
@@ -822,7 +825,7 @@ export function AssistantCardView({
                 {question}
               </button>
             ))}
-          </div>
+          </div>}
         </div>
       )}
 

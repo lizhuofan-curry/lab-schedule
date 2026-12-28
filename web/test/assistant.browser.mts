@@ -39,10 +39,11 @@ async function ready() {
   throw new Error("隔离应用未就绪。");
 }
 
-async function context(browser: Browser, width: number) {
+async function context(browser: Browser, width: number, memberCheck = false) {
+  // Each synthetic client has one address for both registration and assistant requests.
+  const client = "192.0.2." + ((memberCheck ? 5 : 1) + [1440,390,320,820].indexOf(width));
   const ctx = await browser.newContext({
-    // Separate synthetic client addresses for two independent 15-request journeys.
-    extraHTTPHeaders: { "X-Real-IP": "192.0.2." + (1 + [1440,390,320,820].indexOf(width)) },
+    extraHTTPHeaders: { "X-Real-IP": client, "X-Forwarded-For": client },
     baseURL: origin, viewport: {width, height: width === 390 ? 844 : 900}, serviceWorkers: "block",
   });
   await ctx.route("**/*", route =>
@@ -296,6 +297,68 @@ async function verify(browser: Browser, ctx: BrowserContext, username: string, w
   await ctx.close();
 }
 
+// A separate synthetic member keeps this journey independent of the per-member request budget.
+async function verifyMemberCheck(browser: Browser, width: number) {
+  const mobile = width === 390;
+  const ctx = await context(browser, width, true);
+  await authenticated(ctx, "check" + width, "测试发布人" + width);
+  const page = await ctx.newPage();
+  await page.goto("/assistant");
+  const input = page.getByLabel("提问", {exact:true});
+  await expect(input).toBeEnabled();
+  await page.getByTitle("临时对话（不保存历史）",{exact:true}).click();
+  await expect(page.getByText(/操作草稿暂存/)).toBeVisible();
+  const article = page.locator("article").last();
+  const ask = async (question:string) => {
+    await input.fill(question);
+    await page.getByRole("button",{name:"发送",exact:true}).click();
+    await expect(article).toContainText(question);
+    await expect(page.getByRole("button",{name:"发送",exact:true})).toBeVisible();
+  };
+  const expected = mobile ? "模拟乙" : "模拟甲";
+  const publish = article.getByRole("button",{name:"确认发布"});
+  const title = "姓名核对" + width;
+  const tasks = () => sql`select task_id from task_rounds where title=${title}`;
+  await ask("布置任务给" + (mobile ? "模拟已" : "模拟假"));
+  const prompt = article.getByRole("status").filter({hasText:"你指的是「" + expected + "」吗"});
+  await expect(prompt).toBeInViewport({ratio:1});
+  await expect(publish).toHaveCount(0);
+  const choose = page.getByRole("button",{name:"选"+expected,exact:true});
+  await expect(choose).toBeVisible();
+  await expect(choose).toBeInViewport({ratio:1});
+  await fits(page);
+  if (process.env.UI_ARTIFACT_DIR)
+    await page.screenshot({path:join(process.env.UI_ARTIFACT_DIR,"member-check-"+width+".png")});
+  if (mobile) await ask("是的");
+  else await choose.click();
+  await expect(article).toContainText("1 人 · " + expected);
+  await expect(article).toContainText("请告诉我任务名称");
+  await expect(publish).toHaveCount(0);
+  await expect(choose).toHaveCount(0);
+  await ask("标题改为「" + title + "」，明天截止，要求：补充数据表");
+  await expect(article).toContainText("补充数据表");
+  await expect(publish).toBeVisible();
+  await ask("执行人改为模拟假");
+  await expect(publish).toHaveCount(0);
+  await article.getByRole("button",{name:"不是",exact:true}).click();
+  await expect(article).toContainText("请直接告诉我");
+  await expect(choose).toHaveCount(0);
+  await ask("模拟乙");
+  await expect(article).toContainText("1 人 · 模拟乙");
+  await expect(article).toContainText("补充数据表");
+  await expect(publish).toBeVisible();
+  assert.equal((await tasks()).length, 0);
+  await publish.click();
+  await expect(article.getByRole("status")).toContainText("已发布任务");
+  const saved = await tasks();
+  assert.equal(saved.length, 1);
+  const people = await sql`select p.name from task_participants p join task_rounds r on r.id=p.round_id
+    where r.task_id=${saved[0].task_id}`;
+  assert.deepEqual([...people], [{name:"模拟乙"}]);
+  console.log(width,"member clarification, rejection, correction and separate confirmation OK");
+  await ctx.close();
+}
+
 async function taskChat(ctx: BrowserContext, width: number) {
   const page = await ctx.newPage();
   await page.setViewportSize({width,height:900});
@@ -412,6 +475,7 @@ try {
   await authenticated(tablet, "demo820", "模拟发布人");
   for (const width of [320,820]) await taskChat(tablet,width);
   await tablet.close();
+  for (const width of [1440,390]) await verifyMemberCheck(browser,width);
   const [usage] = await sql`select coalesce(sum(model_calls),0)::int calls from assistant_daily_usage`;
   assert.equal(usage.calls, 0);
   console.log("18/18 inline, model calls 0");

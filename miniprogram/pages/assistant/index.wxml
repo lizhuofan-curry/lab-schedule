@@ -37,7 +37,7 @@
       <view wx:for="{{turns}}" wx:for-item="turn" wx:for-index="pos" wx:key="index" class="turn" id="turn-{{turn.index}}">
         <view class="question"><text user-select>{{turn.q}}</text></view>
         <view class="byline"><image src="/assets/logo.png" mode="aspectFit"/>{{turn.model?'通用问答':'实验室助手'}}</view>
-        <view wx:if="{{turn.lead}}" class="lead">{{turn.lead}}</view>
+        <view wx:if="{{turn.lead && !turn.taskChat}}" class="lead">{{turn.lead}}</view>
         <view wx:if="{{turn.guide}}" class="result">
           <picker range="{{turn.clientNames}}" value="{{turn.guideIndex}}" data-pos="{{pos}}" bindchange="chooseClient">
             <view class="resultHead">AI 接入指南 · {{turn.guide.name==='DSH'?'DeepSeek Harness':turn.guide.name}} ⌄</view>
@@ -78,6 +78,7 @@
           <button wx:if="{{turn.taskChat}}" bindtap="beginTask" disabled="{{busy}}">修改任务</button>
           <button data-index="{{turn.index}}" bindtap="cancelDraft" disabled="{{busy}}">取消</button>
         </view>
+        <view wx:if="{{turn.taskChat && turn.actionPending && turn.lead}}" class="lead">{{turn.lead}}</view>
         <text wx:if="{{turn.text}}" user-select class="answer">{{turn.text}}</text>
         <view wx:if="{{!turn.card && turn.source}}" class="source">{{turn.source}}</view>
         <view class="actions">
