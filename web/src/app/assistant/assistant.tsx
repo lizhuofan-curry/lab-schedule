@@ -128,7 +128,8 @@ export default function Assistant({
     [toolsOpen, setTools] = useState(false),
     [sidebar, setSidebar] = useState(""),
     [showScrollDown, setShowScrollDown] = useState(false),
-    [notice, setNotice] = useState("");
+    [notice, setNotice] = useState(""),
+    [suggestionIndex, setSuggestionIndex] = useState(0);
   const [compose, setCompose] = useState(false);
   const [paused, setPaused] = useState(false);
   const [thread, setThread] = useState("");
@@ -151,6 +152,9 @@ export default function Assistant({
   const taskInfo = draft?.kind === "action_draft" ? draft.taskChat : undefined;
   const pending = draft?.kind === "action_draft" ? draft.draftId : undefined;
   const composing = writesEnabled && (compose || pending && !paused);
+  const composerSuggestions = !composing && !q.trim()
+    ? (turns?.at(-1)?.reply.followUps ?? []).slice(0, 4)
+    : [];
   const controller = useRef<AbortController | null>(null);
   const follow = useRef(true);
   const sideRef = useRef<HTMLDivElement>(null);
@@ -1130,6 +1134,23 @@ export default function Assistant({
               {notice}
             </small>
           )}
+          {composerSuggestions.length > 0 && (
+            <div className={s.composerSuggestions} aria-label="根据上一条回答推荐的问题">
+              <span className={s.suggestionHint}>继续问</span>
+              {composerSuggestions.map((suggestion, index) => (
+                <button
+                  key={suggestion}
+                  type="button"
+                  className={index === Math.min(suggestionIndex, composerSuggestions.length - 1) ? s.suggestionActive : undefined}
+                  aria-current={index === Math.min(suggestionIndex, composerSuggestions.length - 1) ? "true" : undefined}
+                  onClick={() => setQ(suggestion)}
+                >
+                  <span>{suggestion}</span>
+                  {index === Math.min(suggestionIndex, composerSuggestions.length - 1) && <kbd>Tab</kbd>}
+                </button>
+              ))}
+            </div>
+          )}
           <textarea
             ref={input}
             aria-label="提问"
@@ -1148,6 +1169,19 @@ export default function Assistant({
             }
             onChange={(e) => setQ(e.target.value)}
             onKeyDown={(e) => {
+              if (composerSuggestions.length > 0 && e.key === "Tab") {
+                e.preventDefault();
+                setQ(composerSuggestions[Math.min(suggestionIndex, composerSuggestions.length - 1)] ?? composerSuggestions[0]);
+                return;
+              }
+              if (composerSuggestions.length > 0 && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+                e.preventDefault();
+                setSuggestionIndex((current) => {
+                  const delta = e.key === "ArrowDown" ? 1 : -1;
+                  return (current + delta + composerSuggestions.length) % composerSuggestions.length;
+                });
+                return;
+              }
               if (
                 e.key === "Enter" &&
                 !e.shiftKey &&
