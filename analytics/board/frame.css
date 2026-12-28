@@ -16,6 +16,8 @@
   --accent: #ffd84a;
   --accent-ink: #171710;
   --mini: #416e88;
+  --traffic-web: #df690c;
+  --traffic-mini: #0087d7;
   --navy: var(--ink);
   --solid: var(--web);
   --bar: color-mix(in srgb, var(--web) 75%, var(--surface));
@@ -41,6 +43,8 @@
   --accent: #2563eb;
   --accent-ink: #fff;
   --mini: #12806f;
+  --traffic-web: #377bff;
+  --traffic-mini: #009785;
 }
 :root.dark {
   --bg: #18171b;
@@ -57,6 +61,8 @@
   --lift: #080708;
   color-scheme: dark;
   --mini: #86c8fa;
+  --traffic-web: #ffe581;
+  --traffic-mini: #90e3ff;
   --shade: #0002;
 }
 :root[data-theme="night"] {
@@ -75,6 +81,8 @@
   --accent: #3b82f6;
   --accent-ink: #fff;
   --mini: #62ceb0;
+  --traffic-web: #9acfff;
+  --traffic-mini: #6ff5c9;
 }
 body {
   text-rendering: optimizeLegibility;
@@ -405,6 +413,11 @@ article, .card, .quota {
 }
 .cluster select, #customTraffic input, #aiDates input, #applyAI {
   border-color: var(--edge);
+}
+/* Keep the two traffic series distinct without changing text or navigation colors. */
+#trafficView .chartBlock {
+  --web: var(--traffic-web);
+  --mini: var(--traffic-mini);
 }
 .gridLine {
   opacity: 1;

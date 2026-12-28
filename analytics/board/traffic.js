@@ -296,7 +296,7 @@ function trafficView() {
     const total = sums(ranked.map((x) => x[1]));
     const items = ranked.map(
       ([k, n]) =>
-        '<button class="pageRank" data-page-name="' +
+        '<button class="pageRank ' + p + '" data-page-name="' +
         escapeHTML(k) +
         '"><span>' +
         escapeHTML(k) +
