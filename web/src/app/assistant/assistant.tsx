@@ -1,6 +1,7 @@
 "use client";
 import { useState, useRef, useEffect } from "react";
 import {
+  BookOpen,
   ArrowDown,
   ArrowUp,
   Square,
@@ -34,6 +35,8 @@ import {
   Bot,
   EyeOff,
 } from "lucide-react";
+import { knowledgeQuestion } from "@/lib/knowledge";
+import { Knowledge } from "./knowledge";
 import { ThemeSwitcher } from "@/components/theme-switcher";
 import { BciLogo } from "@/components/bci-logo";
 import {
@@ -67,6 +70,7 @@ const tools = [
   [
     "实验室协作",
     [
+      ["实验室知识库", "检索任务要求、成果和附件原文", BookOpen],
       ["实验室成员", "已注册的实验室成员有哪些？", Users],
       ["项目小组", "我所在的项目小组有哪些成员？", UsersRound],
       ["任务协作", "我正在执行哪些任务？", ClipboardList],
@@ -106,11 +110,13 @@ const DEFAULT_USAGE: AssistantUsage = {
 type QueryMode = "local" | "smart" | "model";
 
 export default function Assistant({
+  localKnowledge = false,
   modelEnabled,
   writesEnabled = false,
 }: {
   modelEnabled: boolean;
   writesEnabled?: boolean;
+  localKnowledge?: boolean;
 }) {
   const [chats, setChats] = useState<Chat[]>([]),
     [active, setActive] = useState(0),
@@ -125,6 +131,7 @@ export default function Assistant({
     [detail, setDetail] = useState(false),
     [model, setModel] = useState(false),
     [smart, setSmart] = useState(false),
+    [knowledge, setKnowledge] = useState<string|null>(null),
     [toolsOpen, setTools] = useState(false),
     [sidebar, setSidebar] = useState(""),
     [showScrollDown, setShowScrollDown] = useState(false),
@@ -486,6 +493,12 @@ export default function Assistant({
     const question = value.trim();
     if (!question || controller.current || busy || (external && !modelEnabled))
       return;
+    const lookup = knowledgeQuestion(question);
+    if (lookup !== undefined && !composing && !attachment && !fromTool) {
+      setKnowledge(lookup);
+      setQ("");
+      return;
+    }
     const create = changeRequest(question) === "write" &&
       /(?:布置|创建|发布|下发|分派|安排|新建|指派|派发|发起|分配|发|建).*(?:任务|作业|待办)/.test(question);
     const taskChat = writesEnabled && (taskChoice || attachment || (!fromTool && (create || composing)))
@@ -666,6 +679,7 @@ export default function Assistant({
         }
       }}
     >
+      {knowledge !== null && <Knowledge localAvailable={localKnowledge} initial={knowledge} close={()=>setKnowledge(null)}/>}
       {sidebar === "open" && (
         <button
           className={s.shade}
@@ -743,11 +757,11 @@ export default function Assistant({
                     title={question}
                     className={s.labTool}
                     disabled={busy || loadingChat || loadingHistory}
-                    onClick={() => label === "布置任务" ? beginTask() : askLab(question)}
+                    onClick={() => label === "实验室知识库" ? setKnowledge("") : label === "布置任务" ? beginTask() : askLab(question)}
                   >
                     <Icon />
                     {label}
-                    <MessageSquarePlus aria-hidden="true" />
+                    {label === "实验室知识库" ? <ArrowUpRight aria-hidden="true"/> : <MessageSquarePlus aria-hidden="true" />}
                   </button>
                 ))}
               </section>

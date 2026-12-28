@@ -2043,3 +2043,36 @@
   border: 1px solid var(--line-dark);
   box-shadow: 0 2px color-mix(in srgb, var(--lift) 20%, transparent);
 }
+
+.knowledge {
+  margin: auto;
+  width: min(580px, 94vw);
+  max-height: 85dvh;
+  padding: clamp(16px, 4vw, 26px);
+  color: var(--ink);
+  background: var(--surface, var(--paper));
+  border: 2px solid var(--ink);
+  border-radius: 18px;
+  box-shadow: 0 4px var(--ink);
+  overflow-wrap: anywhere;
+}
+.knowledge::backdrop { background: rgb(20 18 38 / 40%); }
+.knowledge header { display:flex; align-items:center; gap:10px; font-size:18px; font-weight:700; }
+.knowledge header button { margin-left:auto; padding:8px; }
+.knowledge form { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; margin:14px 0; }
+.knowledge input,.knowledge form button {
+  background:var(--paper); color:var(--ink); min-width:0;
+  border:1px solid var(--ink-soft); padding:10px; border-radius:10px;
+}
+.knowledge form button { background:var(--surface-soft); font-weight:700; }
+.knowledge small,.knowledge p { display:block; color:var(--ink-soft); margin:6px 0; font-size:13px; }
+.knowledge section,.knowledge [role=status]:not(:empty) { margin-top:14px; }
+.knowledge section { border-top:1px solid var(--line); padding-top:12px; }
+.knowledge a { font-weight:700; text-decoration:underline; }
+.knowledge blockquote { background:var(--surface-soft); border-radius:10px; padding:12px; margin:0; white-space:pre-wrap; }
+.libraryTools { display:flex; gap:10px; margin-top:12px; }
+.libraryTools :is(button,label), .knowledge select {
+  color:var(--ink); background:var(--surface-soft); border:1px solid var(--line);
+  padding:8px 12px; border-radius:10px; cursor:pointer;
+}
+.knowledge select { width:100%; margin:6px 0; }

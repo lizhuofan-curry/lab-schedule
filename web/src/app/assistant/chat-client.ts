@@ -455,3 +455,13 @@ export async function streamAnswer(
     await reader.cancel().catch(() => {});
   }
 }
+
+export async function uploadAssistantFile(file: File): Promise<{id:string; name:string}> {
+  if (!file.size || file.size > 10 * 1024 * 1024) throw new Error("文件须非空且不超过 10 MB。");
+  const form = new FormData();
+  form.append("file", file);
+  const response = await fetch("/api/task-files", {method:"POST",body:form,redirect:"error",signal:AbortSignal.timeout(60000)});
+  const result = await response.json();
+  if (!response.ok || !result.data?.id) throw new Error(result.message ?? "文件上传失败，请重试。");
+  return result.data;
+}

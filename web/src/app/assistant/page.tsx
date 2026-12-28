@@ -1,3 +1,4 @@
+import { localConfig } from "@/lib/knowledge-local";
 import { redirect } from "next/navigation";
 import { getCurrentMember } from "@/lib/server-auth";
 import { modelConfig } from "@/lib/assistant-model";
@@ -9,6 +10,7 @@ export default async function Page() {
   return (
     <Assistant
       key={member.studentId}
+      localKnowledge={!!localConfig(process.env)}
       modelEnabled={Boolean(modelConfig(process.env))}
       writesEnabled={process.env.ASSISTANT_WRITES_ENABLED === "1"}
     />

@@ -1,3 +1,4 @@
+import { knowledgeQuestion } from "@/lib/knowledge";
 import { AsyncLocalStorage } from "node:async_hooks";
 import { assistantHandler } from "@/lib/assistant-model-http";
 import { maySelectReadTool } from "@/lib/assistant-model-tools";
@@ -187,6 +188,8 @@ export async function POST(req: Request) {
   if (input.taskForm && input.question !== "准备发布任务")
     return fail(400, "请通过任务表单重新生成草稿。");
   if (input.taskChat && input.taskForm) return fail(400, "请一次只创建一份任务草稿。");
+  if (!input.taskChat && knowledgeQuestion(input.question) !== undefined)
+    return fail(400, "请打开实验室工具中的知识库检索，问题未发送给模型。");
   const useLocal = siteOperation(input.question) || Boolean(input.taskForm || input.taskChat);
   const data = useLocal
     ? { ...input, model: false, smart: false, history: [] }
