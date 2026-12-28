@@ -101,7 +101,7 @@ function sheetContext(values:Map<string,string>, merges:string[]) {
   };
 }
 
-export async function attachmentPassages(name: string, bytes: Buffer, pdfText: (data:Buffer,pages?:8|32,recognized?:Set<number>)=>Promise<string>, terms?:string[], samples?:Passage[]) {
+export async function attachmentPassages(name: string, bytes: Buffer, pdfText: (data:Buffer,pages?:8|32,recognized?:Set<number>)=>Promise<string>, terms?:string[], samples?:Passage[], target?:string) {
   const passages: Passage[] = [];
 
   // Keep a bounded shortlist across the document rather than the first lines.
@@ -144,6 +144,10 @@ export async function attachmentPassages(name: string, bytes: Buffer, pdfText: (
     passages.push({location, text:line.length > 180 ? line.slice(0,180)+"…" : line,...(table && {table})});
   };
   const push=(location:string,text:string,table?:Passage["table"])=>{
+    if(target){
+      if(location===target && text.trim()) passages.push({location,text});
+      return;
+    }
     if(!samples || table || text.length<=280) return collect(location,text,table);
     for(const part of knowledgeChunks(location,text)) collect(part.location,part.text);
   };

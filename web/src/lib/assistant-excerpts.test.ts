@@ -97,3 +97,13 @@ test("双层表头与跨行分类绑定实际值，超大合并区域拒绝展�
   assert.equal(samples[0].location,"sheet1.xml · D4");
   await assert.rejects(attachmentPassages("资料.xlsx",await book("A3:XFD900000"),pdf,["支出"],[]),/oversized merge/);
 });
+
+test("定位可越过前十二条并完整读取长段和第二张表",async()=>{
+  const long="段".repeat(600)+"终点";
+  const paragraphs=Array.from({length:25},(_,i)=>"<p><t>"+(i===24?long:i)+"</t></p>");
+  const word=await archive({"word/document.xml":"<doc>"+paragraphs.join("")+"</doc>"});
+  assert.equal((await attachmentPassages("a.docx",word,pdf,undefined,[],"段落 25"))[0].text,long);
+  const sheet="<s>"+Array.from({length:28},(_,i)=>'<c r="A'+(i+1)+'"><v>'+i+'</v></c>').join("")+"</s>";
+  const excel=await archive({"xl/worksheets/sheet1.xml":sheet,"xl/worksheets/sheet2.xml":sheet});
+  assert.equal((await attachmentPassages("a.xlsx",excel,pdf,undefined,[],"sheet2.xml · A28"))[0].text,"27");
+});
