@@ -129,7 +129,7 @@ export default function Assistant({
     [sidebar, setSidebar] = useState(""),
     [showScrollDown, setShowScrollDown] = useState(false),
     [notice, setNotice] = useState(""),
-    [suggestionIndex, setSuggestionIndex] = useState(0);
+    [selection, setSelection] = useState<{ turn: Turn; index: number }>();
   const [compose, setCompose] = useState(false);
   const [paused, setPaused] = useState(false);
   const [thread, setThread] = useState("");
@@ -152,9 +152,26 @@ export default function Assistant({
   const taskInfo = draft?.kind === "action_draft" ? draft.taskChat : undefined;
   const pending = draft?.kind === "action_draft" ? draft.draftId : undefined;
   const composing = writesEnabled && (compose || pending && !paused);
-  const composerSuggestions = !composing && !q.trim()
-    ? (turns?.at(-1)?.reply.followUps ?? []).slice(0, 4)
+  const latest = turns?.at(-1);
+  const card = latest?.reply.card;
+  const taskCard = card?.kind === "action_draft" && card.taskChat ? card : undefined;
+  // Never reuse a task reply outside the draft it belongs to.
+  const canSuggest = latest?.status === "ok" && !busy && !uploading && !loadingChat && !q &&
+    (taskCard
+      ? composing && taskCard.draftId === pending && !taskCard.taskChat?.replaced
+      : !composing && card?.kind !== "action_draft");
+  const composerSuggestions = canSuggest
+    ? [...new Set(latest.reply.followUps?.length ? latest.reply.followUps :
+        taskCard && !taskCard.taskChat?.incomplete ? ["预览README", "添加附件"] : [])].slice(0, 4)
     : [];
+  const suggestionIndex = selection && selection.turn === latest && selection.index < composerSuggestions.length
+    ? selection.index : 0;
+
+  function fillSuggestion(value: string) {
+    setQ(value);
+    setSelection(undefined);
+    input.current?.focus({ preventScroll: true });
+  }
   const controller = useRef<AbortController | null>(null);
   const follow = useRef(true);
   const sideRef = useRef<HTMLDivElement>(null);
@@ -1126,8 +1143,8 @@ export default function Assistant({
               <button type="button" aria-label="退出任务编辑" disabled={busy}
                 onClick={() => { setCompose(false); setPaused(true); }}><X /></button>
             </div>
-            <span>{pending ? "试试“再加个任务”“删掉第二项”或“README 补充交付格式”。"
-              : "把任务交给谁？需要完成什么？可以一起告诉我开始和截止时间。"}</span>
+            {!composerSuggestions.length && <span>{pending ? "试试“再加个任务”“删掉第二项”或“README 补充交付格式”。"
+              : "把任务交给谁？需要完成什么？可以一起告诉我开始和截止时间。"}</span>}
           </div>}
           {notice && (
             <small className={s.composeNotice} role="alert">
@@ -1135,18 +1152,19 @@ export default function Assistant({
             </small>
           )}
           {composerSuggestions.length > 0 && (
-            <div className={s.composerSuggestions} aria-label="根据上一条回答推荐的问题">
-              <span className={s.suggestionHint}>继续问</span>
+            <div className={s.composerSuggestions} role="group" aria-label={taskCard ? "任务草稿建议" : "根据上一条回答推荐的问题"}>
+              <span className={s.suggestionHint}>{taskCard ? "继续编辑" : "继续问"}</span>
               {composerSuggestions.map((suggestion, index) => (
                 <button
                   key={suggestion}
                   type="button"
-                  className={index === Math.min(suggestionIndex, composerSuggestions.length - 1) ? s.suggestionActive : undefined}
-                  aria-current={index === Math.min(suggestionIndex, composerSuggestions.length - 1) ? "true" : undefined}
-                  onClick={() => setQ(suggestion)}
+                  className={index === suggestionIndex ? s.suggestionActive : undefined}
+                  aria-current={index === suggestionIndex ? "true" : undefined}
+                  aria-label={"填入建议：" + suggestion}
+                  onClick={() => fillSuggestion(suggestion)}
                 >
                   <span>{suggestion}</span>
-                  {index === Math.min(suggestionIndex, composerSuggestions.length - 1) && <kbd>Tab</kbd>}
+                  {index === suggestionIndex && <kbd>Tab</kbd>}
                 </button>
               ))}
             </div>
@@ -1167,20 +1185,22 @@ export default function Assistant({
                     ? "临时对话不会保存历史，问问今天的课表或任务…"
                     : "问问今天的课表、明天的上课地点、任务或共同空闲…"
             }
-            onChange={(e) => setQ(e.target.value)}
+            onChange={(e) => { setSelection(undefined); setQ(e.target.value); }}
             onKeyDown={(e) => {
-              if (composerSuggestions.length > 0 && e.key === "Tab") {
-                e.preventDefault();
-                setQ(composerSuggestions[Math.min(suggestionIndex, composerSuggestions.length - 1)] ?? composerSuggestions[0]);
-                return;
-              }
-              if (composerSuggestions.length > 0 && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
-                e.preventDefault();
-                setSuggestionIndex((current) => {
+              if (latest && composerSuggestions.length && !e.nativeEvent.isComposing &&
+                  !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+                if (e.key === "Tab") {
+                  e.preventDefault();
+                  fillSuggestion(composerSuggestions[suggestionIndex]);
+                  return;
+                }
+                if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                  e.preventDefault();
+                  const count = composerSuggestions.length;
                   const delta = e.key === "ArrowDown" ? 1 : -1;
-                  return (current + delta + composerSuggestions.length) % composerSuggestions.length;
-                });
-                return;
+                  setSelection({ turn: latest, index: (suggestionIndex + delta + count) % count });
+                  return;
+                }
               }
               if (
                 e.key === "Enter" &&
