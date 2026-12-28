@@ -1592,16 +1592,15 @@ article {
   background: var(--soft);
 }
 .pageRank .track i {
-  background: var(--bar);
+  background: var(--traffic-web);
   display: block;
   height: 100%;
 }
 .pageRank span:first-child {
   overflow-wrap: anywhere;
 }
-#trafficView .pair article:last-child .track i {
-  background: var(--mini);
-  opacity: 0.72;
+.pageRank.mini .track i {
+  background: var(--traffic-mini);
 }
 .tableWrap {
   max-width: 100%;

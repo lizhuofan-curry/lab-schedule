@@ -463,6 +463,25 @@ const host = "example.test";
       for (const theme of themes) {
         assert.deepEqual(await applyTheme("overview", theme), appearances.get(theme), theme + " differs across views");
         assert.deepEqual(await metrics(), beforeTheme);
+        const traffic = await p.evaluate(() => {
+          const chart = document.querySelector("#trafficView .chartBlock");
+          return ["web", "mini"].map(source => ({
+            line: getComputedStyle(chart.querySelector('.seriesLine[stroke="var(--' + source + ')"]')).stroke,
+            legend: getComputedStyle(chart.querySelector(".legendItem." + source), "::before").backgroundColor,
+            bar: getComputedStyle(document.querySelector(".pageRank." + source + " .track i")).backgroundColor,
+          }));
+        });
+        assert.notEqual(traffic[0].line, traffic[1].line);
+        for (const series of traffic) {
+          assert.equal(series.line, series.legend);
+          assert.equal(series.line, series.bar);
+        }
+        if (process.env.BOARD_TEST_SHOTS && [1440,390].includes(width)) {
+          await p.locator("#trafficView .chartBlock").evaluate(el => el.scrollIntoView({block:"start"}));
+          await p.evaluate(() => window.scrollBy(0, -70));
+          await p.screenshot({animations:"disabled",path:require("node:path").join(process.env.BOARD_TEST_SHOTS, "traffic-" + theme + "-" + width + ".png")});
+          await p.evaluate(() => window.scrollTo(0, 0));
+        }
       }
       for (const key of ["canvas", "surface", "outline", "action"]) {
         assert.equal(new Set([...appearances.values()].map(colors => colors[key])).size, themes.length,
