@@ -294,6 +294,10 @@ async function verify(browser: Browser, ctx: BrowserContext, username: string, w
   const count = sent.length;
   await ask("知识库：补充表格");
   const library = page.getByRole("dialog",{name:"实验室知识库"});
+  await expect(library.getByRole("status")).toContainText("匹配 1 条原文");
+  await expect(library.locator("blockquote").first()).toContainText("补充表格");
+  await expect(library.getByRole("link").first()).toHaveAttribute("href","/tasks/"+published[0].task_id);
+  await expect(library.getByLabel("上传文档")).toBeEnabled();
   await library.getByLabel("上传文档").setInputFiles({
     name:"个人笔记.md",mimeType:"text/markdown",buffer:Buffer.from("# 指标\n正确率为 92%")
   });
@@ -571,6 +575,11 @@ try {
     NODE_ENV:"production", HOSTNAME:host, PORT:String(address.port), NEXT_TELEMETRY_DISABLED:"1",
     DATABASE_URL:"postgresql://schedule:" + encodeURIComponent(password) + "@" + host + ":" + port + "/" + database,
     BETTER_AUTH_URL:origin, BETTER_AUTH_SECRET:randomUUID()+randomUUID(), ASSISTANT_WRITES_ENABLED:"1",
+    ...(process.env.ASSISTANT_TEST_LOCAL_KB === "1" ? {
+      KNOWLEDGE_OLLAMA_PORT:process.env.KNOWLEDGE_OLLAMA_PORT,
+      KNOWLEDGE_EMBED_MODEL:process.env.KNOWLEDGE_EMBED_MODEL,
+      KNOWLEDGE_CHAT_MODEL:process.env.KNOWLEDGE_CHAT_MODEL,
+    } : {}),
     ASSISTANT_MODEL:"test", ASSISTANT_ENDPOINT:"https://model.invalid/test", ASSISTANT_API_KEY:randomUUID(),
   }});
   await ready();
