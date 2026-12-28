@@ -101,7 +101,14 @@ button:disabled { cursor: not-allowed; }
 #signin .brandMark { width: 56px; height: 56px; border-radius: 16px; }
 #board { min-height: 100dvh; }
 #board.railVisible { padding-left: var(--panel-width); }
-#stage { min-height: 100dvh; background-position-y: var(--topbar-height); background-repeat: no-repeat; }
+#stage {
+  min-height: 100dvh;
+  background-position-y: var(--topbar-height);
+  background-repeat: no-repeat;
+  background-image: radial-gradient(circle at 1px 1px, color-mix(in srgb, var(--ink) 9%, transparent) 1px, transparent 1.5px);
+  background-size: 28px 28px;
+  background-blend-mode: soft-light;
+}
 #workspace {
   width: min(1232px, 100%);
   margin: auto;
