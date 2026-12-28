@@ -161,7 +161,7 @@ export default function Assistant({
       ? composing && taskCard.draftId === pending && !taskCard.taskChat?.replaced
       : !composing && card?.kind !== "action_draft");
   const composerSuggestions = canSuggest
-    ? [...new Set(latest.reply.followUps?.length ? latest.reply.followUps :
+    ? [...new Set(latest.reply.followUps?.length ? latest.reply.followUps.filter(item => item !== "填写任务信息") :
         taskCard && !taskCard.taskChat?.incomplete ? ["预览README", "添加附件"] : [])].slice(0, 4)
     : [];
   const suggestionIndex = selection && selection.turn === latest && selection.index < composerSuggestions.length
@@ -1151,67 +1151,70 @@ export default function Assistant({
               {notice}
             </small>
           )}
-          {composerSuggestions.length > 0 && (
-            <div className={s.composerSuggestions} role="group" aria-label={taskCard ? "任务草稿建议" : "根据上一条回答推荐的问题"}>
-              <span className={s.suggestionHint}>{taskCard ? "继续编辑" : "继续问"}</span>
-              {composerSuggestions.map((suggestion, index) => (
-                <button
-                  key={suggestion}
-                  type="button"
-                  className={index === suggestionIndex ? s.suggestionActive : undefined}
-                  aria-current={index === suggestionIndex ? "true" : undefined}
-                  aria-label={"填入建议：" + suggestion}
-                  onClick={() => fillSuggestion(suggestion)}
-                >
-                  <span>{suggestion}</span>
-                  {index === suggestionIndex && <kbd>Tab</kbd>}
+          <div className={s.inputArea}>
+            <textarea
+              ref={input}
+              aria-label="提问"
+              rows={2}
+              value={q}
+              maxLength={2000}
+              aria-describedby={composerSuggestions.length ? "inline-followup" : undefined}
+              placeholder={composerSuggestions.length ? "" :
+                composing ? pending ? "补充任务信息，或输入 Markdown：正文…" : "给算法组布置任务，下周五前提交评测报告…"
+                : model
+                  ? "向外部模型提问，请勿输入隐私信息"
+                  : smart
+                    ? "仅发送本次问题给模型选工具，数据保留在本站…"
+                    : ephemeral
+                      ? "临时对话不会保存历史，问问今天的课表或任务…"
+                      : "问问今天的课表、明天的上课地点、任务或共同空闲…"
+              }
+              onChange={(e) => { setSelection(undefined); setQ(e.target.value); }}
+              onKeyDown={(e) => {
+                if (latest && composerSuggestions.length && !e.nativeEvent.isComposing &&
+                    !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
+                  if (e.key === "Tab") {
+                    e.preventDefault();
+                    fillSuggestion(composerSuggestions[suggestionIndex]);
+                    return;
+                  }
+                  if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                    e.preventDefault();
+                    const count = composerSuggestions.length;
+                    const delta = e.key === "ArrowDown" ? 1 : -1;
+                    setSelection({ turn: latest, index: (suggestionIndex + delta + count) % count });
+                    return;
+                  }
+                }
+                if (
+                  e.key === "Enter" &&
+                  !e.shiftKey &&
+                  !e.nativeEvent.isComposing
+                ) {
+                  e.preventDefault();
+                  void send(q);
+                }
+              }}
+            />
+            {latest && composerSuggestions.length > 0 && (
+              <div className={s.inlineSuggestion} role="group"
+                aria-label={taskCard ? "任务草稿建议" : "根据上一条回答推荐的问题"}>
+                <button type="button" className={s.acceptSuggestion}
+                  aria-label={"填入建议：" + composerSuggestions[suggestionIndex]}
+                  onClick={() => fillSuggestion(composerSuggestions[suggestionIndex])}>
+                  <span id="inline-followup" aria-live="polite">{composerSuggestions[suggestionIndex]}</span>
+                  <kbd aria-hidden="true">Tab</kbd>
                 </button>
-              ))}
-            </div>
-          )}
-          <textarea
-            ref={input}
-            aria-label="提问"
-            rows={2}
-            value={q}
-            maxLength={2000}
-            placeholder={
-              composing ? pending ? "补充任务信息，或输入 Markdown：正文…" : "给算法组布置任务，下周五前提交评测报告…"
-              : model
-                ? "向外部模型提问，请勿输入隐私信息"
-                : smart
-                  ? "仅发送本次问题给模型选工具，数据保留在本站…"
-                  : ephemeral
-                    ? "临时对话不会保存历史，问问今天的课表或任务…"
-                    : "问问今天的课表、明天的上课地点、任务或共同空闲…"
-            }
-            onChange={(e) => { setSelection(undefined); setQ(e.target.value); }}
-            onKeyDown={(e) => {
-              if (latest && composerSuggestions.length && !e.nativeEvent.isComposing &&
-                  !e.shiftKey && !e.ctrlKey && !e.altKey && !e.metaKey) {
-                if (e.key === "Tab") {
-                  e.preventDefault();
-                  fillSuggestion(composerSuggestions[suggestionIndex]);
-                  return;
-                }
-                if (e.key === "ArrowDown" || e.key === "ArrowUp") {
-                  e.preventDefault();
-                  const count = composerSuggestions.length;
-                  const delta = e.key === "ArrowDown" ? 1 : -1;
-                  setSelection({ turn: latest, index: (suggestionIndex + delta + count) % count });
-                  return;
-                }
-              }
-              if (
-                e.key === "Enter" &&
-                !e.shiftKey &&
-                !e.nativeEvent.isComposing
-              ) {
-                e.preventDefault();
-                void send(q);
-              }
-            }}
-          />
+                {composerSuggestions.length > 1 && (
+                  <button type="button" className={s.nextSuggestion}
+                    aria-label="下一条建议"
+                    onClick={() => setSelection({ turn: latest, index: (suggestionIndex + 1) % composerSuggestions.length })}>
+                    {suggestionIndex + 1}/{composerSuggestions.length} <span aria-hidden="true">›</span>
+                  </button>
+                )}
+              </div>
+            )}
+          </div>
           <div className={s.actions}>
             {model && !composing && (
               <>

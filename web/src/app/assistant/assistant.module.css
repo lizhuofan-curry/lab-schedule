@@ -1548,44 +1548,54 @@
   font-size: 12px;
   margin: 0 4px 6px;
 }
-.composerSuggestions {
+.inputArea {
+  position: relative;
+}
+.inlineSuggestion {
+  position: absolute;
+  inset: 0 5px auto;
   display: flex;
   align-items: center;
   gap: 6px;
-  flex-wrap: wrap;
-  margin: 0 3px 7px;
+  max-width: 28rem;
+  pointer-events: none;
+}
+.inlineSuggestion button {
+  pointer-events: auto;
+  min-width: 0;
   color: var(--ink-soft);
-  font-size: 12px;
+  min-height: 32px;
 }
-.suggestionHint {
-  margin-right: 2px;
-  color: var(--accent-text, var(--ink-soft));
-  font-weight: 650;
-}
-.composerSuggestions button {
-  min-height: 28px;
-  padding: 4px 9px;
-  border: 1px solid var(--line);
-  border-radius: 999px;
-  background: var(--surface-soft);
-  color: var(--ink);
-  font-size: 12px;
-  max-width: 100%;
-  overflow-wrap: anywhere;
+.acceptSuggestion {
+  padding: 0;
+  font-size: 15.5px;
   text-align: left;
 }
-.composerSuggestions button:hover,
-.composerSuggestions .suggestionActive {
-  border-color: var(--accent-border, var(--accent));
-  background: var(--accent-soft, var(--surface-soft));
+.acceptSuggestion span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
-.composerSuggestions kbd {
-  margin-left: 4px;
-  padding: 1px 4px;
+.acceptSuggestion kbd {
+  flex: none;
+  font: 600 11px/1.6 system-ui;
+  padding: 0 5px;
+  background: var(--accent-soft, var(--surface-soft));
   border: 1px solid var(--line-dark);
-  border-radius: 4px;
-  color: var(--ink-soft);
-  font-size: 10px;
+  border-radius: 6px;
+}
+.inlineSuggestion .nextSuggestion {
+  flex: none;
+  font-size: 12px;
+  gap: 4px;
+  padding: 0 6px;
+}
+.nextSuggestion span {
+  font-size: 18px;
+}
+@media (pointer: coarse) {
+  .acceptSuggestion kbd { display: none; }
+  .inlineSuggestion button { min-height: 40px; }
 }
 .compose textarea {
   display: block;
@@ -1920,4 +1930,62 @@
 .draftRow dd :global(.task-markdown) h2 { font-size: 1em; margin: .5em 0; }
 @media(max-width: 760px) {
   .draftRow { grid-column: 1 / -1; }
+}
+
+
+/* 暖色纸面只在助手内使用，保留警告、错误和停止操作的语义色。 */
+:global(html[data-theme="warm"]) .shell {
+  --paper: #fffaf1;
+  --panel: #fffdf8;
+  --ink: #291f36;
+  --ink-soft: #655c70;
+  --line: #dfd9d3;
+  --line-dark: #a198a6;
+  --surface-soft: #f5f0e9;
+  --accent-soft: #fff3bd;
+  --accent-text: #694719;
+  --outline: #2a2036;
+}
+:global(html[data-theme="warm"]) .main {
+  background-image: radial-gradient(circle, #39294819 1px, transparent 1.3px);
+  background-size: 24px 24px;
+}
+:global(html[data-theme="warm"]) .compose {
+  background: #fff;
+  border: 2px solid var(--outline);
+  box-shadow: 0 4px var(--outline);
+  border-radius: 22px;
+}
+:global(html[data-theme="warm"]) .compose:focus-within {
+  box-shadow: 0 4px var(--outline), 0 0 0 5px #ffefaa;
+}
+:global(html[data-theme="warm"]) .actions .send:not(.stop) {
+  background: #c4eb79;
+  border: 1.5px solid var(--outline);
+  color: var(--outline);
+  box-shadow: 0 2px var(--outline);
+}
+:global(html[data-theme="warm"]) .actions .send:disabled {
+  background: #eee8df;
+  opacity: .65;
+  box-shadow: none;
+}
+:global(html[data-theme="warm"]) .actions .modePill {
+  background: var(--panel);
+  border: 1px solid #95899b;
+}
+:global(html[data-theme="warm"]) .acceptSuggestion kbd {
+  background: #c4eb79;
+  color: var(--ink);
+  border-color: var(--outline);
+  box-shadow: 0 1px var(--outline);
+}
+:global(html[data-theme="warm"]) .bubble {
+  background: #fff3bd;
+  border: 1.5px solid var(--outline);
+  box-shadow: 0 2px var(--outline);
+}
+:global(html[data-theme="warm"]) .response .card {
+  border: 1px solid #a59bac;
+  box-shadow: 0 2px #39294821;
 }
