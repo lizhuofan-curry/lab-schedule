@@ -1548,6 +1548,43 @@
   font-size: 12px;
   margin: 0 4px 6px;
 }
+.composerSuggestions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  margin: 0 3px 7px;
+  color: var(--ink-soft);
+  font-size: 12px;
+}
+.suggestionHint {
+  margin-right: 2px;
+  color: var(--accent-text, var(--ink-soft));
+  font-weight: 650;
+}
+.composerSuggestions button {
+  min-height: 28px;
+  padding: 4px 9px;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--surface-soft);
+  color: var(--ink);
+  font-size: 12px;
+  white-space: nowrap;
+}
+.composerSuggestions button:hover,
+.composerSuggestions .suggestionActive {
+  border-color: var(--accent-border, var(--accent));
+  background: var(--accent-soft, var(--surface-soft));
+}
+.composerSuggestions kbd {
+  margin-left: 4px;
+  padding: 1px 4px;
+  border: 1px solid var(--line-dark);
+  border-radius: 4px;
+  color: var(--ink-soft);
+  font-size: 10px;
+}
 .compose textarea {
   display: block;
   width: 100%;
