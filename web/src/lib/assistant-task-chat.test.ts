@@ -175,3 +175,77 @@ test("先写任务再补人名，否认后能改名或再核对，不把姓名�
   assert.equal(disabled.payload.chat?.incomplete, true);
   assert.deepEqual(advanceTask("给小陈", roster, first.payload).payload.directIds, [4]);
 });
+
+const teamDirectory = {...roster, groups:[
+  ...directory.groups, {id:3,name:"模型组",members:[self,roster.members[4]]},
+]};
+test("通过错名找组，核对姓名后仍选择整个小组，保留原任务和附件",()=>{
+  const old = ask("",ask("给小陈布置任务「汇报」，不设截止时间，要求：提交图表").payload,"file").payload;
+  for (const q of ["选择林嘉棚所在的小组","我的意思是执行人位林嘉棚所在的小组","我是说，执行人是林嘉棚所属项目组"]) {
+    const pending = advanceTask(q,teamDirectory,old);
+    assert.match(pending.lead!,/林嘉鹏.*所在的小组/);
+    assert.equal(pending.payload.chat?.incomplete,true);
+    assert.deepEqual(pending.payload.directIds,[]);
+    const next = advanceTask("是的",teamDirectory,pending.payload).payload;
+    assert.deepEqual(next.groupIds,[3]);
+    assert.deepEqual(next.directIds,[]);
+    assert.deepEqual(next.targetSnapshot?.map(m=>m.id),[1,5]);
+    assert.equal(next.description,old.description);
+    assert.equal(next.title,old.title);
+    assert.deepEqual(next.attachments,old.attachments);
+  }
+});
+test("选组不写入任务标题或要求，旧草稿纠正后继续补标题",()=>{
+  const q="选择林嘉棚所在的小组";
+  const first=advanceTask(q,teamDirectory);
+  assert.equal(first.payload.title,"");
+  assert.equal(first.payload.description,"");
+  const legacy=ask("不设截止时间").payload;
+  legacy.title=legacy.chat!.requirements=q;
+  const repaired=advanceTask("我的意思是执行人位林嘉棚所在的小组",teamDirectory,legacy);
+  const next=advanceTask("选林嘉鹏",teamDirectory,repaired.payload);
+  assert.equal(next.payload.description,"");
+  assert.match(next.text,/任务名称/);
+  assert.deepEqual(next.payload.groupIds,[3]);
+  assert.equal(ask("README："+q,legacy).payload.description,q);
+});
+test("成员重名、多组与无组都不能猜测执行人",()=>{
+  const multi={...teamDirectory,groups:[...teamDirectory.groups,{id:4,name:"实验组",members:[roster.members[4]]}]};
+  const choices=advanceTask("给林嘉鹏所在的小组布置任务「汇报」，不设截止时间",multi);
+  assert.match(choices.text,/模型组.*实验组/);
+  assert.equal(choices.payload.chat?.incomplete,true);
+  assert.deepEqual(choices.payload.directIds,[]);
+  assert.deepEqual(advanceTask(choices.followUps![1],multi,choices.payload).payload.groupIds,[4]);
+  assert.deepEqual(advanceTask("选实验组",multi,choices.payload).payload.groupIds,[4]);
+  const same=ask("选择小林所在的小组");
+  assert.deepEqual(ask("选小林#2",same.payload).payload.groupIds,[2]);
+  assert.match(ask("选小林#3",same.payload).text,/没有可指派的小组/);
+  assert.deepEqual(ask("给我所在的组布置任务「汇报」").payload.groupIds,[1]);
+});
+
+test("按当前任务理解人称和相对截止日期，保留正文与时刻",()=>{
+  const first=ask("给小陈布置任务「汇报」，明天18:30截止").payload;
+  const group=ask("还是给他所在的组吧，其他不变",first).payload;
+  assert.deepEqual(group.groupIds,[1]);
+  const shifted=ask("再推迟两天，其他不变",group).payload;
+  assert.equal(shifted.deadlineDate,"2026-12-31");
+  assert.equal(shifted.deadlineTime,"18:30");
+  assert.equal(shifted.description,first.description);
+  assert.deepEqual(ask("只给他本人",shifted).payload.directIds,[4]);
+  assert.equal(ask("README：再推迟两天",shifted).payload.description,"再推迟两天");
+  assert.throws(()=>ask("给他所在的组",ask("给视觉组布置任务「测试」").payload),/哪位成员/);
+});
+test("候选组按展示时的顺序选择，成员退出后拒绝沿用",()=>{
+  const multi={...teamDirectory,groups:[...teamDirectory.groups,{id:4,name:"实验组",members:[roster.members[4]]}]};
+  const first=advanceTask("给林嘉棚布置任务「汇报」，不设截止时间",multi);
+  const pending=advanceTask("对，就是他所在的组",multi,first.payload);
+  const reversed={...multi,groups:[...multi.groups].reverse()};
+  for(const q of ["第二个","就选第二个，其他不变","就第二个"]) {
+    const chosen=advanceTask(q,reversed,pending.payload).payload;
+    assert.deepEqual(chosen.groupIds,[4]);
+    assert.equal(chosen.title,"汇报");
+    assert.deepEqual(advanceTask("只给他本人",multi,chosen).payload.directIds,[5]);
+    assert.equal(chosen.chat?.incomplete,false);
+  }
+  assert.throws(()=>advanceTask("第二个",teamDirectory,pending.payload),/已变化/);
+});

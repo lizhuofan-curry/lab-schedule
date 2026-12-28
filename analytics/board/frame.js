@@ -70,7 +70,7 @@ $("home").onclick = () => {
   visit("all");
 };
 
-const themeColors = {warm: "#f5f3ec", ink: "#0b0c0a", night: "#09090b", white: "#fafafa"};
+const themeColors = {warm: "#fffaf1", ink: "#18171b", night: "#0d1629", white: "#f6f8fc"};
 const themeButtons = [...document.querySelectorAll("[data-theme-choice]")];
 function setTheme(value) {
   const theme = Object.hasOwn(themeColors, value) ? value : "warm";

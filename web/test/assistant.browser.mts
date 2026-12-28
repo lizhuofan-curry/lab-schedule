@@ -329,7 +329,12 @@ async function verifyMemberCheck(browser: Browser, width: number) {
     await expect(input).toHaveValue("");
     await fits(page);
   };
-  await checkInline(inline);
+  for (const appearance of [...themes.slice(1), themes[0]]) {
+    await theme(page, appearance);
+    await checkInline(inline);
+    if (process.env.UI_ARTIFACT_DIR)
+      await page.screenshot({animations:"disabled",path:join(process.env.UI_ARTIFACT_DIR,appearance[1]+"-"+width+".png")});
+  }
   if (process.env.UI_ARTIFACT_DIR)
     await page.screenshot({path:join(process.env.UI_ARTIFACT_DIR,"inline-"+width+".png")});
   const first = await inline.locator("span").first().innerText();
@@ -406,6 +411,15 @@ async function verifyMemberCheck(browser: Browser, width: number) {
   else await choose.click();
   await expect(article).toContainText("1 人 · " + expected);
   await expect(publish).toBeVisible();
+  await ask(mobile ? "选择模拟假所在的小组" : "我的意思是执行人位模拟假所在的小组");
+  await expect(article).toContainText("核对后将查找这位成员所在的小组");
+  await expect(publish).toHaveCount(0);
+  await ask("是的");
+  await expect(article).toContainText("模拟小组");
+  await expect(article).toContainText("2 人");
+  await expect(article).toContainText("补充数据表");
+  await expect(publish).toBeVisible();
+  assert.equal((await tasks()).length, 0);
   await ask("执行人改为模拟假");
   await expect(publish).toHaveCount(0);
   await article.getByRole("button",{name:"不是",exact:true}).click();
