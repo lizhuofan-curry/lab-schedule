@@ -819,6 +819,22 @@ test("通用问答、智能选工具和小程序都能准备任务，站内交�
     assert.deepEqual(calls,["/api/show","/api/show","/api/embed","/api/generate"]);
     assert.equal(answer.hits[answer.answer.source-1].location,"第 2 行");
     assert.equal(answer.answer.quote,"仅限核对原文");
+    const a=await uploadTaskFile(new File(["材料费为 18 元"],"方案一.md"),actor);
+    const b=await uploadTaskFile(new File(["材料费为 23 元"],"方案二.md"),actor);
+    const multi=(user:Member,files:string[],extra={})=>personal.POST(request(user,"/api/assistant/knowledge",
+      JSON.stringify({files,question:"对比材料费",...extra})));
+    const pair=[b.id,a.id];
+    assert.equal((await multi(outsider,pair)).status,404);
+    assert.equal((await multi(runner,[a.id,a.id])).status,400);
+    assert.equal((await multi(runner,pair,{task:1})).status,400);
+    assert.equal((await multi(runner,[a.id,file.id,b.id,a.id,b.id])).status,422);
+    const compared=await (await multi(runner,pair)).json();
+    assert.deepEqual(compared.hits.map((v:{file:string})=>v.file),pair);
+    assert.match(compared.comparison.notes[0],/相差 5元/);
+    process.env.KNOWLEDGE_INDEX_DIR=join(dir,"vectors");
+    assert.deepEqual(await (await multi(runner,[a.id],{local:true,index:"inspect"})).json(),{indexed:0,total:1});
+    assert.deepEqual(await (await multi(runner,[a.id],{local:true,index:"rebuild"})).json(),{indexed:1,total:1});
+    assert.deepEqual(await (await multi(runner,[a.id],{local:true,index:"inspect"})).json(),{indexed:1,total:1});
   } finally {
     process.env = prev;
     fixture.close();

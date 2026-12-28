@@ -1,7 +1,9 @@
+import { knowledgeChunks } from "./knowledge.ts";
 import JSZip from "jszip";
 import { SaxesParser } from "saxes";
 
-export type Passage = { location: string; text: string; table?:{key:string;column:string} };
+export type Passage = { location: string; text: string; table?:{key:string;column:string};
+  };
 const decode = (bytes: Buffer) => new TextDecoder("utf-8", {fatal:true}).decode(bytes);
 
 // Read only specific document parts, never macros, links, styles, or formulas.
@@ -101,12 +103,13 @@ function sheetContext(values:Map<string,string>, merges:string[]) {
 
 export async function attachmentPassages(name: string, bytes: Buffer, pdfText: (data:Buffer,pages?:8|32,recognized?:Set<number>)=>Promise<string>, terms?:string[], samples?:Passage[]) {
   const passages: Passage[] = [];
+
   // Keep a bounded shortlist across the document rather than the first lines.
   const query = terms?.join("").normalize("NFKC").toLowerCase() ?? "";
   const cues = [...new Set(Array.from(query.matchAll(/(?=([\p{L}\d]{2}))/gu),m=>m[1]))].slice(0,64);
   if (/携带|需带|要带/.test(query)) cues.push("携带","需带","要带");
   const scores = new Map<string,number>();
-  const push = (location:string, text:string, table?:Passage["table"]) => {
+  const collect = (location:string, text:string, table?:Passage["table"]) => {
     if ((!samples && passages.length>=12) || !text.trim()) return;
     let line = text.trim();
     if (samples) {
@@ -124,9 +127,9 @@ export async function attachmentPassages(name: string, bytes: Buffer, pdfText: (
         }
         if (previous!==undefined || samples.length<12) {
           if (previous!==undefined) samples.splice(samples.findIndex(p=>p.location===location),1);
-          const start = matches.length ? Math.max(0,normalized.indexOf(matches[0])-55) : 0;
+
           scores.set(location,score);
-          samples.push({location,text:line.slice(start,start+280),...(table && {table})});
+          samples.push({location,text:line.slice(0,280),...(table && {table})});
           samples.sort((a,b)=>scores.get(b.location)!-scores.get(a.location)!);
         }
       }
@@ -139,6 +142,10 @@ export async function attachmentPassages(name: string, bytes: Buffer, pdfText: (
       if (index>45) line = "…" + line.slice(index-45);
     }
     passages.push({location, text:line.length > 180 ? line.slice(0,180)+"…" : line,...(table && {table})});
+  };
+  const push=(location:string,text:string,table?:Passage["table"])=>{
+    if(!samples || table || text.length<=280) return collect(location,text,table);
+    for(const part of knowledgeChunks(location,text)) collect(part.location,part.text);
   };
   const ext = name.toLowerCase().split(".").pop();
   if (ext === "pdf") {
@@ -225,4 +232,17 @@ export function attachmentChanges(files: {id:string; name:string; sha:string}[],
     }
   }
   return [...result,...remaining.map(f=>f.name+" · 旧内容未保留")].join("\n");
+}
+
+// Both keyword and local-model searches need OCR and structured cells.
+// Other callers still use the lightweight attachment preview.
+export async function knowledgePassages(name:string, bytes:Buffer, pdf:Parameters<typeof attachmentPassages>[2], terms:string[]) {
+  const samples:Passage[]=[];
+  const passages=await attachmentPassages(name,bytes,pdf,terms,samples);
+  for(const item of samples){
+    const i=passages.findIndex(p=>p.location===item.location);
+    if(i<0) passages.push(item);
+    else if(item.text.includes(passages[i].text.replace(/^…|…$/g,""))) passages[i]=item;
+  }
+  return passages;
 }

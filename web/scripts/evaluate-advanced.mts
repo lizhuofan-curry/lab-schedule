@@ -1,6 +1,6 @@
 import {readFile,readdir} from "node:fs/promises";
 import {join} from "node:path";
-import {attachmentPassages,type Passage} from "../src/lib/assistant-excerpts.ts";
+import {knowledgePassages} from "../src/lib/assistant-excerpts.ts";
 import {taskPdfText} from "../src/lib/task-pdf-preview.ts";
 import {localSearch} from "../src/lib/knowledge-local.ts";
 import {searchTerms,rankSources,type Citation,type KnowledgeResult} from "../src/lib/knowledge.ts";
@@ -17,12 +17,10 @@ const cases:[string,string,string[][]][]=JSON.parse(await readFile(join(folder,"
 for(const [q,file,expected] of cases){
   const terms=searchTerms(q), rows:Citation[]=[];
   for(const [i,{name,bytes,pages,text}] of files.entries()){
-    const samples:Passage[]=[];
-    const passages=await attachmentPassages(name,bytes,async(_,__,set)=>{pages.forEach(p=>set?.add(p));return text},terms,samples);
-    for(const item of samples) if(!passages.some(p=>p.location===item.location)) passages.push(item);
+    const passages=await knowledgePassages(name,bytes,async(_,__,set)=>{pages.forEach(p=>set?.add(p));return text},terms);
     for(const p of passages)rows.push({...p,title:name,task:i+1,round:1,source:name});
   }
-  const r:Partial<KnowledgeResult>=await localSearch(q,rows,rankSources(rows,terms),new AbortController().signal);
+  const r:Partial<KnowledgeResult>=await localSearch(q,rows,rankSources(rows,terms),new AbortController().signal,"evaluation");
   const a=r.answer;
   const proofs=a ? ("parts" in a ? a.parts as {source:number;quote:string;text:string}[] : [a]) : [];
   const contains=(s:string,t:string)=>s.replace(/\s/g,"").includes(t);
