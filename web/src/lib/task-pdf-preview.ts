@@ -86,3 +86,30 @@ export async function taskPdfPage(bytes: Buffer, hash: string, number: number): 
     rendering.delete(key);
   }
 }
+
+// Only opt-in knowledge retrieval passes an OCR page set. Other callers
+// keep text-layer-only extraction and the original page limit.
+export async function taskPdfText(bytes: Buffer, pages:8|32=8, recognized?:Set<number>) {
+  const data = await convert("pdftotext", ["-f", "1", "-l", String(pages), "-enc", "UTF-8", "-", "-"], bytes, 512 * 1024);
+  const text = data.toString("utf8");
+  if (!recognized) return text;
+  const parts = text.split("\f");
+  const deadline = Date.now()+12000;
+  let attempts = 0;
+  for (let i=0;i<Math.min(pages,parts.length-1);i++) {
+    if (parts[i].trim()) continue;
+    if (++attempts>4 || Date.now()>deadline) break;
+    try {
+      const page = String(i+1);
+      const png = await convert("pdftoppm",["-f",page,"-l",page,"-singlefile","-scale-to","2000","-gray","-png","-"],bytes,6*1024*1024);
+      const { recognizeScheduleImage } = await import("./image-ocr-service");
+      const result = await recognizeScheduleImage(new File([new Uint8Array(png)],"page.png",{type:"image/png"}));
+      const lines = result.lines.filter(l=>l.confidence>=55).map(l=>l.text
+        .replace(/(?<=\p{Script=Han}) +| +(?=\p{Script=Han})/gu,""));
+      if (!lines.length) continue;
+      parts[i] = lines.join("\n").slice(0,16000);
+      recognized.add(i+1);
+    } catch { /* Keep other pages available when rendering or OCR fails. */ }
+  }
+  return parts.join("\f");
+}

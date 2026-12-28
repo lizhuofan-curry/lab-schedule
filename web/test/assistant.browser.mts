@@ -291,6 +291,45 @@ async function verify(browser: Browser, ctx: BrowserContext, username: string, w
   await confirm.click();
   await expect(article.getByRole("status")).toContainText("已提交");
   await fits(page);
+  const count = sent.length;
+  await ask("知识库：补充表格");
+  const library = page.getByRole("dialog",{name:"实验室知识库"});
+  await library.getByLabel("上传文档").setInputFiles({
+    name:"个人笔记.md",mimeType:"text/markdown",buffer:Buffer.from("# 指标\n正确率为 92%")
+  });
+  await expect(library.getByLabel("检索范围")).toBeVisible();
+  await library.getByLabel("知识库问题").fill("正确率是多少？");
+  await library.getByRole("button",{name:"查找"}).click();
+  await expect(library).toContainText("正确率为 92%");
+  await expect(library.getByRole("link").first()).toHaveAttribute("href",/^\/api\/task-files\//);
+  await library.getByRole("button",{name:"我的文档"}).click();
+  await expect(library.getByLabel("检索范围")).toContainText("个人笔记.md");
+  await expect(library.getByRole("button",{name:"查找"})).toBeEnabled();
+  await library.getByRole("button",{name:"查找"}).click();
+  await expect(library).toContainText("正确率为 92%");
+  assert.ok(await library.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  if (process.env.UI_ARTIFACT_DIR)
+    await page.screenshot({path:join(process.env.UI_ARTIFACT_DIR,"private-"+width+".png")});
+  if (process.env.ASSISTANT_TEST_LOCAL_KB === "1") {
+    await library.getByRole("checkbox",{name:/让站内模型/}).check();
+    await library.getByLabel("知识库问题").fill("准确率有多高？");
+    const response = page.waitForResponse(r=>r.url()===origin+"/api/assistant/knowledge",{timeout:65000});
+    await library.getByRole("button",{name:"查找"}).click();
+    const result = await (await response).json();
+    assert.equal(result.semantic,true);
+    assert.match(result.answer?.text ?? "", /92/);
+    const cited = result.hits[result.answer.source-1];
+    assert.equal(cited.location,"第 2 行");
+    assert.ok(cited.text.includes(result.answer.quote));
+    await expect(library).toContainText("站内模型回答");
+    if (process.env.UI_ARTIFACT_DIR)
+      await page.screenshot({path:join(process.env.UI_ARTIFACT_DIR,"local-qa-"+width+".png")});
+    console.log(width,"local model answer and source OK");
+  }
+  assert.equal(sent.length,count);
+  await library.getByRole("button",{name:"关闭知识库"}).click();
+  await expect(library).toHaveCount(0);
+  console.log(width,"knowledge citations + chat isolation OK");
   console.log(width, "task chat, publish, general mode delivery, history isolation and submit OK");
   assert.deepEqual(pageErrors, []);
   console.log(width, "4 themes, interrupted responses + retry, edits, cancel, lost confirmation, history, temporary chat OK");

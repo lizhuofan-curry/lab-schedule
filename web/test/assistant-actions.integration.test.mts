@@ -727,7 +727,7 @@ test("五位模拟成员共享出口，三个在途请求占满后其余请求�
   }
 });
 
-test("通用问答、智能选工具和小程序都能准备任务，站内交付、退回、重交、验收只执行一次", async () => {
+test("通用问答、智能选工具和小程序都能准备任务，站内交付、退回、重交、验收只执行一次", async t => {
   const lead = await register("发布同学", "flow1601");
   const runner = await register("交付同学", "flow1602");
   const outsider = await register("隔离同学", "flow1603");
@@ -769,9 +769,78 @@ test("通用问答、智能选工具和小程序都能准备任务，站内交�
   const submit = await post(runner,"提交" + target + "：初版",{model:false,smart:true});
   assert.equal(submit.card?.actionKind,"submit_result",submit.text);
   assert.equal((await execute(submit.card.draftId, lead)).status,404);
+  const { mkdtemp, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const oldDir = process.env.TASK_UPLOAD_DIR;
+  const dir = await mkdtemp(join(tmpdir(),"assistant-evidence-"));
+  process.env.TASK_UPLOAD_DIR = dir;
+  t.after(async()=>{
+    if (oldDir === undefined) delete process.env.TASK_UPLOAD_DIR;
+    else process.env.TASK_UPLOAD_DIR = oldDir;
+    await rm(dir,{recursive:true,force:true});
+  });
+  const {uploadTaskFile} = await import("@/lib/task-file-service");
+  const {getCurrentMember} = await import("@/lib/server-auth");
+  const actor = await getCurrentMember(request(runner,"/").headers);
+  assert.ok(actor);
+  const file = await uploadTaskFile(new File(["# 数据\n仅限核对原文"],"初稿.md"),actor);
+  const personal = await import("@/app/api/assistant/knowledge/route");
+  const lookup = (user:Member,local=false) => personal.POST(request(user,"/api/assistant/knowledge",
+    JSON.stringify({file:file.id,question:local ? "可见性" : "仅限核对原文",local})));
+  // A local HTTP fixture exercises real request serialization without a model or credentials.
+  const {createServer} = await import("node:http");
+  const calls:string[] = [];
+  const fixture = createServer(async (req,res)=>{
+    let body = "";
+    for await (const chunk of req) body += chunk;
+    calls.push(req.url!);
+    const data = JSON.parse(body);
+    res.setHeader("Content-Type","application/json");
+    if (req.url==="/api/show") res.end(JSON.stringify({details:{family:"test"}}));
+    else if (req.url==="/api/embed") res.end(JSON.stringify({
+      embeddings:data.input.map((v:string)=>v==="可见性" || v==="仅限核对原文" ? [1,0] : [0,1]),
+    }));
+    else res.end(JSON.stringify({response:JSON.stringify({
+      source:1,quote:"仅限核对原文",answer:"仅限核对原文",
+    })}));
+  });
+  await new Promise<void>(resolve=>fixture.listen(0,"127.0.0.1",resolve));
+  const address = fixture.address();
+  assert.ok(address && typeof address!=="string");
+  const prev = process.env;
+  process.env = {...prev,KNOWLEDGE_OLLAMA_PORT:String(address.port),KNOWLEDGE_CHAT_MODEL:"test",KNOWLEDGE_EMBED_MODEL:"test"};
+  try {
+    assert.equal((await lookup(outsider,true)).status,404);
+    assert.equal((await lookup(lead)).status,404);
+    assert.equal((await (await lookup(runner)).json()).hits[0].file,file.id);
+    assert.deepEqual(calls,[]);
+    const answer = await (await lookup(runner,true)).json();
+    assert.deepEqual(calls,["/api/show","/api/show","/api/embed","/api/generate"]);
+    assert.equal(answer.hits[answer.answer.source-1].location,"第 2 行");
+    assert.equal(answer.answer.quote,"仅限核对原文");
+  } finally {
+    process.env = prev;
+    fixture.close();
+    fixture.closeAllConnections();
+  }
   assert.equal((await execute(submit.card.draftId, runner)).status,200);
   const check = await post(lead,query);
   assert.match(check.text,/初版/);
+  const knowledge = await import("@/app/api/assistant/knowledge/route");
+  const search = (user:Member, question="初版") =>
+    knowledge.POST(request(user,"/api/assistant/knowledge",JSON.stringify({question,task:id})));
+  assert.equal((await knowledge.POST(new Request(origin+"/api/assistant/knowledge",{method:"POST"}))).status,401);
+  assert.deepEqual((await (await search(outsider)).json()).hits,[]);
+  for (const viewer of [lead,runner]) {
+    const result = await search(viewer);
+    assert.equal(result.status,200);
+    assert.match(result.headers.get("cache-control")!,/no-store/);
+    const hit = (await result.json()).hits[0];
+    assert.match(hit.text,/初版/);
+    assert.equal(hit.location,"第 1 行");
+    assert.equal(hit.task,id);
+  }
   assert.equal(check.prompts.length,2,check.text);
   const old = await post(lead,check.prompts[0]);
   const back = await post(lead,check.prompts[1]);

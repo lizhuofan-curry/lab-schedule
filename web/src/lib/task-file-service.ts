@@ -92,7 +92,7 @@ function byteRange(header: string, size: number) {
   return { first, last };
 }
 
-async function readVerifiedTaskFile(id: string, actor: CurrentMember) {
+export async function readVerifiedTaskFile(id: string, actor: CurrentMember) {
   const file = await fileRecord(id, actor);
   let bytes: Buffer;
   try {
