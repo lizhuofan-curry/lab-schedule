@@ -150,7 +150,7 @@ export function ChatTurn({
         <AssistantCardView
           card={reply.card}
           taskPrompt={taskPrompt}
-          followUps={reply.followUps}
+          followUps={reply.card.kind === "action_draft" ? reply.followUps : undefined}
           sourceNote={reply.sourceNote}
           href={reply.href}
           label={reply.label}
@@ -177,7 +177,7 @@ export function ChatTurn({
         </div>
       )}
 
-      {!hasCard && reply.followUps?.map(question => (
+      {!hasCard && reply.followUps?.filter(question => question === "填写任务信息").map(question => (
         <button key={question} type="button" disabled={busy || !onFollowUp}
           className={s.followBtn} onClick={() => onFollowUp?.(question)}>{question}</button>
       ))}

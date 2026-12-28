@@ -44,7 +44,7 @@ async function context(browser: Browser, width: number, memberCheck = false) {
   const client = "192.0.2." + ((memberCheck ? 5 : 1) + [1440,390,320,820].indexOf(width));
   const ctx = await browser.newContext({
     extraHTTPHeaders: { "X-Real-IP": client, "X-Forwarded-For": client },
-    baseURL: origin, viewport: {width, height: width === 390 ? 844 : 900}, serviceWorkers: "block",
+    baseURL: origin, hasTouch: width === 390, viewport: {width, height: width === 390 ? 844 : 900}, serviceWorkers: "block",
   });
   await ctx.route("**/*", route =>
     new URL(route.request().url()).origin === origin ? route.continue() : route.abort());
@@ -315,6 +315,34 @@ async function verifyMemberCheck(browser: Browser, width: number) {
     await expect(article).toContainText(question);
     await expect(page.getByRole("button",{name:"发送",exact:true})).toBeVisible();
   };
+  await theme(page, themes[0]);
+  await ask("今天我有什么课？");
+  const inline = page.getByRole("group", {name:"根据上一条回答推荐的问题"});
+  await expect(inline).toBeVisible();
+  await expect(article.getByRole("button", {name:"明天有什么课？"})).toHaveCount(0);
+  const checkInline = async (group: typeof inline) => {
+    const field = await input.boundingBox();
+    const hint = await group.boundingBox();
+    assert.ok(field && hint && hint.x >= field.x && hint.y >= field.y &&
+      hint.x + hint.width <= field.x + field.width + 1 && hint.y + hint.height <= field.y + field.height + 1);
+    await expect(group.getByRole("button", {name:/^填入建议/})).toHaveCount(1);
+    await expect(input).toHaveValue("");
+    await fits(page);
+  };
+  await checkInline(inline);
+  if (process.env.UI_ARTIFACT_DIR)
+    await page.screenshot({path:join(process.env.UI_ARTIFACT_DIR,"inline-"+width+".png")});
+  const first = await inline.locator("span").first().innerText();
+  await inline.getByRole("button", {name:"下一条建议"}).click();
+  await expect(inline.locator("span").first()).not.toHaveText(first);
+  await input.focus();
+  await input.press("ArrowUp");
+  await input.press("Tab");
+  await expect(input).toHaveValue(first);
+  await expect(page.getByRole("button", {name:"发送", exact:true})).toHaveCSS("background-color", "rgb(196, 235, 121)");
+  if (process.env.UI_ARTIFACT_DIR)
+    await page.screenshot({path:join(process.env.UI_ARTIFACT_DIR,"accepted-"+width+".png")});
+  await expect(inline).toHaveCount(0);
   const expected = mobile ? "模拟乙" : "模拟甲";
   const publish = article.getByRole("button",{name:"确认发布"});
   const title = "姓名核对" + width;
@@ -330,7 +358,8 @@ async function verifyMemberCheck(browser: Browser, width: number) {
   if (process.env.UI_ARTIFACT_DIR)
     await page.screenshot({path:join(process.env.UI_ARTIFACT_DIR,"member-check-"+width+".png")});
   const suggestions = page.getByRole("group", {name:"任务草稿建议"});
-  await expect(suggestions).toBeVisible();
+  await checkInline(suggestions);
+  await input.focus();
   await input.press("Shift+Tab");
   await expect(input).not.toBeFocused();
   await expect(input).toHaveValue("");
