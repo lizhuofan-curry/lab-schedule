@@ -791,9 +791,15 @@ test("通用问答、智能选工具和小程序都能准备任务，站内交�
   // A local HTTP fixture exercises real request serialization without a model or credentials.
   const {createServer} = await import("node:http");
   const calls:string[] = [];
+  let revokeDuringSearch:(()=>Promise<void>)|undefined;
   const fixture = createServer(async (req,res)=>{
     let body = "";
     for await (const chunk of req) body += chunk;
+    if(req.url==="/api/embed" && revokeDuringSearch) {
+      const revoke=revokeDuringSearch;
+      revokeDuringSearch=undefined;
+      await revoke();
+    }
     calls.push(req.url!);
     const data = JSON.parse(body);
     res.setHeader("Content-Type","application/json");
@@ -824,6 +830,50 @@ test("通用问答、智能选工具和小程序都能准备任务，站内交�
     const multi=(user:Member,files:string[],extra={})=>personal.POST(request(user,"/api/assistant/knowledge",
       JSON.stringify({files,question:"对比材料费",...extra})));
     const pair=[b.id,a.id];
+    const sharing=await import("@/app/api/assistant/knowledge/shares/route");
+    const path="/api/assistant/knowledge/shares";
+    const set=(user:Member,audience:string,group?:number)=>sharing.POST(request(user,path,JSON.stringify({file:a.id,audience,group})));
+    const list=async(user:Member)=>(await (await sharing.GET(request(user,path+"?scope=shared"))).json()).data.files;
+    const read=async(user:Member)=>{
+      const route=await import("@/app/api/task-files/[id]/route");
+      return route.GET(request(user,"/api/task-files/"+a.id),{params:Promise.resolve({id:a.id})});
+    };
+    const [team]=await sql`insert into groups(name,created_by_student_id) values('知识共享组',${runner.id}) returning id`;
+    const gid=Number(team.id);
+    assert.equal((await set(runner,"group",gid)).status,404);
+    await sql`insert into group_members(group_id,student_id,role) values (${gid},${runner.id},'leader'),(${gid},${lead.id},'member')`;
+    assert.equal((await set(runner,"group",gid)).status,200);
+    assert.equal((await list(lead))[0].id,a.id);
+    assert.deepEqual(await list(outsider),[]);
+    assert.equal((await read(lead)).status,200);
+    assert.equal((await read(outsider)).status,404);
+    assert.equal((await set(lead,"lab")).status,404);
+    const sharedResult=await (await multi(lead,[a.id],{question:"材料费"})).json();
+    assert.equal(sharedResult.hits[0].source,"共享文档");
+    assert.match(sharedResult.hits[0].text,/18 元/);
+    const attachment=await import("@/app/api/task-files/[id]/route");
+    const directPath="/api/task-files/"+a.id;
+    const params=Promise.resolve({id:a.id});
+    const preview=()=>attachment.GET(request(lead,directPath+"?preview=1&kind=text-line&value=1"),{params});
+    assert.equal((await preview()).status,200);
+    assert.equal((await attachment.DELETE(request(lead,directPath,JSON.stringify({confirm:true}),"DELETE"),{params})).status,404);
+    assert.equal((await multi(lead,pair)).status,404);
+    assert.equal((await multi(lead,[a.id],{local:true,index:"rebuild"})).status,404);
+    await sql`delete from group_members where group_id=${gid} and student_id=${lead.id}`;
+    assert.equal((await read(lead)).status,404);
+    assert.equal((await preview()).status,404);
+    assert.equal((await multi(lead,[a.id])).status,404);
+    assert.equal((await set(runner,"lab")).status,200);
+    assert.equal((await read(outsider)).status,200);
+    revokeDuringSearch=async()=>{ assert.equal((await set(runner,"private")).status,200); };
+    const revoked=await multi(outsider,[a.id],{question:"材料费",local:true});
+    assert.equal(revoked.status,404);
+    assert.doesNotMatch(await revoked.text(),/18 元|方案一/);
+    assert.equal((await read(outsider)).status,404);
+    assert.deepEqual(await list(outsider),[]);
+    assert.equal((await set(runner,"group",gid)).status,200);
+    await sql`delete from groups where id=${gid}`;
+    assert.equal((await read(outsider)).status,404);
     assert.equal((await multi(outsider,pair)).status,404);
     assert.equal((await multi(runner,[a.id,a.id])).status,400);
     assert.equal((await multi(runner,pair,{task:1})).status,400);
