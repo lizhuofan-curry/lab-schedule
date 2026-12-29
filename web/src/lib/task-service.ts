@@ -1,4 +1,5 @@
 import "server-only";
+import { knowledgeAccess } from "./knowledge-access";
 import {
   and,
   asc,
@@ -13,6 +14,7 @@ import {
 } from "drizzle-orm";
 import { db } from "@/db";
 import {
+  knowledgeShares,
   auditLogs,
   collabTasks,
   groupMembers,
@@ -430,6 +432,7 @@ async function bindFiles(
     )
   )
     fail("INVALID_FILE", "附件不存在或不属于本次任务，请重新上传。");
+  await tx.delete(knowledgeShares).where(inArray(knowledgeShares.fileId,ids));
   await tx.update(taskFiles).set({ taskId }).where(inArray(taskFiles.id, ids));
 }
 function roundRequirements(round: Round) {
@@ -1398,8 +1401,9 @@ export async function deleteNotifications(ids: number[], actor: CurrentMember, o
   });
 }
 export async function fileRecord(id: string, actor: CurrentMember) {
-  const [file] = await db.select().from(taskFiles).where(eq(taskFiles.id, id));
-  if (!file || file.deletingAt !== null || (file.taskId === null && file.creatorId !== actor.studentId))
+  const [file] = await db.select().from(taskFiles).where(and(eq(taskFiles.id,id),
+    isNull(taskFiles.deletingAt),or(isNotNull(taskFiles.taskId),knowledgeAccess(actor.studentId))));
+  if (!file)
     fail(
       "FILE_NOT_FOUND",
       "文件不存在或不可访问，请重新上传或联系发布者。",

@@ -785,3 +785,13 @@ export const assistantModelCalls = pgTable(
     )`),
   ],
 );
+
+// No row means private. Deleting a group must never broaden access to the lab.
+export const knowledgeShares = pgTable("knowledge_shares", {
+  fileId:text("file_id").primaryKey().references(()=>taskFiles.id,{onDelete:"cascade"}),
+  audience:text("audience").notNull(),
+  groupId:bigint("group_id",{mode:"number"}).references(()=>groups.id,{onDelete:"cascade"}),
+},t=>[
+  index("knowledge_shares_group").on(t.groupId),
+  check("knowledge_audience",sql`(${t.audience} = 'lab' AND ${t.groupId} IS NULL) OR (${t.audience} = 'group' AND ${t.groupId} IS NOT NULL)`),
+]);

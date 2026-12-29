@@ -5,6 +5,9 @@ import type { KnowledgeResult } from "@/lib/knowledge";
 import { uploadAssistantFile } from "./chat-client";
 import s from "./assistant.module.css";
 
+type DocumentItem={id:string;name:string;owner?:string;audience?:string|null;group?:number|null};
+const sharePath="/api/assistant/knowledge/shares";
+
 export function Knowledge({initial,close,localAvailable}:{localAvailable:boolean;initial:string;close:()=>void}) {
   const modal = useRef<HTMLDialogElement>(null);
   const [question,setQuestion] = useState(initial);
@@ -20,7 +23,9 @@ export function Knowledge({initial,close,localAvailable}:{localAvailable:boolean
   const [offset,setOffset]=useState(0);
   const [status,setStatus]=useState<Record<string,string>>({});
   const [open,setOpen]=useState(false);
-  const [docs,setDocs] = useState<{id:string;name:string}[]>([]);
+  const [docs,setDocs] = useState<DocumentItem[]>([]);
+  const [shared,setShared]=useState(false);
+  const [groups,setGroups]=useState<{id:number;name:string}[]>([]);
   const [local,setLocal] = useState(false);
   const controller = useRef<AbortController|null>(null);
   function citationHref(hit: {file?:string; task:number|null; locator?:{kind:string;value:string}}) {
@@ -30,16 +35,23 @@ export function Knowledge({initial,close,localAvailable}:{localAvailable:boolean
     return "/api/task-files/" + hit.file + "?preview=1&kind=" + encodeURIComponent(hit.locator.kind) + "&value=" + encodeURIComponent(hit.locator.value);
   }
 
-  async function documents(upload?:File[],more=false) {
+  async function documents(upload?:File[],more=false,incoming=false) {
     if (busy) return;
     setBusy(true);
     setMessage("");
     setResult(undefined);
     try {
       setOpen(true);
+      if(!more){
+        setTopic(undefined);setChosen([]);setOffset(0);setShared(incoming);
+        if(!upload || shared) setDocs([]);
+        if(incoming!==shared) setQuestion("");
+      }
       setFilter("");setKind("");
       if (upload) {
         if(upload.length>4) throw new Error("每批最多上传 4 份文档。");
+        const info=await fetch(sharePath,{cache:"no-store",redirect:"error"});
+        setGroups(info.ok?(await info.json()).data.groups:[]);
         const ids:string[]=[];
         for(const item of upload){
           if(!/\.(pdf|docx|xlsx|md|markdown|csv|txt)$/i.test(item.name)) throw new Error("不支持 "+item.name);
@@ -50,19 +62,36 @@ export function Knowledge({initial,close,localAvailable}:{localAvailable:boolean
         }
       } else {
         const start=more?offset:0;
-        const res = await fetch("/api/task-files?offset="+start,{cache:"no-store",redirect:"error"});
-        if (!res.ok) throw new Error("无法读取个人文档，请重新登录。");
+        const res = await fetch(sharePath+"?scope="+(incoming?"shared":"mine")+"&offset="+start,{cache:"no-store",redirect:"error"});
+        if (!res.ok) throw new Error("无法读取文档，请重新登录。");
         const {data} = await res.json();
-        const personal = data.files.filter((f:{name:string;deleting:boolean})=>
-          !f.deleting && /\.(pdf|docx|xlsx|md|markdown|csv|txt)$/i.test(f.name));
-        setDocs(list=>more?[...list,...personal.filter((d:{id:string})=>!list.some(x=>x.id===d.id))]:personal);
+        const page:DocumentItem[]=data.files;
+        setGroups(data.groups);
+        setDocs(list=>more?[...list,...page.filter(d=>!list.some(x=>x.id===d.id))]:page);
         setOffset(data.hasMore?start+50:0);
-        if(!more) {setTopic(undefined);setChosen(personal.length?[personal[0].id]:[]);}
-        if (!personal.length) setMessage("本页未关联文件中没有可检索的文档。");
+        if(!more) setChosen(page.length?[page[0].id]:[]);
+        if (!page.length) setMessage(incoming?"暂无共享给你的文档。":"暂无可检索的个人文档。");
       }
     } catch (e) {
       setMessage(e instanceof Error ? e.message : "读取失败，请重试。");
     } finally { setBusy(false); }
+  }
+
+  async function share(doc:DocumentItem,target:string,label:string){
+    const audience=target==="private" || target==="lab" ? target : "group";
+    const group=audience==="group"?Number(target):undefined;
+    const message=audience==="private"?"撤销共享后，已下载的副本仍会保留。":
+      "「"+label+"」的成员可检索并下载完整原文，包括之后加入的成员。";
+    if(!window.confirm("将「"+doc.name+"」设为「"+label+"」？"+message)) return;
+    setBusy(true);setMessage("");
+    try{
+      const response=await fetch(sharePath,{method:"POST",redirect:"error",
+        headers:{"Content-Type":"application/json"},body:JSON.stringify({file:doc.id,audience,group})});
+      if(!response.ok) throw new Error((await response.json()).message||"共享设置失败");
+      setDocs(items=>items.map(d=>d.id===doc.id?{...d,audience,group}:d));
+      setMessage(doc.name+" · "+label);
+    }catch(e){setMessage(e instanceof Error?e.message:"操作失败，请刷新文档列表。");}
+    finally{setBusy(false);}
   }
 
   async function manage(id:string,action:"inspect"|"rebuild"|"delete"){
@@ -112,7 +141,12 @@ export function Knowledge({initial,close,localAvailable}:{localAvailable:boolean
         setTopic({...next,subject:data.comparison?.subject??next.subject,fields:data.comparison?.fields??next.fields});
         if(selected.length>1 || previous) setQuestion("");
       }
-      else setMessage(data.message || "检索失败，请重试。");
+      else {
+        if(response.status===404 || response.status===409){
+          setTopic(undefined);setChosen([]);setDocs([]);setOpen(false);
+        }
+        setMessage(data.message || "检索失败，请重试。");
+      }
     } catch {
       if (!request.signal.aborted) setMessage("无法读取知识库，请检查网络后重试。");
     } finally {
@@ -131,16 +165,17 @@ export function Knowledge({initial,close,localAvailable}:{localAvailable:boolean
   return <dialog ref={modal} aria-label="实验室知识库" className={s.knowledge}
     onCancel={close} onKeyDown={e=>e.stopPropagation()}>
     <header><BookOpen/>实验室知识库<button type="button" aria-label="关闭知识库" onClick={close}><X/></button></header>
-    <p>知识库管理中心 · 查任务，或选 1–4 份个人文档联查。问题和摘录不进入对话历史。</p>
+    <p>知识库管理中心 · 查任务，或选 1–4 份文档联查。问题和摘录不进入对话历史。</p>
     <div className={s.libraryTools}>
-      <button disabled={busy} onClick={()=>void documents()}>我的文档</button>
+      <button disabled={busy} aria-pressed={open && !shared} onClick={()=>void documents()}>我的文档</button>
+      <button disabled={busy} aria-pressed={open && shared} onClick={()=>void documents(undefined,false,true)}>共享给我</button>
       <label>上传文档<input multiple hidden disabled={busy} type="file" accept=".md,.markdown,.txt,.csv,.pdf,.xlsx,.docx" onChange={e=>{
         const doc = Array.from(e.target.files??[]);
         e.target.value="";
         if (doc.length) void documents(doc);
       }}/></label>
     </div>
-    <small>上传后占用本人附件额度，关联任务后移出个人文档。</small>
+    <small>{shared?"共享文档可检索和下载。成员退出小组或共享撤销后，访问权限会重新核对。":"上传默认仅自己可见，占用本人附件额度。关联任务后停止知识库共享。"}</small>
     {open && <div className={s.library}>
       <div className={s.docFilters}>
         <input aria-label="筛选文件名" placeholder="搜索已加载的文档" value={filter} onChange={e=>setFilter(e.target.value)}/>
@@ -156,16 +191,25 @@ export function Knowledge({initial,close,localAvailable}:{localAvailable:boolean
             <label><input type="checkbox" checked={chosen.includes(d.id)} disabled={busy || (chosen.length===4 && !chosen.includes(d.id))}
               onChange={e=>{setTopic(undefined);setChosen(e.target.checked?[...chosen,d.id]:chosen.filter(x=>x!==d.id));setResult(undefined);setMessage("");}}/> {chosen.includes(d.id) && <small>第 {chosen.indexOf(d.id)+1} 份 · </small>}{d.name}</label>
             <div><a href={"/api/task-files/"+d.id} target="_blank" rel="noopener noreferrer">原文</a>
+            {shared ? <small>{d.owner} · {d.audience==="lab"?"全实验室":groups.find(g=>g.id===d.group)?.name??"项目小组"}</small> : <>
+            <select disabled={busy} aria-label={"共享范围 "+d.name}
+              value={d.group??d.audience??"private"}
+              onChange={e=>void share(d,e.target.value,e.target.selectedOptions[0].text)}>
+              <option value="private">仅自己</option>
+              {groups.map(g=><option key={g.id} value={g.id}>小组 · {g.name}</option>)}
+              {d.group && !groups.some(g=>g.id===d.group) && <option value={d.group} disabled>原小组（已退出）</option>}
+              <option value="lab">全实验室</option>
+            </select>
             {localAvailable && local && <>
               <button disabled={busy} onClick={()=>void manage(d.id,"inspect")}>查索引</button>
               <button disabled={busy} onClick={()=>void manage(d.id,"rebuild")}>重建索引</button>
             </>}
-            <button disabled={busy} onClick={()=>void manage(d.id,"delete")} aria-label={"删除 "+d.name}>删除</button></div>
+            <button disabled={busy} onClick={()=>void manage(d.id,"delete")} aria-label={"删除 "+d.name}>删除</button></>}</div>
             {status[d.id] && <small>{status[d.id]}</small>}
           </div>)}
       </div>
-      {offset>0 && <button disabled={busy} onClick={()=>void documents(undefined,true)}>加载更多</button>}
-      {local && <small>索引检查和重建针对每份文档前 12 个候选位置。其他片段按问题检索时计算。</small>}
+      {offset>0 && <button disabled={busy} onClick={()=>void documents(undefined,true,shared)}>加载更多</button>}
+      {local && !shared && <small>索引检查和重建针对每份文档前 12 个候选位置。其他片段按问题检索时计算。</small>}
       <div className={s.scopeBar}><strong>{file?"已选 "+chosen.length+" / 4 份":"当前查任务"}</strong>
         {file && <button disabled={busy} onClick={()=>{setTopic(undefined);setChosen([]);setResult(undefined);setMessage("");}}>清空选择，查任务</button>}</div>
     </div>}
@@ -185,7 +229,7 @@ export function Knowledge({initial,close,localAvailable}:{localAvailable:boolean
     </form>
     {!file && <small>默认查最近更新的 8 项任务，每项最多 8 份最新成果。最多检索 4 个附件的部分原文，可指定任务编号缩小范围。</small>}
     <div role="status">{message || (result && (result.hits.length
-      ? (file ? "已查个人文档" : "已查 "+result.tasks+" 项任务")+"，匹配 "+result.hits.length+" 条原文" : "可见范围内没有匹配原文，请换个关键词。"))}</div>
+      ? (file ? shared?"已查共享文档":"已查个人文档" : "已查 "+result.tasks+" 项任务")+"，匹配 "+result.hits.length+" 条原文" : "可见范围内没有匹配原文，请换个关键词。"))}</div>
     {local && result && !result.semantic && <small>部分或全部语义检索未完成，请核对原文。</small>}
     {result?.hits.some(h=>h.location.includes(" · OCR")) && <small>扫描页由本机识别，姓名、数字请核对原图。</small>}
     {result?.comparison && <section>

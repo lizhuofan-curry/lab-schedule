@@ -353,6 +353,27 @@ async function verify(browser: Browser, ctx: BrowserContext, username: string, w
     await page.screenshot({path:join(process.env.UI_ARTIFACT_DIR,"followup-"+width+".png")});
   await library.getByRole("button",{name:"新问题",exact:true}).click();
   await expect(library).not.toContainText("接着问");
+  const scope=library.getByLabel("共享范围 甲.md");
+  await expect(scope).toHaveValue("private");
+  page.once("dialog",dialog=>void dialog.dismiss());
+  await scope.selectOption("lab");
+  await expect(scope).toHaveValue("private");
+  for(const target of ["lab","private"]){
+    page.once("dialog",dialog=>void dialog.accept());
+    const saved=page.waitForResponse(r=>r.url().endsWith("/knowledge/shares") && r.request().method()==="POST");
+    await scope.selectOption(target);
+    assert.equal((await saved).status(),200);
+    await expect(scope).toHaveValue(target);
+  }
+  await library.getByRole("button",{name:"共享给我"}).click();
+  await expect(library).toContainText("暂无共享给你的文档");
+  await expect(library.getByLabel("共享范围 甲.md")).toHaveCount(0);
+  await library.getByRole("button",{name:"我的文档"}).click();
+  await expect(scope).toHaveValue("private");
+  assert.ok(await library.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  if(process.env.UI_ARTIFACT_DIR)
+    await page.screenshot({path:join(process.env.UI_ARTIFACT_DIR,"sharing-"+width+".png")});
+  console.log(width,"sharing confirmation, cancel and revoke OK");
   assert.ok(await library.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   if(process.env.UI_ARTIFACT_DIR)
     await page.screenshot({path:join(process.env.UI_ARTIFACT_DIR,"compare-"+width+".png")});
