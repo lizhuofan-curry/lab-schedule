@@ -15,7 +15,14 @@ export async function indexedVectors(query:string, texts:string[], model:string,
   scope?:string, directory=process.env.KNOWLEDGE_INDEX_DIR, mode:"search"|"inspect"|"rebuild"="search") {
   if(mode!=="search" && (!scope || !directory || !isAbsolute(directory))) throw new Error("未启用持久索引");
   if(!scope || !directory || !isAbsolute(directory)) return embed([query,...texts]);
-  const keys=texts.map(t=>digest(JSON.stringify(["v1",scope,model,t])));
+  const unique=new Map<string,string>();
+  const keys=texts.map(t=>{
+    const previous=unique.get(t);
+    if(previous) return previous;
+    const key=digest(JSON.stringify(["v1",scope,model,t]));
+    unique.set(t,key);
+    return key;
+  });
   const vectors=new Map<string,number[]>();
   let db:DatabaseSync|undefined;
   try {
@@ -24,11 +31,11 @@ export async function indexedVectors(query:string, texts:string[], model:string,
       const path=join(directory,"vectors.sqlite");
       db=new DatabaseSync(path);
       chmodSync(path,0o600);
-      db.exec("CREATE TABLE IF NOT EXISTS vectors (key TEXT PRIMARY KEY, value BLOB NOT NULL, updated INTEGER NOT NULL)");
+      db.exec("CREATE TABLE IF NOT EXISTS vectors (key TEXT PRIMARY KEY, value BLOB NOT NULL, updated INTEGER NOT NULL); CREATE INDEX IF NOT EXISTS vectors_age ON vectors(updated)");
       const cutoff=Date.now()-7*86400000;
       db.prepare("DELETE FROM vectors WHERE updated < ?").run(cutoff);
       const get=db.prepare("SELECT value FROM vectors WHERE key=?");
-      for(const key of new Set(keys)){
+      for(const key of unique.values()){
         const data=get.get(key)?.value;
         if(data instanceof Uint8Array && data.byteLength<=32768 && data.byteLength%8===0){
           const vector=Array.from(new Float64Array(Uint8Array.from(data).buffer));
@@ -41,17 +48,20 @@ export async function indexedVectors(query:string, texts:string[], model:string,
     }
     if(mode==="inspect") return keys.flatMap(k=>vectors.has(k)?[vectors.get(k)!]:[]);
     if(mode==="rebuild") vectors.clear();
-    const missing=new Map(keys.flatMap((k,i)=>vectors.has(k)?[]:[[k,texts[i]] as const]));
+    const missing=new Map<string,string>();
+    for(const [text,key] of unique) if(!vectors.has(key)) missing.set(key,text);
     const values=await embed([query,...missing.values()]);
     if(values.length!==missing.size+1 || !values.every(v=>valid(v)&&v.length===values[0].length))
       throw new Error("向量无效");
     if([...vectors.values()].some(v=>v.length!==values[0].length)){
-      // Model changed behind a tag. Rebuild this set without mixing dimensions.
-      try {
-        const drop=db.prepare("DELETE FROM vectors WHERE key=?");
-        for(const key of vectors.keys()) drop.run(key);
-      } catch { /* A read-only cache must not block retrieval. */ }
-      return embed([query,...texts]);
+      // Refill the changed model immediately, deduplicating repeated chunks.
+      vectors.clear();
+      missing.clear();
+      for(const [text,key] of unique) missing.set(key,text);
+      const refreshed=await embed([...missing.values()]);
+      if(refreshed.length!==missing.size || !refreshed.every(v=>valid(v)&&v.length===values[0].length))
+        throw new Error("向量维度不一致");
+      values.splice(1,values.length-1,...refreshed);
     }
     let i=1;
     for(const key of missing.keys()) vectors.set(key,values[i++]);
@@ -60,7 +70,8 @@ export async function indexedVectors(query:string, texts:string[], model:string,
         db.exec("BEGIN IMMEDIATE");
         const put=db.prepare("INSERT OR REPLACE INTO vectors VALUES(?,?,?)");
         for(const key of missing.keys()) put.run(key,new Uint8Array(Float64Array.from(vectors.get(key)!).buffer),Date.now());
-        db.exec("DELETE FROM vectors WHERE rowid IN (SELECT rowid FROM vectors ORDER BY updated DESC,rowid DESC LIMIT -1 OFFSET 4096); COMMIT");
+        db.exec("DELETE FROM vectors WHERE rowid IN (SELECT rowid FROM vectors ORDER BY updated DESC,rowid DESC LIMIT -1 OFFSET 4096)");
+        db.exec("COMMIT");
       } catch (error) { if(db.isTransaction) db.exec("ROLLBACK"); if(mode==="rebuild") throw error; }
     }
     return [values[0],...keys.map(k=>vectors.get(k)!)];

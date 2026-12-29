@@ -78,3 +78,20 @@ test("索引不可用时直接计算，缓存维度不一致时不混用旧向�
   assert.deepEqual(await run(dir),[[1,2],[1,2]]);
   assert.deepEqual(await run(join(dir,"vectors.sqlite")),[[1,2],[1,2]]);
 });
+
+test("增量索引只补新段落，同名模型维度改变后下一轮直接复用",async t=>{
+  const dir=mkdtempSync(join(tmpdir(),"kb-inc-"));
+  t.after(()=>rmSync(dir,{recursive:true,force:true}));
+  const batches:string[][]=[];
+  let size=2;
+  const run=(texts:string[])=>indexedVectors("问",texts,"m",async xs=>{
+    batches.push([...xs]);
+    return xs.map(()=>Array(size).fill(1));
+  },"user",dir);
+  await run(["甲","甲","乙"]);
+  await run(["甲","丙"]);
+  size=3;
+  await run(["甲","丙"]);
+  await run(["甲","丙"]);
+  assert.deepEqual(batches,[["问","甲","乙"],["问","丙"],["问"],["甲","丙"],["问"]]);
+});

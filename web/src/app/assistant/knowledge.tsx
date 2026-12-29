@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { followup, type Topic } from "@/lib/knowledge-followup";
 import { BookOpen, Search, X } from "lucide-react";
 import type { KnowledgeResult } from "@/lib/knowledge";
 import { uploadAssistantFile } from "./chat-client";
@@ -12,6 +13,7 @@ export function Knowledge({initial,close,localAvailable}:{localAvailable:boolean
   const [message,setMessage] = useState("");
   const [busy,setBusy] = useState(false);
   const [chosen,setChosen] = useState<string[]>([]);
+  const [topic,setTopic]=useState<Topic>();
   const file=chosen[0];
   const [filter,setFilter]=useState("");
   const [kind,setKind]=useState("");
@@ -44,7 +46,7 @@ export function Knowledge({initial,close,localAvailable}:{localAvailable:boolean
           const doc=await uploadAssistantFile(item);
           ids.push(doc.id);
           setDocs(list=>[doc,...list]);
-          setChosen([...ids]);
+          setTopic(undefined);setChosen([...ids]);
         }
       } else {
         const start=more?offset:0;
@@ -55,7 +57,7 @@ export function Knowledge({initial,close,localAvailable}:{localAvailable:boolean
           !f.deleting && /\.(pdf|docx|xlsx|md|markdown|csv|txt)$/i.test(f.name));
         setDocs(list=>more?[...list,...personal.filter((d:{id:string})=>!list.some(x=>x.id===d.id))]:personal);
         setOffset(data.hasMore?start+50:0);
-        if(!more) setChosen(personal.length?[personal[0].id]:[]);
+        if(!more) {setTopic(undefined);setChosen(personal.length?[personal[0].id]:[]);}
         if (!personal.length) setMessage("本页未关联文件中没有可检索的文档。");
       }
     } catch (e) {
@@ -75,7 +77,7 @@ export function Knowledge({initial,close,localAvailable}:{localAvailable:boolean
       if(!response.ok) throw new Error((await response.json()).message||"操作失败");
       if(deleting){
         setDocs(list=>list.filter(d=>d.id!==id));
-        setChosen(ids=>ids.filter(x=>x!==id));
+        setTopic(undefined);setChosen(ids=>ids.filter(x=>x!==id));
       }else{
         const {indexed,total}=await response.json();
         setStatus(prev=>({...prev,[id]:indexed+"/"+total+" 个预览片段已索引"}));
@@ -84,7 +86,13 @@ export function Knowledge({initial,close,localAvailable}:{localAvailable:boolean
     finally{setBusy(false);}
   }
 
-  async function search(q:string, id:string, selected:string[]=[], useLocal=false) {
+  async function search(q:string, id:string, selected:string[]=[], useLocal=false, previous?:Topic) {
+    const next=followup(q,selected,previous);
+    if(next.error || next.query.length>120){
+      setMessage(next.error || "追问过长，请缩短问题。");
+      return;
+    }
+    if(next.focus!==undefined) selected=[selected[next.focus]];
     controller.current?.abort();
     const request = new AbortController();
     controller.current = request;
@@ -95,11 +103,15 @@ export function Knowledge({initial,close,localAvailable}:{localAvailable:boolean
       const response = await fetch("/api/assistant/knowledge",{
         method:"POST",signal:request.signal,redirect:"error",cache:"no-store",
         headers:{"Content-Type":"application/json"},
-        body:JSON.stringify({question:q,task:!selected.length && id ? Number(id) : undefined,files:selected.length?selected:undefined,local:useLocal}),
+        body:JSON.stringify({question:next.query,task:!selected.length && id ? Number(id) : undefined,files:selected.length?selected:undefined,local:useLocal}),
       });
       const data = await response.json();
       if (request.signal.aborted) return;
-      if (response.ok) setResult(data);
+      if (response.ok) {
+        setResult(data);
+        setTopic({...next,subject:data.comparison?.subject??next.subject,fields:data.comparison?.fields??next.fields});
+        if(selected.length>1 || previous) setQuestion("");
+      }
       else setMessage(data.message || "检索失败，请重试。");
     } catch {
       if (!request.signal.aborted) setMessage("无法读取知识库，请检查网络后重试。");
@@ -142,7 +154,7 @@ export function Knowledge({initial,close,localAvailable}:{localAvailable:boolean
           (!kind || d.name.toUpperCase().replace(/\.MARKDOWN$/,".MD").endsWith("."+kind)))).map(d=>
           <div key={d.id}>
             <label><input type="checkbox" checked={chosen.includes(d.id)} disabled={busy || (chosen.length===4 && !chosen.includes(d.id))}
-              onChange={e=>{setChosen(e.target.checked?[...chosen,d.id]:chosen.filter(x=>x!==d.id));setResult(undefined);setMessage("");}}/> {d.name}</label>
+              onChange={e=>{setTopic(undefined);setChosen(e.target.checked?[...chosen,d.id]:chosen.filter(x=>x!==d.id));setResult(undefined);setMessage("");}}/> {chosen.includes(d.id) && <small>第 {chosen.indexOf(d.id)+1} 份 · </small>}{d.name}</label>
             <div><a href={"/api/task-files/"+d.id} target="_blank" rel="noopener noreferrer">原文</a>
             {localAvailable && local && <>
               <button disabled={busy} onClick={()=>void manage(d.id,"inspect")}>查索引</button>
@@ -155,17 +167,21 @@ export function Knowledge({initial,close,localAvailable}:{localAvailable:boolean
       {offset>0 && <button disabled={busy} onClick={()=>void documents(undefined,true)}>加载更多</button>}
       {local && <small>索引检查和重建针对每份文档前 12 个候选位置。其他片段按问题检索时计算。</small>}
       <div className={s.scopeBar}><strong>{file?"已选 "+chosen.length+" / 4 份":"当前查任务"}</strong>
-        {file && <button disabled={busy} onClick={()=>{setChosen([]);setResult(undefined);setMessage("");}}>清空选择，查任务</button>}</div>
+        {file && <button disabled={busy} onClick={()=>{setTopic(undefined);setChosen([]);setResult(undefined);setMessage("");}}>清空选择，查任务</button>}</div>
     </div>}
     {localAvailable && <label><input type="checkbox" disabled={busy} checked={local}
-      onChange={e=>{setLocal(e.target.checked);setResult(undefined);}}/> 让站内模型读取问题和可见原文，进行语义检索和回答</label>}
+      onChange={e=>{setTopic(undefined);setLocal(e.target.checked);setResult(undefined);}}/> 让站内模型读取问题和可见原文，进行语义检索和回答</label>}
     <small>关键词检索支持合并表头和扫描页识别。PDF 最多检查前 32 页，其中最多识别 4 页无文字层的扫描页。</small>
-    <form onSubmit={e=>{e.preventDefault();void search(question,task,chosen,local);}}>
-      <input autoFocus required maxLength={120} aria-label="知识库问题" placeholder={chosen.length>1?"例如，对比负责人和材料费":"例如，样本量是多少？"}
+    {topic && <div className={s.scopeBar}>
+      <small>接着问 · {topic.focus!==undefined?"第 "+(topic.focus+1)+" 份 · ":""}{topic.query.replace(/预算和(.+)，扣除分项(合计)?$/, "预算扣除$1后$2").replace("预算和设备费和材料费和交通费，解释差价","预算与分项差额")}</small>
+      <button type="button" disabled={busy} onClick={()=>{setTopic(undefined);setResult(undefined);setMessage("");setQuestion("");}}>新问题</button>
+    </div>}
+    <form onSubmit={e=>{e.preventDefault();void search(question,task,chosen,local,topic);}}>
+      <input autoFocus required maxLength={120} aria-label="知识库问题" placeholder={topic && chosen.length>1?"例如，第二份呢？合计多少？":chosen.length>1?"例如，对比负责人和材料费":"例如，样本量是多少？"}
         value={question} disabled={busy} onChange={e=>{setQuestion(e.target.value);setResult(undefined);}}/>
       <button disabled={busy || !question.trim()}><Search/>{busy?"检索中":"查找"}</button>
       {!file && <input type="number" min="1" aria-label="任务编号" placeholder="任务编号（可选）" disabled={busy}
-        value={task} onChange={e=>{setTask(e.target.value);setResult(undefined);}}/>}
+        value={task} onChange={e=>{setTopic(undefined);setTask(e.target.value);setResult(undefined);}}/>}
     </form>
     {!file && <small>默认查最近更新的 8 项任务，每项最多 8 份最新成果。最多检索 4 个附件的部分原文，可指定任务编号缩小范围。</small>}
     <div role="status">{message || (result && (result.hits.length

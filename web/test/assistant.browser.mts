@@ -331,13 +331,28 @@ async function verify(browser: Browser, ctx: BrowserContext, username: string, w
     console.log(width,"local model answer and source OK");
   }
   await library.getByLabel("上传文档").setInputFiles(["甲","乙"].map((name,i)=>({
-    name:name+".md",mimeType:"text/markdown",buffer:Buffer.from("材料费为 "+(20+5*i)+" 元")
+    name:name+".md",mimeType:"text/markdown",buffer:Buffer.from("材料费为 "+(20+5*i)+" 元。预算为"+(100+40*i)+"元。设备费为"+(30+10*i)+"元。")
   })));
   await expect(library).toContainText("已选 2 / 4");
+  await expect(library.getByLabel("检索范围")).toContainText("第 1 份 · 甲.md");
+  await expect(library.getByLabel("检索范围")).toContainText("第 2 份 · 乙.md");
   await library.getByLabel("知识库问题").fill("对比材料费");
   await library.getByRole("button",{name:"查找"}).click();
   await expect(library).toContainText("相差 5元");
   await expect(library.locator("blockquote")).toHaveCount(2);
+  for(const [query,expected] of [
+    ["第二份呢？","材料费为 25 元"],["对比预算","相差 40元"],
+    ["为什么第二个贵这么多？","比第一份多10元"],["那把设备费去掉呢？","相差 30元"],["合计多少","合计 170元"]
+  ]){
+    await library.getByLabel("知识库问题").fill(query);
+    await library.getByRole("button",{name:"查找"}).click();
+    await expect(library).toContainText(expected);
+  }
+  assert.ok(await library.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  if(process.env.UI_ARTIFACT_DIR)
+    await page.screenshot({path:join(process.env.UI_ARTIFACT_DIR,"followup-"+width+".png")});
+  await library.getByRole("button",{name:"新问题",exact:true}).click();
+  await expect(library).not.toContainText("接着问");
   assert.ok(await library.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   if(process.env.UI_ARTIFACT_DIR)
     await page.screenshot({path:join(process.env.UI_ARTIFACT_DIR,"compare-"+width+".png")});
