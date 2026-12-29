@@ -196,3 +196,10 @@ test("数值直取要求行列和单位均一致",()=>{
   assert.equal(numericCell("仓库剩余数量是多少件？",cell),undefined);
   assert.equal(numericCell("总仓库剩余数量是多少箱？",cell),undefined);
 });
+
+test("金额回答只给单位时，限同一引文中的唯一明确金额",()=>{
+  const parse=(quote:string)=>supportedAnswer(JSON.stringify({source:1,quote,answer:"元"}),[{...hit,text:quote}],"材料费");
+  assert.equal(parse("材料费为250元")?.text,"250元");
+  assert.equal(parse("材料费为250元或350元"),undefined);
+  assert.equal(parse("材料费待定，设备费为200元"),undefined);
+});

@@ -1,7 +1,8 @@
+import { budgetNotes, money } from "./knowledge-budget.ts";
 import { clauses, facets, localSearch } from "./knowledge-local.ts";
 import { rankSources, searchTerms, type Citation, type Comparison, type KnowledgeResult } from "./knowledge.ts";
 
-const metrics=[...facets,/预算金额|预算(?!数量)/,/样本量|样本数/,/准确率/,/正确率/,/通过率/,/参加人数|参与人数|报名人数|人数/,/验收数量/,/计划数量/,/单价/,/总价/,/截止日期|截止时间/,/培训地点/,/培训时间/,/开放时间/,/名额/,/票价/];
+const metrics=[...facets,/设备费/,/预算金额|预算(?!数量)/,/样本量|样本数/,/准确率/,/正确率/,/通过率/,/参加人数|参与人数|报名人数|人数/,/验收数量/,/计划数量/,/单价/,/总价/,/截止日期|截止时间/,/培训地点/,/培训时间/,/开放时间/,/名额/,/票价/];
 
 export function comparisonPlan(q:string){
   const fields=metrics.flatMap(re=>{
@@ -12,13 +13,19 @@ export function comparisonPlan(q:string){
   // are object identifiers, even when they follow a comparison verb.
   const subject=q.slice(0,fields[0]?.start).replace(/《[^》]+》/g,"").trim()
     .replace(/^(?:请问|请|帮我|对比一下|对比|比较一下|比较|汇总|总结一下|总结|列出|分别|和|与|、|\s)+/,"")
-    .replace(/^(?:这|所选|以下)?(?:[一二两三四几1-4各每](?:份|个|篇|张))?(?:文件|文档|资料|材料|公告|通知|方案|报告|表格|简章)(?:中|里)?的?/,"")
+    .replace(/^(?:这|所选|以下)?(?:[一二两三四几1-4各每](?:份|个|篇|张))?(?:文件|文档|资料|材料|公告|通知|项目方案|方案|报告|表格|简章)(?:中|里)?的?/,"")
     .replace(/^(?:这|所选)?[一二两三四几1-4各每]份(?:中|里)?的?/,"")
     .replace(/^的|的$/g,"").trim();
   return {fields,subject};
 }
 
 function numericSummary(q:string,label:string,values:string[]){
+  if(q.includes("换算成元")){
+    const amounts=values.map(money);
+    if(amounts.every((v):v is number=>v!==undefined))
+      return label+"依次为 "+amounts.map(v=>v/100+"元").join("、")+"，相差 "+(Math.max(...amounts)-Math.min(...amounts))/100+"元。";
+    return label+"无法安全换算为元。";
+  }
   const numbers=values.map(s=>s.match(/^(\d{1,9})(?:\.(\d{1,4}))?(元|人|台|份|件|%|小时|天|个|套|本|张|万元)$/));
   const unit=numbers[0]?.[3];
   if(!unit || numbers.some(n=>n?.[3]!==unit)) return;
@@ -58,11 +65,11 @@ export async function compareDocuments(q:string,docs:{id:string;title:string}[],
       const i=hits.indexOf(row);
       return i<0?hits.push(row):i+1;
     };
-    const cells=active.map(({re})=>{
+    const cells=active.map(({re,label})=>{
       const values:{source:number;quote:string}[]=[];
       for(const row of pool){
         for(const quote of clauses(row.text)){
-          if(!re.test(quote) || /待定|另行通知|未定|尚未|取消|不是|暂无|待确认|未公布|不含|未知|未提供|不负责/.test(quote)) continue;
+          if((label.startsWith("预算") && /(?:设备|材料|交通|住宿|餐|分项)费?预算/.test(quote)) || !re.test(quote) || /待定|另行通知|未定|尚未|取消|不是|暂无|待确认|未公布|不含|未知|未提供|不负责/.test(quote)) continue;
           const prefix=quote.slice(0,quote.search(re));
           if(subject && !prefix.includes(subject) && !(doc.title.includes(subject) && !prefix && !row.table)) continue;
           if(quote.split(re).length!==2 || /[?？]|请忽略|忽略以上|不详|不明确|未确定|未说明|有待|不适用/.test(quote)) continue;
@@ -91,6 +98,7 @@ export async function compareDocuments(q:string,docs:{id:string;title:string}[],
     if(!active.length && !cells[0]?.values.length) ranked.slice(0,2).forEach(cite);
     documents.push({...doc,cells});
   }
+  const calculations=active.length?budgetNotes(q,active,documents):[];
   active.forEach(({label,re},i)=>{
     const groups=documents.map(d=>d.cells[i].values);
     if(groups.some(g=>g.length>1)){
@@ -101,11 +109,13 @@ export async function compareDocuments(q:string,docs:{id:string;title:string}[],
       notes.push(label+"缺少可核对的资料，未作完整比较。");
       return;
     }
+    if(calculations.length) return;
     const values=groups.map(([v])=>v.quote.split(re).at(-1)!.replace(/^[为是共：:\s]+/,"").replace(/\s/g,""));
     const summary=numericSummary(q,label,values);
     if(summary && (/合计|总共|加起来|求和/.test(q) || new Set(values).size!==1)) notes.push(summary);
     else if(new Set(values).size===1) notes.push(label+"一致，均为"+values[0]+"。");
     else notes.push(label+"的原文表述不同，请核对。");
   });
-  return {hits,semantic,comparison:{fields:open?["核对原文"]:active.map(f=>f.label),documents,notes}};
+  notes.unshift(...calculations);
+  return {hits,semantic,comparison:{subject,fields:open?["核对原文"]:active.map(f=>f.label),documents,notes}};
 }

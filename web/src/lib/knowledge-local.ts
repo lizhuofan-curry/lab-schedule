@@ -102,6 +102,15 @@ function requestedUnit(question:string) {
 }
 
 function completeAnswer(question:string, answer:string, quote:string) {
+  // Never accept a bare currency unit. Only restore the exact value of a
+  // single, explicitly named field from the same verified clause.
+  if (/^(?:万元|元)$/.test(answer.trim())) {
+    const field=question.match(/设备费|材料费|交通费|住宿费|餐费|预算金额|预算|押金|报名费/)?.[0];
+    if(!field || !quote.includes(field) || quote.split(field).length!==2) return;
+    const amount=quote.split(field)[1].match(/^[为是共：:\s]*(\d+(?:\.\d+)?\s*万?元)$/);
+    if(!amount || /[0-9]|不含|不收|免收|约为/.test(quote.split(field)[0])) return;
+    return amount[1];
+  }
   const list = /哪些|什么|清单|列出|准备|携带|要带|材料|证件|包括/.test(question);
 
   if (/不开门|不开放|停业|闭馆|休息/.test(question) && !/不开门|不开放|停业|闭馆|休息|暂停开放/.test(quote)) return;

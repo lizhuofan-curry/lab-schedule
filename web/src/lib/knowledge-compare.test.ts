@@ -49,3 +49,35 @@ test("文档数量可省略，成员组别和班级数字必须保留",async()=>
   const absent=await compare("对比四班的名额","六班名额为10人","一班名额为8人");
   assert.equal(absent.hits.length,0);
 });
+
+import { followup } from "./knowledge-followup.ts";
+test("追问按已选顺序，缺上下文或顺序不明不猜测",()=>{
+  const ids=["b","a"], topic={query:"对比甲组预算",fields:["预算"],subject:"甲组"};
+  const second=followup("第二份呢？",ids,topic);
+  assert.equal(second.focus,1);
+  assert.equal(second.query,"甲组 预算");
+  assert.equal(followup("它的设备费呢",ids,second).query,"甲组设备费");
+  assert.ok(followup("第三份呢",ids,topic).error);
+  assert.ok(followup("扣除设备费",ids).error);
+  assert.equal(followup("负责人是谁",ids,topic).query,"负责人是谁");
+});
+
+test("差价与扣减核对每份文档的证据，冲突或缺项不计算",async()=>{
+  const docs=["预算为0.5万元。设备费为200元","预算为8000元。设备费为1200元"];
+  const why=followup("为什么第二个贵这么多？",docs,{query:"对比预算"});
+  assert.match((await compare(why.query,...docs)).comparison.notes.join(""),/多1000元/);
+  const cut=followup("那把设备费去掉呢？",docs,why).query;
+  const {comparison,hits}=await compare(cut,...docs);
+  assert.match(comparison.notes[0],/相差 2000元/);
+  const total=followup("那合计多少？",docs,{query:cut});
+  assert.match((await compare(total.query,...docs)).comparison.notes[0],/合计 11600元/);
+  assert.equal(followup("第二组预算",docs,why).query,"第二组预算");
+  for(const d of comparison.documents) for(const c of d.cells) for(const v of c.values){
+    assert.equal(hits[v.source-1].file,d.id);
+    assert.ok(hits[v.source-1].text.includes(v.quote));
+  }
+  for(const bad of ["预算为8000元","预算为100元。设备费为200元",docs[1]+"。设备费为240元","设备费预算为200元。设备费为100元"]){
+    assert.match((await compare(cut,docs[0],bad)).comparison.notes[0],/未扣减/);
+  }
+  assert.match((await compare("对比预算换算成元",...docs)).comparison.notes[0],/相差 3000元/);
+});

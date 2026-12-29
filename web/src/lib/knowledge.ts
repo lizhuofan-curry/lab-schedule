@@ -19,6 +19,7 @@ export function locatorForLocation(location: string) {
   if (m) return {kind:"text-line" as const,value:m[1],label:"第 "+m[1]+" 行"};
 }
 export type Comparison = {
+  subject?:string;
   fields:string[];
   documents:{id:string;title:string;cells:{values:{source:number;quote:string}[]}[]}[];
   notes:string[];
