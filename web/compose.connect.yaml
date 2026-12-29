@@ -16,6 +16,7 @@ services:
       PUBLIC_HOST: ${APP_DOMAIN:?请设置与网站相同的 HTTPS 域名}
       MCP_GATEWAY_DRAFTS: "0"
       MCP_GATEWAY_CHAT: "0"
+      HENUBCI_KNOWLEDGE_READ: "${HENUBCI_KNOWLEDGE_READ:-0}"
       HENUBCI_PUBLIC_CLIENTS: ${HENUBCI_PUBLIC_CLIENTS:-}
     read_only: true
     cap_drop: [ALL]

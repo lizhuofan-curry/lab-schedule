@@ -2,6 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import { rankSources, searchTerms } from "./knowledge.ts";
 
+test("精确查表格行名时先给出带列名的值，保留行名且不提升相似对象",()=>{
+  const label = {task:null,round:null,title:"库存.xlsx",source:"共享文档",location:"sheet2.xml · A15",text:"绘图册"};
+  const value = {...label,location:"sheet2.xml · D15",text:"绘图册的余量为 79 本",table:{key:"绘图册",column:"余量"}};
+  const other = {...value,location:"sheet2.xml · D16",text:"绘图册套装的余量为 6 本",table:{key:"绘图册套装",column:"余量"}};
+  assert.deepEqual(rankSources([label,other,value],searchTerms("绘图册")),[value,label,other]);
+  assert.deepEqual(rankSources([label,other,value],searchTerms("绘图册套装")),[other]);
+});
+
 test("知识库问句、全角字符、任务范围与原文定位",()=>{
   const row = {task:1,round:1,title:"评测报告",source:"文件",location:"第 2 页",text:"样本量为 24"};
   assert.deepEqual(searchTerms("知识库：样本量是多少？"),["样本量"]);

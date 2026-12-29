@@ -213,6 +213,20 @@ Caddy仅将`/metrics/script.js`和`/metrics/api/send`代理到独立Umami服务�
 
 未登录或游客直接在浏览器打开附件链接时，303 跳转到登录页面。登录成功后回到同一附件，保留预览和合法页码。程序请求继续接收 401/403 JSON。响应不缓存，登录链接中不包含认证凭据。
 
+## MCP 知识库只读查询
+
+`POST /api/mcp/knowledge` 使用本站登录会话和同源 Origin。需要 `MCP_CONNECT_ENABLED=1`、`BETTER_AUTH_URL` 和至少 32 字符的 `BETTER_AUTH_SECRET`，允许保持 `MCP_TASK_WRITES=0`。仅限已登录的启用成员。远程网关另需 `HENUBCI_KNOWLEDGE_READ=1` 和本人临时授权 `personal:read knowledge:read`。只将结果提供给可信客户端。
+
+| JSON 中的 method | 其他必填字段 | data 中的结果 |
+| --- | --- | --- |
+| `list` | `scope` 为 `personal` 或 `shared`，`offset` 从 0 开始 | `documents` 仅含 id 和 title，每页最多 20 项，`nextOffset` 为 null 时结束 |
+| `search` | `files` 为 1–4 个不同 UUID，`question` 为关键词 | `hits` 返回匹配片段和位置 |
+| `ask` | 单个 UUID `file` 和 `question` | 本地模型答案通过核验时返回 `answer`，否则给出匹配片段与提示 |
+| `compare` | `files` 为 2–4 个不同 UUID，`question` 为对照问题 | `comparison` 按所选顺序给出指标、证据和说明 |
+| `citation` | 从同一条命中传入 `file`、`location`，将 `text` 原样作为 `quote` | 重新读取指定位置并核对引文，返回该处的上下文 |
+
+问题长度 1–120 字。文件须为本人或当前共享给本人的未关联文档。任一文件不可访问或引文无法复核时返回 404，检索过程中权限或文档发生变化时返回 409。出现 `skipped` 大于 0 时须说明有未解析材料。引用的 `source` 从 1 开始指向本次 `hits`。响应禁止缓存，不接受额外参数或索引管理操作。
+
 ## 本机 MCP 任务操作
 
 站点需显式配置 `MCP_TASK_WRITES=1`、有效的 `BETTER_AUTH_URL` 和至少 32 字符的 `BETTER_AUTH_SECRET`。外部站点只接受 HTTPS，隔离测试可用回环地址。仅启用且已注册的登录成员可用，所有 POST 均检查站点来源。

@@ -146,6 +146,8 @@ export async function attachmentPassages(name: string, bytes: Buffer, pdfText: (
   const push=(location:string,text:string,table?:Passage["table"])=>{
     if(target){
       if(location===target && text.trim()) passages.push({location,text});
+      else if(samples && target.startsWith(location+" · 字符 ") && !table)
+        for(const part of knowledgeChunks(location,text)) if(part.location===target) passages.push(part);
       return;
     }
     if(!samples || table || text.length<=280) return collect(location,text,table);
