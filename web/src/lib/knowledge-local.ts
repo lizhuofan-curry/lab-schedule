@@ -313,7 +313,14 @@ export async function localSearch(question:string, rows:Citation[], exact:Citati
     const cells = pool.filter(({table})=>table && table.key.length>=2 &&
       question.replace(/的/g,"").includes(table.key) && table.column && question.replace(/的/g,"").includes(table.column));
     const structured = pool.filter(r=>r.table && question.replace(/的/g,"").includes(r.table.key) && matchesObject(question,r.text));
-    const combined = [...cells,...ranked.map(m=>m.row),...exact]
+    // A short heading can outrank the sentence containing the full question
+    // stem. Prefer a unique literal completion within one document only.
+    const stem = question.replace(/^请问[，, ]*/, "").match(/^(.{4,80}?)(?:什么|哪些|多少)[?？]?$/u)?.[1];
+    const literal = stem && titles.length <= 1 && pool.every(r => r.file === pool[0].file && r.task === pool[0].task)
+      ? pool.filter(r => matchesObject(question, r.text) && clauses(r.text).some(c =>
+          c.startsWith(stem) && c.slice(stem.length).trim().length >= 2 && !/[?？]|待定|未定|请忽略|忽略以上/.test(c)))
+      : [];
+    const combined = [...cells,...(literal.length===1 ? literal : []),...ranked.map(m=>m.row),...exact]
       .filter(row=>!row.table || matchesObject(question,row.text));
     hits = combined.filter((r,i)=>combined.findIndex(v=>v.task===r.task && v.file===r.file && v.round===r.round && v.source===r.source && v.attachment===r.attachment &&
       v.location===r.location)===i).slice(0,6).map(r=>({...r,text:r.text.slice(0,280)}));

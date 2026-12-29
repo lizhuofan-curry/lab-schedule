@@ -1065,3 +1065,62 @@ test("错名候选需本人在原会话另行选人，选人不发布，停用�
   assert.doesNotMatch(JSON.stringify(now),/林嘉鹏/);
   assert.deepEqual(await counts(),baseline);
 });
+
+test("MCP 知识库只读：私有隔离、共享检索、对比、精确复核与撤销", async t => {
+  const { mkdtemp, rm } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const dir = await mkdtemp(join(tmpdir(), "mcp-library-"));
+  const prev = process.env;
+  process.env = {...prev, TASK_UPLOAD_DIR: dir, MCP_CONNECT_ENABLED:"1", MCP_TASK_WRITES:"0",
+    KNOWLEDGE_OLLAMA_PORT:""};
+  t.after(async () => { process.env = prev; await rm(dir, {recursive:true,force:true}); });
+  const { POST } = await import("@/app/api/mcp/knowledge/route");
+  const sharing = await import("@/app/api/assistant/knowledge/shares/route");
+  const { uploadTaskFile } = await import("@/lib/task-file-service");
+  const { getCurrentMember } = await import("@/lib/server-auth");
+  const writer = await register("资料甲","library01");
+  const reader = await register("资料乙","library02");
+  const actor = await getCurrentMember(request(writer,"/").headers);
+  assert.ok(actor);
+  const a = await uploadTaskFile(new File(["初版\n材料费为 32 元"],"城南.md"),actor);
+  const b = await uploadTaskFile(new File(["材料费为 21 元"],"城北.md"),actor);
+  const call = (member:Member, data:object) =>
+    POST(request(member,"/api/mcp/knowledge",JSON.stringify(data)));
+  const share = (audience:string) => sharing.POST(request(writer,"/api/assistant/knowledge/shares",
+    JSON.stringify({file:a.id,audience})));
+  const list = {method:"list",scope:"shared",offset:0};
+  const query = {method:"search",files:[a.id],question:"材料费"};
+  assert.equal((await call({...reader,cookie:""},list)).status,401);
+  const foreign = request(reader,"/api/mcp/knowledge",JSON.stringify(list));
+  foreign.headers.set("origin","https://invalid.example");
+  assert.equal((await POST(foreign)).status,403);
+  process.env.MCP_CONNECT_ENABLED="0";
+  assert.equal((await call(writer,query)).status,404);
+  process.env.MCP_CONNECT_ENABLED="1";
+  assert.equal((await call(reader,query)).status,404);
+  for (const invalid of [{...query,index:"rebuild"},{...query,studentId:writer.id},
+    {...query,task:1},{method:"share",file:a.id},{...query,files:[]},{...query,method:"compare"}]) {
+    assert.equal((await call(reader,invalid)).status,422);
+  }
+  assert.equal((await share("lab")).status,200);
+  const docs = await (await call(reader,list)).json();
+  assert.deepEqual(docs.data.documents,[{id:a.id,title:"城南.md"}]);
+  assert.equal((await call(reader,{...query,files:[a.id,b.id]})).status,404);
+  const result = await call(reader,query);
+  assert.match(result.headers.get("cache-control")!,/no-store/);
+  const hit = (await result.json()).data.hits[0];
+  assert.equal(hit.locator.value,"2");
+  const citation = {method:"citation",file:hit.file,location:hit.location,quote:hit.text};
+  assert.equal((await (await call(reader,citation)).json()).data.hits[0].text,"材料费为 32 元");
+  assert.equal((await call(reader,{...citation,location:"第 1 行"})).status,404);
+  const ask = await (await call(reader,{method:"ask",file:a.id,question:"材料费"})).json();
+  assert.equal(ask.data.answer,undefined);
+  assert.equal(ask.data.hits[0].file,a.id);
+  const pair = await (await call(writer,{method:"compare",files:[b.id,a.id],question:"对比材料费"})).json();
+  assert.match(pair.data.comparison.notes[0],/相差 11元/);
+  assert.equal((await share("private")).status,200);
+  const denied = await call(reader,citation);
+  assert.equal(denied.status,404);
+  assert.doesNotMatch(await denied.text(),/城南|材料费|32 元/);
+});

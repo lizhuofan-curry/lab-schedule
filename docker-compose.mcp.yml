@@ -40,6 +40,7 @@ services:
       # Exact env vars consumed by HenuBCI-MCP mobile/gateway.py
       # Upstream lab-schedule API is reached over the internal network at http://app:3000.
       PUBLIC_HOST: ${APP_DOMAIN:?请在 web/.env 中设置与网站相同的 HTTPS 域名 APP_DOMAIN}
+      HENUBCI_KNOWLEDGE_READ: "${HENUBCI_KNOWLEDGE_READ:-0}"
       MCP_GATEWAY_DRAFTS: "${MCP_GATEWAY_DRAFTS:-0}"
       # Optional: uncomment and set a JSON map of pinned HTTPS OAuth client callbacks when needed
       # (avoid `${VAR:-{}}` in Compose interpolation because nested braces truncate values).

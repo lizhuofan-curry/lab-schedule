@@ -95,3 +95,24 @@ test("增量索引只补新段落，同名模型维度改变后下一轮直接�
   await run(["甲","丙"]);
   assert.deepEqual(batches,[["问","甲","乙"],["问","丙"],["问"],["甲","丙"],["问"]]);
 });
+
+test("具体问句优先同一文件内唯一匹配的正文，标题和其他文件不能替代引文", async t => {
+  const env = {KNOWLEDGE_OLLAMA_PORT:"1234",KNOWLEDGE_EMBED_MODEL:"embed",KNOWLEDGE_CHAT_MODEL:"chat"};
+  const previous = process.env;
+  process.env = {...previous,...env};
+  t.after(() => { process.env = previous; });
+  const title = {...row, file:"a", text:"入场须知"};
+  const body = {...title, location:"第 2 行", text:"进场需要携带蓝色通行证。"};
+  t.mock.method(globalThis,"fetch",async (_url:string, init:RequestInit) => {
+    const {input}=JSON.parse(String(init.body));
+    return Response.json({details:{family:"test"}, embeddings:input?.map((v:string) =>
+      v===body.text ? [0.7,0.7] : [1,0]), response:JSON.stringify({source:1,quote:body.text,answer:"蓝色通行证"})});
+  });
+  const ask = (rows:typeof title[]) => localSearch("进场需要携带什么？",rows,[],new AbortController().signal);
+  const result = await ask([title,body]);
+  assert.equal(result.hits[0].location,body.location);
+  assert.equal(result.answer?.text,"蓝色通行证");
+  const other = await ask([title,{...body,file:"b"}]);
+  assert.equal(other.hits[0].text,title.text);
+  assert.equal(other.answer,undefined);
+});

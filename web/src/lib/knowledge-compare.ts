@@ -38,16 +38,16 @@ function numericSummary(q:string,label:string,values:string[]){
 
 // Keep every observation attached to its own document. Never infer a value
 // for another document from a high similarity score or a shared filename.
-export async function compareDocuments(q:string,docs:{id:string;title:string}[],rows:Citation[],signal:AbortSignal,scope?:string){
+export async function compareDocuments(q:string,docs:{id:string;title:string}[],rows:Citation[],signal:AbortSignal,scope?:string,useModel=!!scope){
   const {fields,subject}=comparisonPlan(q);
   const hits:Citation[]=[], notes:string[]=[];
   const documents:Comparison["documents"]=[];
-  let semantic=!!scope && rows.length>0;
+  let semantic=useModel && rows.length>0;
   const remainder=fields.reduce((text,f)=>text.replace(f.re,""),q);
   if(fields.length && /(?:和|与|、|以及)(?:[一-龥]{0,8})(?:费用?|时间|地点|日期|电话|地址|人数|数量|方式|要求|率|限额)/.test(remainder))
     notes.push("部分指标未识别，仅对比下方列出的项目。");
   if(fields.length>4) notes.push("一次最多对比四个指标，请缩小范围。");
-  const open=!!scope && !fields.length;
+  const open=useModel && !fields.length;
   if(!fields.length) notes.push(open?"按文档分别核对，证据不足时只列相关原文。":"未识别到可对比的指标，仅列出各文档的相关原文。");
   const active=fields.length>4?[]:fields;
   const terms=searchTerms(q);
@@ -55,7 +55,7 @@ export async function compareDocuments(q:string,docs:{id:string;title:string}[],
     signal.throwIfAborted();
     const pool=rows.filter(r=>r.file===doc.id);
     const exact=rankSources(pool,terms);
-    const result:Pick<KnowledgeResult,"hits"|"answer"|"semantic">|undefined=scope && pool.length ? await localSearch(q,pool,exact,signal,scope,!open) : undefined;
+    const result:Pick<KnowledgeResult,"hits"|"answer"|"semantic">|undefined = useModel && pool.length ? await localSearch(q,pool,exact,signal,scope,!open) : undefined;
     if(pool.length && !result?.semantic) semantic=false;
     const ranked=result?.hits ?? exact;
     // Keep all candidates for contradiction checks, but present the strongest matches first.

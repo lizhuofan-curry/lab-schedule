@@ -49,7 +49,10 @@ export function rankSources(rows: Citation[], terms: string[]) {
     if (!found.length || (!tableMatch && !terms.every(t=>text.includes(t)||context.includes(t)))) return [];
     const start = Math.max(0,text.indexOf(found[0])-55);
     const excerpt = (start ? "…" : "") + row.text.slice(start,start+190) + (row.text.length>start+190 ? "…" : "");
-    return [{score:found.length*10 + Number(text.includes(terms.join(" "))),hit:{...row,text:excerpt}}];
+    // A row label and the cells it describes both match a lookup by name.
+    // Prefer the value with its column and unit, keeping the label as evidence.
+    const namedCell = !!(key && column && terms.length===1 && compact(terms[0])===compact(key));
+    return [{score:found.length*10 + Number(text.includes(terms.join(" "))) + Number(namedCell),hit:{...row,text:excerpt}}];
   });
   return matches.sort((a,b)=>b.score-a.score).slice(0,6).map(m=>m.hit);
 }
