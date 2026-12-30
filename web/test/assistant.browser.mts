@@ -374,9 +374,104 @@ async function verify(browser: Browser, ctx: BrowserContext, username: string, w
   if(process.env.UI_ARTIFACT_DIR)
     await page.screenshot({path:join(process.env.UI_ARTIFACT_DIR,"sharing-"+width+".png")});
   console.log(width,"sharing confirmation, cancel and revoke OK");
+  const button=(name:string)=>library.getByRole("button",{name,exact:true});
+  await button("管理分类").click();
+  const folder="项目资料";
+  const tag="待复核";
+  await library.getByLabel("文件夹名称").fill(folder);
+  await button("新建文件夹").click();
+  await expect(button("重命名文件夹 "+folder)).toBeVisible();
+  await button("标签").click();
+  await library.getByLabel("标签名称").fill(tag);
+  await button("新建标签").click();
+  await expect(button("重命名标签 "+tag)).toBeVisible();
+  await button("关闭分类管理").click();
+  await button("批量管理").click();
+  const batch=library.getByLabel("管理范围");
+  await batch.getByRole("checkbox",{name:"甲.md",exact:true}).first().check();
+  await batch.getByRole("checkbox",{name:"乙.md",exact:true}).first().check();
+  await library.getByLabel("目标文件夹").selectOption({label:folder});
+  await button("应用").click();
+  await expect(library).toContainText("已移动 2 份文档");
+  await library.getByLabel("批量操作").selectOption("add");
+  await library.getByLabel("目标标签").selectOption({label:tag});
+  await button("应用").click();
+  await expect(library).toContainText("2 份文档已添加标签");
+  await library.getByLabel("批量操作").selectOption("star");
+  await button("应用").click();
+  await expect(library).toContainText("2 份文档已收藏");
+  await library.getByLabel("筛选文件夹").selectOption({label:folder});
+  await expect(library).toContainText("已选 0 / 2 份");
+  await expect(batch.getByRole("checkbox",{checked:true})).toHaveCount(0);
+  await library.getByLabel("全选本页").check();
+  if(process.env.UI_ARTIFACT_DIR) {
+    await library.evaluate(el=>el.scrollTop=0);
+    await page.screenshot({animations:"disabled",path:join(process.env.UI_ARTIFACT_DIR,"manage-"+width+".png")});
+  }
+  await library.getByLabel("批量操作").selectOption("delete");
+  page.once("dialog",dialog=>void dialog.dismiss());
+  await button("删除所选").click();
+  await expect(batch.getByRole("checkbox",{checked:true})).toHaveCount(2);
+  await button("完成管理").click();
+  await library.getByLabel("筛选标签").selectOption({label:tag});
+  await button("只看收藏").click();
+  await expect(button("只看收藏")).toHaveAttribute("aria-pressed","true");
+  const results=library.getByLabel("检索范围");
+  await expect(results.getByRole("checkbox")).toHaveCount(2);
+  await expect(results).toContainText("#"+tag);
+  await expect(results).not.toContainText("个人笔记.md");
+  assert.ok(await library.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  if(process.env.UI_ARTIFACT_DIR) {
+    await library.evaluate(el=>el.scrollTop=0);
+    await page.screenshot({animations:"disabled",path:join(process.env.UI_ARTIFACT_DIR,"organized-"+width+".png")});
+  }
+  await button("取消收藏 甲.md").click();
+  await expect(results.getByRole("checkbox")).toHaveCount(1);
+  await button("管理分类").click();
+  page.once("dialog",dialog=>void dialog.accept());
+  await button("删除文件夹 "+folder).click();
+  await expect(library.getByLabel("筛选文件夹")).toHaveValue("");
+  await button("关闭分类管理").click();
+  await button("只看收藏").click();
+  await expect(results.getByRole("checkbox")).toHaveCount(2);
+  await expect(results.getByRole("link",{name:"原文"})).toHaveCount(2);
+  await results.getByRole("checkbox",{name:"甲.md"}).check();
+  await library.getByLabel("知识库问题").fill("材料费是多少？");
+  await button("查找").click();
+  await expect(library.locator("blockquote").first()).toContainText("20 元");
+  console.log(width,"folders, tags, batch edit, delete cancellation, favorites, retained documents OK");
   assert.ok(await library.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
   if(process.env.UI_ARTIFACT_DIR)
     await page.screenshot({path:join(process.env.UI_ARTIFACT_DIR,"compare-"+width+".png")});
+  // Insert list-only fixtures in this disposable database so paging never needs 51 uploads.
+  const source=(await results.getByRole("link",{name:"原文"}).first().getAttribute("href"))!.split("/").at(-1)!;
+  const [owner]=await sql`select creator_id from task_files where id=${source}`;
+  const fixtures=Array.from({length:51},(_,i)=>({
+    id:randomUUID(),name:"分页资料-"+i+".md",creator_id:owner.creator_id,size:10,sha256:"b".repeat(64),
+  }));
+  await sql`insert into task_files ${sql(fixtures)}`;
+  await button("我的文档").click();
+  await expect(results.getByRole("checkbox")).toHaveCount(50);
+  await button("下一页").click();
+  await expect(results).toContainText("第 1 份 · 分页资料-");
+  await results.getByRole("checkbox",{name:"乙.md"}).check();
+  await expect(results).toContainText("第 2 份 · 乙.md");
+  await button("批量管理").click();
+  await expect(library).toContainText("已选 0 / 4 份");
+  await library.getByLabel("全选本页").check();
+  await button("上一页").click();
+  await expect(library).toContainText("已选 0 / 50 份");
+  await library.getByLabel("筛选文件名").fill("个人笔记");
+  await button("搜索文档").click();
+  await expect(batch.getByRole("checkbox")).toHaveCount(1);
+  await expect(batch).toContainText("个人笔记.md");
+  await library.getByLabel("全选本页").check();
+  await library.getByLabel("批量操作").selectOption("delete");
+  page.once("dialog",dialog=>void dialog.accept());
+  await button("删除所选").click();
+  await expect(library).toContainText("已删除 1 份文档");
+  await expect(batch.getByRole("checkbox")).toHaveCount(0);
+  console.log(width,"cross-page scope, page-only selection, global filtering and confirmed deletion OK");
   assert.equal(sent.length,count);
   await library.getByRole("button",{name:"关闭知识库"}).click();
   await expect(library).toHaveCount(0);

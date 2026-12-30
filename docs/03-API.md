@@ -292,9 +292,31 @@ Caddy仅将`/metrics/script.js`和`/metrics/api/send`代理到独立Umami服务�
 
 ### 实验室知识库
 
-管理中心使用 `POST /api/task-files` 逐个上传，`GET /api/task-files?offset=0` 每页读取 50 份本人未关联附件。前端按文件名与类型过滤已加载列表，选中的文件始终显示。删除须确认，使用现有未关联附件删除接口。文件关联任务后从个人入口移除。
+#### 文档整理与共享
 
-`POST /api/assistant/knowledge` 可传 `file`（单个 UUID）或 `files`（1–4 个互异 UUID），两者互斥，均不能与 `task` 同传。按请求顺序逐份校验本人归属与未关联状态，任一不可用返回 404，返回结果前重新核验。多选时返回 `comparison.fields`、`documents` 和 `notes`。每份文档的 cells 对应 fields，values 中的 source 是从 1 开始的 hits 序号，quote 为摘录。 引用会附带 locator。PDF 是 pdf-page 和页码，DOCX 是 docx-paragraph 和段落号，XLSX 是 xlsx-cell 和工作表加单元格，普通文本是 text-line。前端使用授权预览链接跳转，Word 与 Excel 由受控 HTML 定位页显示摘录，PDF 保持页码预览。缺项不补值。同项多条证据保留最多两条，避免直接算术。比较仅覆盖已提取片段，不能排除原文还有其他数据。明确请求合计时按同单位记录计算，不去重。无匹配指标且已启用站内模型时按文件分别问答，展示通过校验的原文。
+仅登录且启用的本站成员可操作，写入要求同源。逐份上传沿用 `POST /api/task-files`，检索候选限未关联任务、未标记删除且格式受支持的文档。个人整理不授予阅读或下载权限。MCP 保持只读。
+
+`GET /api/assistant/knowledge/shares` 返回 `data.{files,pinned,labels,groups,hasMore}`。文档含 `id/name/owner/audience/group` 和当前成员的 `folder`（ID 或 null）、`tags`（ID 数组）、`favorite`。分类列表含 `id/kind/name`。仅返回当前成员可见范围，响应禁止缓存。
+
+- `scope=mine|shared` 默认 mine。文件名子串 `q`、`type=PDF|DOCX|XLSX|MD|CSV|TXT`、`folder=ID|none`、`tag=ID`、`favorite=1` 可组合，省略表示不限。按创建时间和 ID 降序，每页 50 份，`offset` 默认为 0。
+- `pin` 可传最多 4 个逗号分隔的 UUID，用于跨页联查。仍符合条件且不在当前页的文档单列在 `pinned`，不占本页名额，不纳入本页全选。
+- `POST /api/assistant/knowledge/shares` 仅上传者可设置 `file` 和 `audience=private|lab|group`。仅 group 要求传本人所在的 `group`。private 撤销共享。
+
+`POST /api/assistant/knowledge/organization` 仅接受以下 JSON 操作，成员身份取自会话。成功返回 `{ok:true}`，创建和重命名还返回 `data.id`。
+
+| action | 其他字段 | 效果 |
+| --- | --- | --- |
+| create / rename / remove | `kind` 为 folder 或 tag。新建传 name，改名传 id 和 name，移除传 id | 名称规范化后 1–32 字符，同类不重名，每类每人最多 100 个。移除分类保留文档 |
+| move | files、folder | 指定文件夹 ID，传 null 移回未分类 |
+| tag | files、tag、value | 指定标签 ID，布尔值决定添加或移除，保留其他标签 |
+| favorite | files、value | 布尔值决定收藏或取消 |
+| delete | files、confirm 必须为 true | 仅上传者可删除未关联原文，共享同步失效 |
+
+`files` 要求 1–50 个互异 UUID。整批重新验证后再写，未登录 401，游客或跨站写入 403，分类或文档不可用 404，同名、已关联或达上限 409，输入无效 422。文件清理阶段若有失败，返回 503 和完成、失败数量，失败项可从未提交附件中重试。
+
+#### 检索、问答与引用
+
+`POST /api/assistant/knowledge` 可传 `file`（单个 UUID）或 `files`（1–4 个互异 UUID），两者互斥，均不能与 `task` 同传。按请求顺序逐份校验归属或当前共享权限以及未关联状态，任一不可用返回 404，返回结果前重新核验。多选时返回 `comparison.fields`、`documents` 和 `notes`。每份文档的 cells 对应 fields，values 中的 source 是从 1 开始的 hits 序号，quote 为摘录。 引用会附带 locator。PDF 是 pdf-page 和页码，DOCX 是 docx-paragraph 和段落号，XLSX 是 xlsx-cell 和工作表加单元格，普通文本是 text-line。前端使用授权预览链接跳转，Word 与 Excel 由受控 HTML 定位页显示摘录，PDF 保持页码预览。缺项不补值。同项多条证据保留最多两条，避免直接算术。比较仅覆盖已提取片段，不能排除原文还有其他数据。明确请求合计时按同单位记录计算，不去重。无匹配指标且已启用站内模型时按文件分别问答，展示通过校验的原文。
 
 单份个人文件传 `local:true`、`index:"inspect"` 或 `index:"rebuild"`，并带非空 question（界面使用“索引”），返回 `{indexed,total}`。仅检查或重建无关键词时最多 12 个候选位置的向量，非全文索引。需同时配置本机模型和索引目录。普通任务请求不支持此操作。
 

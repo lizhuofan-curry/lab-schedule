@@ -1124,3 +1124,174 @@ test("MCP 知识库只读：私有隔离、共享检索、对比、精确复核�
   assert.equal(denied.status,404);
   assert.doesNotMatch(await denied.text(),/城南|材料费|32 元/);
 });
+
+test("个人整理与共享分离，跨页筛选、批量边界及文件生命周期", async t => {
+  const { mkdtemp, rm, stat } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const dir = await mkdtemp(join(tmpdir(), "library-organize-"));
+  const prev = process.env;
+  process.env = {...prev, TASK_UPLOAD_DIR:dir};
+  t.after(async () => { process.env=prev; await rm(dir,{recursive:true,force:true}); });
+  const { POST } = await import("@/app/api/assistant/knowledge/organization/route");
+  const shares = await import("@/app/api/assistant/knowledge/shares/route");
+  const { getCurrentMember } = await import("@/lib/server-auth");
+  const { uploadTaskFile } = await import("@/lib/task-file-service");
+  const writer = await register("整理甲","organizer01");
+  const reader = await register("整理乙","organizer02");
+  const api = "/api/assistant/knowledge/organization";
+  const path = "/api/assistant/knowledge/shares";
+  const post = (m:Member,args:object) => POST(request(m,api,JSON.stringify(args)));
+  const list = async (m:Member,q="") => {
+    const resp=await shares.GET(request(m,path+"?"+q));
+    assert.equal(resp.status,200);
+    assert.match(resp.headers.get("Cache-Control")??"",/no-store/);
+    return (await resp.json()).data;
+  };
+  const add = async (m:Member,kind:string,name:string) => {
+    const resp=await post(m,{action:"create",kind,name});
+    assert.equal(resp.status,200);
+    return (await resp.json()).data.id as number;
+  };
+  const a = await getCurrentMember(request(writer,"/").headers);
+  const b = await getCurrentMember(request(reader,"/").headers);
+  assert.ok(a && b);
+  const first = await uploadTaskFile(new File(["甲"],"进度_100%.md"),a);
+  const second = await uploadTaskFile(new File(["乙"],"实验.txt"),a);
+  const own = await uploadTaskFile(new File(["丙"],"乙的笔记.md"),b);
+  const files = [first.id,second.id];
+  const fav = {action:"favorite",files,value:true};
+  for (const [cookie,status] of [["",401],["bci_guest_access=1",403]] as const) {
+    const guest={id:0,cookie};
+    assert.equal((await post(guest,fav)).status,status);
+    assert.equal((await shares.GET(request(guest,path))).status,status);
+  }
+  const cross=request(writer,api,JSON.stringify(fav));
+  cross.headers.set("origin","https://example.org");
+  assert.equal((await POST(cross)).status,403);
+  assert.equal((await post(writer,{...fav,studentId:reader.id})).status,422);
+  assert.equal((await post(writer,{...fav,files:[...files,own.id]})).status,404);
+  assert.equal((await list(writer,"favorite=1")).files.length,0);
+  const folder = await add(writer,"folder","实验 A");
+  const folder2 = await add(writer,"folder","归档");
+  const tag = await add(writer,"tag","实验 A");
+  const tag2 = await add(writer,"tag","待复查");
+  assert.equal((await post(writer,{action:"create",kind:"folder",name:" 实验 ａ "})).status,409);
+  assert.equal((await post(reader,{action:"rename",kind:"tag",id:tag,name:"其他"})).status,404);
+  assert.equal((await post(reader,{action:"remove",kind:"folder",id:folder})).status,404);
+  assert.equal((await post(reader,{action:"move",folder,files:[own.id]})).status,404);
+  assert.equal((await post(writer,{action:"move",folder:tag,files})).status,404);
+  for (const cmd of [fav,fav,{action:"move",folder,files},{action:"tag",tag,value:true,files},
+    {action:"tag",tag:tag2,value:true,files},{action:"rename",kind:"tag",id:tag,name:"第一组"}])
+    assert.equal((await post(writer,cmd)).status,200);
+  const filtered=await list(writer,`folder=${folder}&tag=${tag}&favorite=1&type=MD&q=_100%25`);
+  assert.equal(filtered.files.length,1);
+  assert.deepEqual(filtered.files[0].tags,[tag,tag2]);
+  assert.equal(filtered.files[0].id,first.id);
+  assert.ok(filtered.labels.some((l:{name:string})=>l.name==="第一组"));
+  assert.equal((await post(writer,{action:"move",folder:folder2,files})).status,200);
+  assert.equal((await list(writer,"folder="+folder)).files.length,0);
+  assert.equal((await post(writer,{action:"tag",tag:tag2,files,value:false})).status,200);
+  assert.equal((await list(writer,"tag="+tag2)).files.length,0);
+  assert.equal((await list(writer,"tag="+tag)).files.length,2);
+  const share=(audience:string)=>shares.POST(request(writer,path,JSON.stringify({file:first.id,audience})));
+  assert.equal((await share("lab")).status,200);
+  const incoming=(await list(reader,"scope=shared"));
+  assert.deepEqual(incoming.labels,[]);
+  const seen=incoming.files.find((d:{id:string})=>d.id===first.id);
+  assert.ok(seen && !seen.favorite && !seen.folder && !seen.tags.length);
+  const personal=await add(reader,"folder","实验 A");
+  assert.equal((await post(reader,{action:"move",folder:personal,files:[first.id]})).status,200);
+  assert.equal((await post(reader,{...fav,files:[first.id]})).status,200);
+  assert.equal((await list(reader,"scope=shared&favorite=1&folder="+personal)).files.length,1);
+  const badDelete={action:"delete",files:[own.id,first.id],confirm:true};
+  assert.equal((await post(reader,badDelete)).status,404);
+  assert.ok((await stat(join(dir,own.id))).isFile());
+  assert.equal((await list(reader)).files.length,1);
+  assert.equal((await list(writer,"folder="+folder2)).files.length,2);
+  assert.equal((await share("private")).status,200);
+  const revoked=await list(reader,"scope=shared&favorite=1&pin="+first.id);
+  assert.deepEqual(revoked.files,[]);
+  assert.deepEqual(revoked.pinned,[]);
+  assert.equal((await post(reader,{...fav,files:[first.id]})).status,404);
+  for (const entry of [{kind:"folder",id:folder2},{kind:"tag",id:tag}])
+    assert.equal((await post(writer,{action:"remove",...entry})).status,200);
+  assert.equal((await list(writer,"folder=none&favorite=1")).files.length,2);
+  assert.equal((await post(writer,{...fav,value:false})).status,200);
+  assert.equal((await list(writer,"favorite=1")).files.length,0);
+  const more = Array.from({length:50},(_,i)=>({id:randomUUID(),creator_id:writer.id,name:"占位"+i+".md",size:10,sha256:"a".repeat(64)}));
+  await sql`insert into task_files ${sql(more)}`;
+  assert.equal((await list(writer)).hasMore,true);
+  assert.equal((await list(writer,"offset=50")).files.length,2);
+  const result=await list(writer,"pin="+[first.id,more[0].id,own.id].join(","));
+  assert.deepEqual(result.pinned.map((f:{id:string})=>f.id),[first.id]);
+  assert.equal((await list(writer,"type=TXT&pin="+first.id)).pinned.length,0);
+  assert.equal((await list(writer,"q=进度")).files[0].id,first.id);
+  assert.equal((await post(writer,{...fav,files:more.map(f=>f.id)})).status,200);
+  assert.equal((await list(writer,"favorite=1")).files.length,50);
+  assert.equal((await post(writer,{action:"delete",files})).status,422);
+  assert.equal((await post(writer,{action:"delete",files,confirm:true})).status,200);
+  for(const id of files) await assert.rejects(stat(join(dir,id)),{code:"ENOENT"});
+  assert.equal((await sql`select * from knowledge_favorites where file_id=${first.id}`).length,0);
+  assert.equal((await sql`select * from knowledge_file_labels where file_id=${first.id}`).length,0);
+});
+
+test("任务绑定移除共享与全部个人分类，批量清理失败仍可重试", async t => {
+  const { mkdtemp, rm, mkdir, rename, stat } = await import("node:fs/promises");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const dir=await mkdtemp(join(tmpdir(),"library-life-"));
+  const prev=process.env;
+  process.env={...prev,TASK_UPLOAD_DIR:dir};
+  t.after(async()=>{process.env=prev;await rm(dir,{recursive:true,force:true});});
+  const { getCurrentMember }=await import("@/lib/server-auth");
+  const { uploadTaskFile, deleteTaskFile }=await import("@/lib/task-file-service");
+  const { createTask }=await import("@/lib/task-service");
+  const { taskCreateSchema }=await import("@/lib/task-schema");
+  const { POST }=await import("@/app/api/assistant/knowledge/organization/route");
+  const shares=await import("@/app/api/assistant/knowledge/shares/route");
+  const owner=await register("归档甲","archive01");
+  const reader=await register("归档乙","archive02");
+  const actor=await getCurrentMember(request(owner,"/").headers);
+  assert.ok(actor);
+  const upload=(name:string)=>uploadTaskFile(new File(["附件"],name+".md"),actor);
+  const bound=await upload("任务要求");
+  const ok=await upload("成功");
+  const failed=await upload("重试");
+  const post=(m:Member,cmd:object)=>POST(request(m,"/api/assistant/knowledge/organization",JSON.stringify(cmd)));
+  assert.equal((await shares.POST(request(owner,"/api/assistant/knowledge/shares",
+    JSON.stringify({file:bound.id,audience:"lab"})))).status,200);
+  for (const member of [owner,reader]) {
+    const label=await post(member,{action:"create",kind:"tag",name:"审核"});
+    const tag=(await label.json()).data.id;
+    assert.equal((await post(member,{action:"tag",tag,files:[bound.id],value:true})).status,200);
+    assert.equal((await post(member,{action:"favorite",files:[bound.id],value:true})).status,200);
+  }
+  await createTask(taskCreateSchema.parse({
+    title:"绑定附件",description:"阅读文档",kind:"assigned",delivery:"individual",deadline:null,
+    capacity:null,directIds:[reader.id],groupIds:[],fileIds:[bound.id],
+  }),actor);
+  for (const table of ["knowledge_file_labels","knowledge_favorites","knowledge_shares"]) {
+    assert.equal((await sql`select 1 from ${sql(table)} where file_id=${bound.id}`).length,0);
+  }
+  const remove=(files:string[])=>post(owner,{action:"delete",files,confirm:true});
+  assert.equal((await remove([ok.id,bound.id])).status,409);
+  assert.ok((await stat(join(dir,ok.id))).isFile());
+  // A directory in place of the test file forces unlink to fail, even for a privileged test process.
+  const path=join(dir,failed.id);
+  await rename(path,path+".saved");
+  await mkdir(path);
+  const partial=await remove([ok.id,failed.id]);
+  assert.equal(partial.status,503);
+  assert.match((await partial.json()).message,/已清理 1 份，另有 1 份/);
+  const rows=await sql`select id,deleting_at from task_files where id in (${ok.id},${failed.id})`;
+  assert.equal(rows.length,1);
+  assert.equal(rows[0].id,failed.id);
+  assert.ok(rows[0].deleting_at);
+  assert.equal((await post(owner,{action:"favorite",files:[failed.id],value:true})).status,404);
+  await rm(path,{recursive:true});
+  await rename(path+".saved",path);
+  await deleteTaskFile(failed.id,actor);
+  assert.equal((await sql`select 1 from task_files where id=${failed.id}`).length,0);
+  assert.ok((await stat(join(dir,bound.id))).isFile());
+});

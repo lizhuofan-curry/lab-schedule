@@ -15,6 +15,8 @@ import {
 import { db } from "@/db";
 import {
   knowledgeShares,
+  knowledgeFileLabels,
+  knowledgeFavorites,
   auditLogs,
   collabTasks,
   groupMembers,
@@ -433,6 +435,8 @@ async function bindFiles(
   )
     fail("INVALID_FILE", "附件不存在或不属于本次任务，请重新上传。");
   await tx.delete(knowledgeShares).where(inArray(knowledgeShares.fileId,ids));
+  await tx.delete(knowledgeFileLabels).where(inArray(knowledgeFileLabels.fileId, ids));
+  await tx.delete(knowledgeFavorites).where(inArray(knowledgeFavorites.fileId, ids));
   await tx.update(taskFiles).set({ taskId }).where(inArray(taskFiles.id, ids));
 }
 function roundRequirements(round: Round) {
@@ -1423,16 +1427,19 @@ export async function unboundFiles(actor: CurrentMember, offset = 0, fileId?: st
   return { files: files.slice(0, 50), hasMore: files.length > 50 };
 }
 
-export async function markFileDeletion(id: string, actor: CurrentMember) {
+// Validate the entire selection before marking any row. Filesystem I/O happens after commit.
+export async function markFileDeletion(ids: string[], actor: CurrentMember, libraryOnly = false) {
   return db.transaction(async (tx) => {
     await lockTaskGraph(tx);
     await validActor(tx, actor);
-    const [file] = await tx.select().from(taskFiles).where(eq(taskFiles.id, id));
-    if (!file || file.creatorId !== actor.studentId)
+    const files = await tx.select().from(taskFiles).where(inArray(taskFiles.id, ids)).for("update");
+    if (!ids.length || files.length !== ids.length || files.some(f => f.creatorId !== actor.studentId ||
+      (libraryOnly && !/\.(pdf|docx|xlsx|md|markdown|txt|csv)$/i.test(f.name))))
       fail("FILE_NOT_FOUND", "附件不存在或不属于你，请刷新未提交附件列表。", 404);
-    if (file.taskId !== null)
+    if (files.some(f => f.taskId !== null))
       fail("FILE_IN_USE", "附件已进入任务历史，不能清理；请仅移除当前表单中的引用。", 409);
-    await tx.update(taskFiles).set({ deletingAt: file.deletingAt ?? new Date() }).where(eq(taskFiles.id, id));
+    await tx.update(taskFiles).set({ deletingAt: new Date() })
+      .where(and(inArray(taskFiles.id, ids), isNull(taskFiles.deletingAt)));
   });
 }
 

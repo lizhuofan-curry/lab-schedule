@@ -176,6 +176,13 @@
       "when": 1798934400005,
       "tag": "0024_knowledge_shares",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "7",
+      "when": 1798934400006,
+      "tag": "0025_knowledge_organization",
+      "breakpoints": true
     }
   ]
 }

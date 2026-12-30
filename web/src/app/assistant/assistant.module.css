@@ -2046,7 +2046,7 @@
 
 .knowledge {
   margin: auto;
-  width: min(580px, 94vw);
+  width: min(720px, 94vw);
   max-height: 85dvh;
   padding: clamp(16px, 4vw, 26px);
   color: var(--ink);
@@ -2059,42 +2059,16 @@
 .knowledge::backdrop { background: rgb(20 18 38 / 40%); }
 .knowledge header { display:flex; align-items:center; gap:10px; font-size:18px; font-weight:700; }
 .knowledge header button { margin-left:auto; padding:8px; }
-.knowledge form { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; margin:14px 0; }
-.knowledge input,.knowledge form button {
+.knowledge > form { display:grid; grid-template-columns:minmax(0,1fr) auto; gap:8px; margin:14px 0; }
+.knowledge input,.knowledge > form button {
   background:var(--paper); color:var(--ink); min-width:0;
   border:1px solid var(--ink-soft); padding:10px; border-radius:10px;
 }
-.knowledge form button { background:var(--surface-soft); font-weight:700; }
+.knowledge > form button { background:var(--surface-soft); font-weight:700; }
 .knowledge small,.knowledge p { display:block; color:var(--ink-soft); margin:6px 0; font-size:13px; }
 .knowledge section,.knowledge [role=status]:not(:empty) { margin-top:14px; }
 .knowledge section { border-top:1px solid var(--line); padding-top:12px; }
 .knowledge a { font-weight:700; text-decoration:underline; }
 .knowledge blockquote { background:var(--surface-soft); border-radius:10px; padding:12px; margin:0; white-space:pre-wrap; }
-.libraryTools button[aria-pressed=true] { border-color:var(--ink); font-weight:700; }
-.docList > div > div { min-width:0; max-width:100%; }
-.libraryTools { flex-wrap:wrap; display:flex; gap:10px; margin-top:12px; }
-.libraryTools :is(button,label), .knowledge select {
-  color:var(--ink); background:var(--surface-soft); border:1px solid var(--line);
-  padding:8px 12px; border-radius:10px; cursor:pointer;
-}
-.knowledge select { width:100%; margin:6px 0; }
-
-.library { font-size:14px; margin:12px 0; }
-.docFilters,.scopeBar,.docList > div,.docList > div > div {
-  display:flex; gap:10px; align-items:center; flex-wrap:wrap;
-}
-.docFilters input { min-width:0; flex:1; }
-.docFilters select { width:auto; }
-.docList { overflow:auto; max-height:min(26dvh,240px); }
-.docList > div,.scopeBar { justify-content:space-between; padding:9px 4px; border-bottom:1px solid var(--line); }
-.docList label { cursor:pointer; font-weight:600; min-width:0; }
-.docList label small { display:inline; margin:0; }
-.docList select { width:auto; max-width:min(170px,100%); margin:0; padding:6px; }
-@media (max-width:600px) {
-  .docList > div { display:grid; grid-template-columns:minmax(0,1fr); gap:6px; }
-  .docList > div > div { gap:12px; }
-  .docList select { max-width:56%; }
-}
-.library button,.docList a { color:var(--ink-soft); font-size:13px; text-decoration:underline; text-underline-offset:3px; }
-.library button:disabled { opacity:.5; }
+.scopeBar { display:flex; gap:10px; align-items:center; flex-wrap:wrap; justify-content:space-between; padding:9px 4px; border-bottom:1px solid var(--line); }
 .docCard { margin-top:10px; padding:12px; background:var(--surface-soft); border:1px solid var(--line); border-radius:12px; }
