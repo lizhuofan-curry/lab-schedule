@@ -9,6 +9,8 @@ import {
   jsonb,
   pgTable,
   primaryKey,
+  foreignKey,
+  unique,
   serial,
   smallint,
   text,
@@ -794,4 +796,49 @@ export const knowledgeShares = pgTable("knowledge_shares", {
 },t=>[
   index("knowledge_shares_group").on(t.groupId),
   check("knowledge_audience",sql`(${t.audience} = 'lab' AND ${t.groupId} IS NULL) OR (${t.audience} = 'group' AND ${t.groupId} IS NOT NULL)`),
+]);
+
+// Organization belongs to the viewer. A label never conveys access to a file.
+export const knowledgeLabels = pgTable("knowledge_labels", {
+  id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+  studentId: bigint("student_id", { mode: "number" }).notNull().references(() => students.id, { onDelete: "cascade" }),
+  kind: text("kind", { enum: ["folder", "tag"] }).notNull(),
+  name: text("name").notNull(),
+}, t => [
+  unique("knowledge_labels_owner").on(t.studentId, t.kind, t.id),
+  uniqueIndex("knowledge_labels_name").on(t.studentId, t.kind, sql`lower(${t.name})`),
+  check("knowledge_labels_kind_check", sql`${t.kind} in ('folder','tag')`),
+  check("knowledge_labels_name_check", sql`${t.name} = btrim(${t.name}) and char_length(${t.name}) between 1 and 32`),
+]);
+
+export const knowledgeFileLabels = pgTable("knowledge_file_labels", {
+  studentId: bigint("student_id", { mode: "number" }).notNull(),
+  kind: text("kind", { enum: ["folder", "tag"] }).notNull(),
+  labelId: bigint("label_id", { mode: "number" }).notNull(),
+  fileId: text("file_id").notNull().references(() => taskFiles.id, { onDelete: "cascade" }),
+}, t => [
+  primaryKey({ columns: [t.studentId, t.kind, t.labelId, t.fileId] }),
+  foreignKey({ name: "knowledge_label_owner_fk", columns: [t.studentId, t.kind, t.labelId],
+    foreignColumns: [knowledgeLabels.studentId, knowledgeLabels.kind, knowledgeLabels.id] }).onDelete("cascade"),
+  index("knowledge_labels_file").on(t.fileId, t.studentId),
+  uniqueIndex("knowledge_one_folder").on(t.studentId, t.fileId).where(sql`${t.kind} = 'folder'`),
+]);
+
+export const knowledgeFavorites = pgTable("knowledge_favorites", {
+  studentId: bigint("student_id", { mode: "number" }).notNull().references(() => students.id, { onDelete: "cascade" }),
+  fileId: text("file_id").notNull().references(() => taskFiles.id, { onDelete: "cascade" }),
+}, t => [
+  primaryKey({ columns: [t.studentId, t.fileId] }),
+  index("knowledge_favorites_file").on(t.fileId),
+]);
+
+// The first file UUID is a series key, never an authorization token.
+// Keep a vacant sequence number on deletion to avoid reusing a published version.
+export const knowledgeVersions = pgTable("knowledge_versions", {
+  seriesId: text("series_id").notNull(),
+  version: integer("version").notNull(),
+  fileId: text("file_id").unique().references(() => taskFiles.id, {onDelete:"set null"}),
+}, t=>[
+  primaryKey({columns:[t.seriesId,t.version]}),
+  check("knowledge_versions_version_check",sql`${t.version} > 0`),
 ]);

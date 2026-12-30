@@ -101,7 +101,10 @@ function sheetContext(values:Map<string,string>, merges:string[]) {
   };
 }
 
-export async function attachmentPassages(name: string, bytes: Buffer, pdfText: (data:Buffer,pages?:8|32,recognized?:Set<number>)=>Promise<string>, terms?:string[], samples?:Passage[], target?:string) {
+// Full evidence stream for version analysis. The regular retrieval shortlist
+// stays independent of this bounded consumer.
+export type PassageSink = { add:(passage:Passage)=>void; incomplete:()=>void };
+export async function attachmentPassages(name: string, bytes: Buffer, pdfText: (data:Buffer,pages?:8|32,recognized?:Set<number>)=>Promise<string>, terms?:string[], samples?:Passage[], target?:string, sink?:PassageSink) {
   const passages: Passage[] = [];
 
   // Keep a bounded shortlist across the document rather than the first lines.
@@ -144,6 +147,7 @@ export async function attachmentPassages(name: string, bytes: Buffer, pdfText: (
     passages.push({location, text:line.length > 180 ? line.slice(0,180)+"…" : line,...(table && {table})});
   };
   const push=(location:string,text:string,table?:Passage["table"])=>{
+    if(sink) return sink.add({location,text,...(table && {table})});
     if(target){
       if(location===target && text.trim()) passages.push({location,text});
       else if(samples && target.startsWith(location+" · 字符 ") && !table)
@@ -157,7 +161,10 @@ export async function attachmentPassages(name: string, bytes: Buffer, pdfText: (
   if (ext === "pdf") {
     const limit = samples ? 32 : 8;
     const recognized = new Set<number>();
-    (await pdfText(bytes,limit,samples ? recognized : undefined)).split("\f").slice(0,limit).forEach((page,i)=>{
+    const pages=(await pdfText(bytes,limit,samples ? recognized : undefined)).split("\f");
+    if (pages.at(-1)==="") pages.pop();
+    if(pages.length>=limit || pages.some(p=>!p.trim())) sink?.incomplete();
+    pages.slice(0,limit).forEach((page,i)=>{
       const chunks = samples ? page.split(recognized.has(i+1) ? /\n/ : /\r?\n\s*\r?\n|(?<=。)/u) : [page];
       for (const chunk of chunks) push("第 "+(i+1)+" 页"+(recognized.has(i+1) ? " · OCR" : ""),samples ? chunk.replace(/\r?\n/g,"") : chunk);
     });
@@ -175,6 +182,7 @@ export async function attachmentPassages(name: string, bytes: Buffer, pdfText: (
         readXml(await readPart(zip,"xl/sharedStrings.xml",budget),"si",text=>strings.push(text));
       }
       const sheets = Object.keys(zip.files).filter(k=>/^xl\/worksheets\/sheet\d+\.xml$/.test(k));
+      if(sheets.length>4) sink?.incomplete();
       for (const path of sheets.slice(0,4)) {
         if (!samples && passages.length >= 12) break;
         const values=new Map<string,string>(), merges:string[]=[];
@@ -203,6 +211,7 @@ export async function attachmentPassages(name: string, bytes: Buffer, pdfText: (
       }
     }
   } else if (ext && ["md","txt","markdown","csv"].includes(ext)) {
+    if(bytes.length>256*1024) sink?.incomplete();
     new TextDecoder("utf-8",{fatal:true}).decode(bytes.subarray(0,256*1024),{stream:bytes.length>256*1024})
       .split(/\r?\n/).forEach((line,i)=>push("第 "+(i+1)+" 行",line));
   }

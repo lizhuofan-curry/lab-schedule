@@ -1,6 +1,7 @@
 import "server-only";
 import { getCurrentMember, getCurrentViewer } from "./server-auth";
 import { TaskError } from "./task-service";
+import { taskFileUploadSchema } from "./task-schema";
 import type { z } from "zod";
 export function taskError(error: unknown) {
   if (error instanceof TaskError)
@@ -118,4 +119,25 @@ export async function readInput<T>(request: Request, schema: z.ZodType<T>) {
       parsed.error.issues[0]?.message ?? "输入无效，请检查后重试。",
     );
   return parsed.data;
+}
+
+export async function readUpload(request: Request) {
+  const bytes = await boundedBody(request, 11 * 1024 * 1024);
+  let form: FormData;
+  try {
+    form = await new Response(bytes, {
+      headers: { "content-type": request.headers.get("content-type") ?? "" },
+    }).formData();
+  } catch {
+    throw new TaskError("INVALID_FILE", "文件上传格式无效，请重新选择文件。");
+  }
+  if ([...form.keys()].length !== 1)
+    throw new TaskError("INVALID_FILE", "请每次上传一个文件。");
+  const parsed = taskFileUploadSchema.safeParse(Object.fromEntries(form));
+  if (!parsed.success)
+    throw new TaskError(
+      "INVALID_FILE",
+      parsed.error.issues[0]?.message ?? "请重新选择文件。",
+    );
+  return parsed.data.file;
 }

@@ -15,6 +15,9 @@ import {
 import { db } from "@/db";
 import {
   knowledgeShares,
+  knowledgeVersions,
+  knowledgeFileLabels,
+  knowledgeFavorites,
   auditLogs,
   collabTasks,
   groupMembers,
@@ -433,6 +436,8 @@ async function bindFiles(
   )
     fail("INVALID_FILE", "附件不存在或不属于本次任务，请重新上传。");
   await tx.delete(knowledgeShares).where(inArray(knowledgeShares.fileId,ids));
+  await tx.delete(knowledgeFileLabels).where(inArray(knowledgeFileLabels.fileId, ids));
+  await tx.delete(knowledgeFavorites).where(inArray(knowledgeFavorites.fileId, ids));
   await tx.update(taskFiles).set({ taskId }).where(inArray(taskFiles.id, ids));
 }
 function roundRequirements(round: Round) {
@@ -1402,7 +1407,7 @@ export async function deleteNotifications(ids: number[], actor: CurrentMember, o
 }
 export async function fileRecord(id: string, actor: CurrentMember) {
   const [file] = await db.select().from(taskFiles).where(and(eq(taskFiles.id,id),
-    isNull(taskFiles.deletingAt),or(isNotNull(taskFiles.taskId),knowledgeAccess(actor.studentId))));
+    isNull(taskFiles.deletingAt),or(isNotNull(taskFiles.taskId),eq(taskFiles.creatorId,actor.studentId),knowledgeAccess(actor.studentId))));
   if (!file)
     fail(
       "FILE_NOT_FOUND",
@@ -1423,16 +1428,19 @@ export async function unboundFiles(actor: CurrentMember, offset = 0, fileId?: st
   return { files: files.slice(0, 50), hasMore: files.length > 50 };
 }
 
-export async function markFileDeletion(id: string, actor: CurrentMember) {
+// Validate the entire selection before marking any row. Filesystem I/O happens after commit.
+export async function markFileDeletion(ids: string[], actor: CurrentMember, libraryOnly = false) {
   return db.transaction(async (tx) => {
     await lockTaskGraph(tx);
     await validActor(tx, actor);
-    const [file] = await tx.select().from(taskFiles).where(eq(taskFiles.id, id));
-    if (!file || file.creatorId !== actor.studentId)
+    const files = await tx.select().from(taskFiles).where(inArray(taskFiles.id, ids)).for("update");
+    if (!ids.length || files.length !== ids.length || files.some(f => f.creatorId !== actor.studentId ||
+      (libraryOnly && !/\.(pdf|docx|xlsx|md|markdown|txt|csv)$/i.test(f.name))))
       fail("FILE_NOT_FOUND", "附件不存在或不属于你，请刷新未提交附件列表。", 404);
-    if (file.taskId !== null)
+    if (files.some(f => f.taskId !== null))
       fail("FILE_IN_USE", "附件已进入任务历史，不能清理；请仅移除当前表单中的引用。", 409);
-    await tx.update(taskFiles).set({ deletingAt: file.deletingAt ?? new Date() }).where(eq(taskFiles.id, id));
+    await tx.update(taskFiles).set({ deletingAt: new Date() })
+      .where(and(inArray(taskFiles.id, ids), isNull(taskFiles.deletingAt)));
   });
 }
 
@@ -1449,6 +1457,7 @@ export async function saveFileRecord(
   file: typeof taskFiles.$inferInsert,
   userQuota: number,
   totalQuota: number,
+  revision?: {previous: string; actor: CurrentMember; source?:string},
 ) {
   return db.transaction(async (tx) => {
     await lockTaskGraph(tx);
@@ -1468,5 +1477,46 @@ export async function saveFileRecord(
         507,
       );
     await tx.insert(taskFiles).values(file);
+    if (revision) await appendVersion(tx,file,revision.previous,revision.actor,revision.source);
   });
+}
+
+// Called after inserting the private file, in the same transaction and under
+// the graph lock. Any conflict rolls back the row and uploadTaskFile unlinks the bytes.
+async function appendVersion(tx:TaskTx, file:typeof taskFiles.$inferInsert, previous:string, actor:CurrentMember, source?:string) {
+  await validActor(tx,actor);
+  const [base]=await tx.select({name:taskFiles.name,sha:taskFiles.sha256,series:knowledgeVersions.seriesId})
+    .from(taskFiles).leftJoin(knowledgeVersions,eq(knowledgeVersions.fileId,taskFiles.id))
+    .where(and(eq(taskFiles.id,previous),knowledgeAccess(actor.studentId,true)));
+  if (!base || file.creatorId!==actor.studentId)
+    fail("UNAVAILABLE","当前版本已变化或不可访问，请刷新列表再试。",404);
+  const format=(name:string)=>name.toLowerCase().split(".").pop()?.replace(/^markdown$/,"md");
+  if (!/\.(pdf|docx|xlsx|md|markdown|txt|csv)$/i.test(base.name) || format(file.name)!==format(base.name))
+    fail("INVALID_FILE","新版本需与原文格式一致。",422);
+  if (base.sha===file.sha256) fail("UNCHANGED","内容与当前版本相同，无需新增版本。",409);
+  const seriesId=base.series??previous;
+  if (source) {
+    const [prior]=await tx.select({id:taskFiles.id}).from(taskFiles)
+      .innerJoin(knowledgeVersions,eq(knowledgeVersions.fileId,taskFiles.id))
+      .where(and(eq(knowledgeVersions.seriesId,seriesId),eq(taskFiles.id,source),
+        eq(taskFiles.creatorId,actor.studentId),isNull(taskFiles.deletingAt),isNull(taskFiles.taskId),
+        eq(taskFiles.sha256,file.sha256)));
+    if (!prior) fail("STALE","历史版本已不可用，请重新打开版本列表。",409);
+  }
+  if (!base.series)
+    await tx.insert(knowledgeVersions).values({seriesId,version:1,fileId:previous});
+  const [count]=await tx.select({n:sql<number>`count(*)::int`}).from(knowledgeVersions)
+    .innerJoin(taskFiles,eq(knowledgeVersions.fileId,taskFiles.id))
+    .where(and(eq(knowledgeVersions.seriesId,seriesId),isNull(taskFiles.taskId),isNull(taskFiles.deletingAt)));
+  if (count.n>=100) fail("LIMIT","已保留 100 版，请先在未提交附件中清理不再需要的旧版本。",409);
+  const [last]=await tx.select({version:knowledgeVersions.version}).from(knowledgeVersions)
+    .where(eq(knowledgeVersions.seriesId,seriesId)).orderBy(desc(knowledgeVersions.version)).limit(1);
+  const version=last.version+1;
+  await tx.insert(knowledgeVersions).values({seriesId,version,fileId:file.id});
+  // Never grant readers access to a replacement implicitly.
+  await tx.delete(knowledgeShares).where(eq(knowledgeShares.fileId,previous));
+  for (const table of [knowledgeFileLabels,knowledgeFavorites]) {
+    await tx.update(table).set({fileId:file.id})
+      .where(and(eq(table.studentId,actor.studentId),eq(table.fileId,previous)));
+  }
 }

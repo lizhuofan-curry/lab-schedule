@@ -1,9 +1,11 @@
-import { and, desc, eq, ne, sql } from "drizzle-orm";
+import { documentQuery } from "@/lib/knowledge-organization";
+import { listDocuments } from "@/lib/knowledge-list";
+import { and, eq } from "drizzle-orm";
 import { z } from "zod";
 import { db } from "@/db";
-import { groupMembers, groups, knowledgeShares, taskFiles, students } from "@/db/schema";
+import { groupMembers, knowledgeShares, taskFiles } from "@/db/schema";
 import { knowledgeAccess } from "@/lib/knowledge-access";
-import { memberFor, readInput, taskError } from "@/lib/task-http";
+import { memberFor, readInput, readQuery, taskError } from "@/lib/task-http";
 import { lockTaskGraph } from "@/lib/task-lock";
 import { TaskError, validActor } from "@/lib/task-service";
 
@@ -17,25 +19,11 @@ const headers={"Cache-Control":"private, no-store"};
 export async function GET(request:Request){
   try{
     const actor=await memberFor(request);
-    const id=actor.studentId;
-    const query=new URL(request.url).searchParams;
-    const shared=query.get("scope")==="shared";
-    const offset=Number(query.get("offset")??0);
-    if(!Number.isSafeInteger(offset)||offset<0||offset>1000000) throw new TaskError("INVALID","分页参数无效。",400);
-    const data=await db.transaction(async tx=>{
+    const query = readQuery(request, documentQuery);
+    const data = await db.transaction(async tx => {
       await validActor(tx,actor);
-      const mine=await tx.select({id:groups.id,name:groups.name}).from(groups)
-        .innerJoin(groupMembers,eq(groups.id,groupMembers.groupId))
-        .where(eq(groupMembers.studentId,id)).orderBy(groups.name);
-      const files=await tx.select({id:taskFiles.id,name:taskFiles.name,owner:students.name,
-        audience:knowledgeShares.audience,group:knowledgeShares.groupId}).from(taskFiles)
-        .innerJoin(students,eq(taskFiles.creatorId,students.id))
-        .leftJoin(knowledgeShares,eq(knowledgeShares.fileId,taskFiles.id))
-        .where(and(knowledgeAccess(id,!shared),shared?ne(taskFiles.creatorId,id):undefined,
-          sql`${taskFiles.name} ~* '[.](pdf|docx|xlsx|md|markdown|txt|csv)$'`))
-        .orderBy(desc(taskFiles.createdAt),desc(taskFiles.id)).offset(offset).limit(51);
-      return {groups:mine,files:files.slice(0,50),hasMore:files.length>50};
-    });
+      return listDocuments(tx, actor.studentId, query);
+    }, { isolationLevel: "repeatable read", accessMode: "read only" });
     return Response.json({data},{headers});
   }catch(e){return taskError(e);}
 }

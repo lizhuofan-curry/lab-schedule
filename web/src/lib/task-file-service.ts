@@ -30,7 +30,7 @@ function quota(name: string, fallback: number) {
     );
   return value;
 }
-export async function uploadTaskFile(file: File, actor: CurrentMember) {
+export async function uploadTaskFile(file: File, actor: CurrentMember, revision?: {previous:string;source?:string}) {
   const bytes = new Uint8Array(await file.arrayBuffer());
   const name = path
     .basename(file.name.replaceAll("\\", "/"))
@@ -65,6 +65,7 @@ export async function uploadTaskFile(file: File, actor: CurrentMember) {
       },
       userQuota,
       totalQuota,
+      revision ? {...revision,actor} : undefined,
     );
   } catch (error) {
     await unlink(target).catch(() => {});
@@ -73,8 +74,23 @@ export async function uploadTaskFile(file: File, actor: CurrentMember) {
   return { id, name, size: bytes.length };
 }
 export async function deleteTaskFile(id: string, actor: CurrentMember) {
+  await markFileDeletion([id], actor);
+  await removeMarked(id, actor);
+}
+
+export async function deleteLibraryFiles(ids: string[], actor: CurrentMember) {
+  await markFileDeletion(ids, actor, true);
+  const failed: string[] = [];
+  for (const id of ids) {
+    try { await removeMarked(id, actor); }
+    catch { failed.push(id); } // Keep pending rows and quota for explicit retry.
+  }
+  if (failed.length) throw new TaskError("FILE_DELETE_FAILED",
+    `已清理 ${ids.length-failed.length} 份，另有 ${failed.length} 份未完成，请在未提交附件中重试。`, 503);
+}
+
+async function removeMarked(id: string, actor: CurrentMember) {
   const target = filePath(id);
-  await markFileDeletion(id, actor);
   try {
     await unlink(target);
   } catch (error) {
