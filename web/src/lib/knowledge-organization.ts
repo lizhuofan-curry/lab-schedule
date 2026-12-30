@@ -23,7 +23,7 @@ export const organizationInput = z.discriminatedUnion("action", [
 export type OrganizationCommand = z.input<typeof organizationInput>;
 export type PersonalLabel = { id: number; kind: "folder" | "tag"; name: string };
 export type LibraryDocument = {
-  id: string; name: string; owner: string; audience: string | null; group: number | null;
+  id: string; version: number; name: string; owner: string; audience: string | null; group: number | null;
   folder: number | null; tags: number[]; favorite: boolean;
 };
 

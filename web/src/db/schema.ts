@@ -831,3 +831,14 @@ export const knowledgeFavorites = pgTable("knowledge_favorites", {
   primaryKey({ columns: [t.studentId, t.fileId] }),
   index("knowledge_favorites_file").on(t.fileId),
 ]);
+
+// The first file UUID is a series key, never an authorization token.
+// Keep a vacant sequence number on deletion to avoid reusing a published version.
+export const knowledgeVersions = pgTable("knowledge_versions", {
+  seriesId: text("series_id").notNull(),
+  version: integer("version").notNull(),
+  fileId: text("file_id").unique().references(() => taskFiles.id, {onDelete:"set null"}),
+}, t=>[
+  primaryKey({columns:[t.seriesId,t.version]}),
+  check("knowledge_versions_version_check",sql`${t.version} > 0`),
+]);

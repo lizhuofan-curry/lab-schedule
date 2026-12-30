@@ -1,6 +1,8 @@
 import { useState } from "react";
 import { Folder, FolderPlus, ListChecks, Pencil, Plus, Search, Star, Tags, Trash2, Upload, X } from "lucide-react";
 import type { LibraryDocument, OrganizationCommand, PersonalLabel } from "@/lib/knowledge-organization";
+import type { RevisionReport } from "@/lib/knowledge-revision-analysis";
+import { UploadSummaries, Versions, versionRequest } from "./knowledge-versions";
 import { uploadAssistantFile } from "./chat-client";
 import s from "./knowledge-library.module.css";
 
@@ -16,6 +18,7 @@ type Page = {
   hasMore: boolean;
 };
 type Props = {
+  report?:RevisionReport; setReport:(report?:RevisionReport)=>void;
   busy:boolean; setBusy:(v:boolean)=>void; local:boolean; chosen:string[]; shared:boolean;
   organizing:boolean; setOrganizing:(v:boolean)=>void;
   onSelect:(files:string[],shared:boolean)=>void;
@@ -87,7 +90,7 @@ function Batch({labels,docs,selected,setSelected,apply,shared}:{
     if (!count || (needLabel && !target)) return;
     if (action==="delete") {
       const names=docs.filter(d=>selected.includes(d.id)).map(d=>d.name);
-      if(!window.confirm("永久删除选中的 "+count+" 份原文？共享访问也会失效，无法撤销。\n"+names.join("\n"))) return;
+      if(!window.confirm("永久删除选中的 "+count+" 份原文？共享访问也会失效，无法撤销。若有历史版本，将保留并显示上一版。\n"+names.join("\n"))) return;
       await apply({action:"delete",confirm:true,files:selected},"已删除 "+count+" 份文档");
     } else if (moving) {
       await apply({action:"move",folder:target==="none"?null:Number(target),files:selected},"已移动 "+count+" 份文档");
@@ -133,7 +136,8 @@ async function readPage(shared:boolean,filters:Filters,offset:number,pin:string[
   return (await response.json()).data;
 }
 
-export function KnowledgeLibrary({busy,setBusy,local,chosen,shared,organizing,setOrganizing,onSelect}:Props) {
+export function KnowledgeLibrary({report,setReport,busy,setBusy,local,chosen,shared,organizing,setOrganizing,onSelect}:Props) {
+  const [uploaded,setUploaded]=useState<string[]>([]);
   const [page,setPage]=useState<Page>();
   const [offset,setOffset]=useState(0);
   const [filters,setFilters]=useState(emptyFilters);
@@ -157,6 +161,7 @@ export function KnowledgeLibrary({busy,setBusy,local,chosen,shared,organizing,se
   }
 
   async function load(incoming:boolean,next:Filters,start:number,selection:"first"|"turn"|"refresh"|string[]) {
+    setReport(undefined);setUploaded([]);
     const pin=Array.isArray(selection) ? selection : organizing || selection==="first" ? [] : chosen;
     let result=await readPage(incoming,next,start,pin);
     if(start && !result.files.length) {
@@ -184,7 +189,7 @@ export function KnowledgeLibrary({busy,setBusy,local,chosen,shared,organizing,se
     void run(()=>load(shared,{...filters,q:query.trim(),...next},0,[]));
   }
   function manage(ids:string[]|null) {
-    setSelected(ids??[]);setOrganizing(ids!==null);setNotice("");
+    setUploaded([]);setSelected(ids??[]);setOrganizing(ids!==null);setNotice("");
     if(ids && chosen.length) onSelect([],shared);
   }
   async function upload(files:File[]) {
@@ -198,6 +203,7 @@ export function KnowledgeLibrary({busy,setBusy,local,chosen,shared,organizing,se
       if(ids.length) {
         await load(false,emptyFilters,0,ids);
         setOrganizing(false);setCategories(false);
+        setUploaded(ids);
       }
     }
   }
@@ -238,6 +244,41 @@ export function KnowledgeLibrary({busy,setBusy,local,chosen,shared,organizing,se
       setStatus({...status,[file]:indexed+"/"+total+" 个预览片段已索引"});
     });
   }
+  function inspect(file:string,to?:string,from?:string) {
+    void run(async()=>{
+      setCategories(false);setUploaded([]);
+      try {
+        setReport(await versionRequest<RevisionReport>({action:"read",file,to,from}));
+      } catch(error) {
+        setReport(undefined);
+        throw error;
+      }
+    });
+  }
+
+  function publish(source:File|string) {
+    if (!report) return;
+    const current=report.versions[0];
+    const restore=typeof source==="string";
+    const title=restore?"恢复选中的历史版本":"将「"+source.name+"」作为「"+current.name+"」的新版";
+    if(!window.confirm(title+"？将生成新的当前版本，保留历史并占用附件额度。原共享会撤销，新版仅自己可见。")) return;
+    void run(async()=>{
+      const form=new FormData();
+      if (!restore) form.append("file",source);
+      const {id}=restore
+        ? await versionRequest<{id:string}>({action:"restore",file:current.id,source,confirm:true})
+        : await versionRequest<{id:string}>(form,current.id);
+      onSelect([],false);
+      try {
+        await load(false,emptyFilters,0,[id]);
+        const data=await versionRequest<RevisionReport>({action:"read",file:id,from:current.id});
+        setReport(data);
+        setNotice("新版已保存，仅自己可见。");
+      } catch {
+        setNotice("新版已保存。请重新打开「我的文档」查看摘要和差异。");
+      }
+    });
+  }
   function row(d:LibraryDocument) {
     const position=checked.indexOf(d.id);
     return <div key={d.id} className={s.row}>
@@ -261,6 +302,9 @@ export function KnowledgeLibrary({busy,setBusy,local,chosen,shared,organizing,se
       </div>}
       {!organizing && <div className={s.actions}>
         <a href={"/api/task-files/"+d.id} target="_blank" rel="noopener noreferrer">原文</a>
+        <button aria-label={(shared?"摘要 ":"摘要与版本 ")+d.name} onClick={()=>inspect(d.id)}>
+          {shared?"摘要":"摘要与版本"}{d.version>1?" · V"+d.version:""}
+        </button>
         {shared?<small>{d.owner} · {d.audience==="lab"?"全实验室":page?.groups.find(g=>g.id===d.group)?.name??"项目小组"}</small>:<>
           <select aria-label={"共享范围 "+d.name} value={d.group??d.audience??"private"}
             onChange={e=>share(d,e.target.value,e.target.selectedOptions[0].text)}>
@@ -274,7 +318,7 @@ export function KnowledgeLibrary({busy,setBusy,local,chosen,shared,organizing,se
             <button onClick={()=>index(d.id,"rebuild")}>重建索引</button>
           </>}
           <button className={s.end} aria-label={"删除 "+d.name} onClick={()=>{
-            if(window.confirm("永久删除「"+d.name+"」？共享访问也会失效，无法撤销。"))
+            if(window.confirm("永久删除「"+d.name+"」？共享访问也会失效，无法撤销。若有历史版本，将保留并显示上一版。"))
               void apply({action:"delete",confirm:true,files:[d.id]},"文档已删除");
           }}><Trash2/></button>
         </>}
@@ -295,7 +339,7 @@ export function KnowledgeLibrary({busy,setBusy,local,chosen,shared,organizing,se
         }}/></label>
     </div>
     <small>{shared?"可检索和下载共享文档。整理结果仅自己可见，访问权限随共享状态更新。":"上传默认仅自己可见，占用本人附件额度。关联任务后停止知识库共享。"}</small>
-    {page && <>
+    {page && !report && <>
       <div className={s.line}>
         <button aria-expanded={categories} onClick={()=>setCategories(!categories)}><FolderPlus/>管理分类</button>
         {filtered && <button className={s.reset} onClick={()=>filter(emptyFilters)}>清除筛选</button>}
@@ -328,12 +372,15 @@ export function KnowledgeLibrary({busy,setBusy,local,chosen,shared,organizing,se
         selected={selected} setSelected={setSelected} apply={apply}/>}
     </>}
     <small aria-live="polite" className={s.notice}>{notice}</small>
-    {page && <>
+    {report && <Versions key={report.selected} report={report} shared={shared} close={()=>setReport(undefined)}
+      read={(to,from)=>inspect(report.versions[0].id,to,from)} publish={publish}/>}
+    {page && !report && <>
       <div key={offset} className={s.list} role="group" aria-label={organizing?"管理范围":"检索范围"}>
         {!organizing && page.pinned.filter(d=>chosen.includes(d.id)).map(row)}
         {docs.map(row)}
         {!docs.length && <p>{filtered?"没有符合筛选条件的文档。":shared?"暂无共享给你的文档。":"暂无可检索的个人文档。"}</p>}
       </div>
+      {uploaded.length>0 && <UploadSummaries key={uploaded.join()} files={uploaded}/>}
       {(offset>0 || page.hasMore) && <div className={s.line}>
         <button disabled={!offset} onClick={()=>void run(()=>load(shared,filters,offset-50,"turn"))}>上一页</button>
         第 {1+offset/50} 页

@@ -78,3 +78,23 @@
   .library .line > input { font-size: 16px; }
   .library .doc { font-size: 14px; }
 }
+
+.digest ul, .changes { margin: 6px 0; padding: 0; }
+.digest ul { padding-left: 19px; list-style: disc; }
+.digest li { margin: 4px 0; }
+.digest a, .changes a { display: inline; margin-left: 5px; color: var(--accent-text); white-space: nowrap; font-size: 12px; }
+.auto { margin: 10px 0; font-size: 13px; }
+.auto summary { font-weight: 600; cursor: pointer; color: var(--accent-text); }
+.versions { margin: 10px 0; border-top: 1px solid var(--line); padding-top: 10px; }
+.versionSelect { flex: 1; min-width: 0; }
+.versions > strong { display: block; margin: 10px 0 5px; }
+.compare { border-block: 1px solid var(--line); margin: 12px 0; padding: 10px 0; }
+.stats { margin-top: 10px; font-weight: 600; }
+.changes { list-style: none; max-height: 29dvh; overflow: auto; }
+.changes li + li { margin-top: 8px; }
+.changes li > div { padding: 7px 10px; border-left: 3px solid var(--tone); background: color-mix(in srgb,var(--tone) 11%,transparent); }
+.changes b { margin-right: 6px; font-variant-numeric: tabular-nums; }
+.before { --tone: #dd6562; }
+.after { --tone: #28a373; }
+
+.changes mark { color: inherit; font-weight: 700; background: color-mix(in srgb,var(--tone) 24%,transparent); }

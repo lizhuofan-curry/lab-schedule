@@ -302,6 +302,7 @@ async function verify(browser: Browser, ctx: BrowserContext, username: string, w
     name:"个人笔记.md",mimeType:"text/markdown",buffer:Buffer.from("# 指标\n正确率为 92%")
   });
   await expect(library.getByLabel("检索范围")).toBeVisible();
+  await expect(library.getByText("自动摘要 · 个人笔记.md",{exact:true})).toBeVisible();
   await library.getByLabel("知识库问题").fill("正确率是多少？");
   await library.getByRole("button",{name:"查找"}).click();
   await expect(library).toContainText("正确率为 92%");
@@ -472,6 +473,44 @@ async function verify(browser: Browser, ctx: BrowserContext, username: string, w
   await expect(library).toContainText("已删除 1 份文档");
   await expect(batch.getByRole("checkbox")).toHaveCount(0);
   console.log(width,"cross-page scope, page-only selection, global filtering and confirmed deletion OK");
+  await button("完成管理").click();
+  await library.getByLabel("上传文档").setInputFiles({
+    name:"值班安排.md",mimeType:"text/markdown",buffer:Buffer.from("周末值班安排\n集合地点为东门。\n登记人数为 18 人。")
+  });
+  await button("摘要与版本 值班安排.md").click();
+  const versions=library.getByRole("region",{name:"文档版本"});
+  await expect(versions).toContainText("集合地点为东门");
+  const replacement={name:"值班安排.md",mimeType:"text/markdown",
+    buffer:Buffer.from("周末值班安排\n集合地点为南门。\n登记人数为 18 人。\n携带签到表。")};
+  page.once("dialog",d=>void d.dismiss());
+  await versions.getByLabel("上传新版本").setInputFiles(replacement);
+  await expect(versions).toContainText("自动摘要 · V1");
+  page.once("dialog",d=>void d.accept());
+  await versions.getByLabel("上传新版本").setInputFiles(replacement);
+  await expect(versions).toContainText("新增 1 · 删除 0 · 修改 1");
+  await expect(versions).toContainText("− V1 集合地点为东门。");
+  await expect(versions).toContainText("+ V2 集合地点为南门。");
+  await expect(versions).toContainText("自动摘要 · V2");
+  const links=await versions.getByRole("link",{name:"第 2 行"}).evaluateAll(nodes=>nodes.map(n=>n.getAttribute("href")));
+  assert.equal(new Set(links).size,2);
+  assert.ok(await library.evaluate(el=>el.scrollWidth<=el.clientWidth+1));
+  if(process.env.UI_ARTIFACT_DIR) {
+    await library.evaluate(el=>el.scrollTop=0);
+    await page.screenshot({animations:"disabled",path:join(process.env.UI_ARTIFACT_DIR,"revisions-"+width+".png")});
+  }
+  await versions.getByLabel("查看版本").selectOption({index:1});
+  await expect(versions).toContainText("自动摘要 · V1");
+  page.once("dialog",d=>void d.accept());
+  await button("恢复此版本").click();
+  await expect(versions).toContainText("自动摘要 · V3");
+  await expect(versions).toContainText("新增 0 · 删除 1 · 修改 1");
+  await versions.getByLabel("对比基准").selectOption({index:1});
+  await button("对比差异").click();
+  await expect(versions).toContainText("已提取的正文相同");
+  await button("返回列表").click();
+  await expect(results).toContainText("V3");
+  await expect(results.getByRole("button",{name:"摘要与版本 值班安排.md"})).toHaveCount(1);
+  console.log(width,"automatic highlights, replacement, difference locations, restore and earlier comparison OK");
   assert.equal(sent.length,count);
   await library.getByRole("button",{name:"关闭知识库"}).click();
   await expect(library).toHaveCount(0);

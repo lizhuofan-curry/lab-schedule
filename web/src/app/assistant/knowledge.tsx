@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import { followup, type Topic } from "@/lib/knowledge-followup";
 import { BookOpen, Search, X } from "lucide-react";
 import type { KnowledgeResult } from "@/lib/knowledge";
+import type { RevisionReport } from "@/lib/knowledge-revision-analysis";
 import { KnowledgeLibrary } from "./knowledge-library";
 import s from "./assistant.module.css";
 
@@ -15,6 +16,7 @@ export function Knowledge({initial,close,localAvailable}:{localAvailable:boolean
   const [chosen,setChosen] = useState<string[]>([]);
   const [topic,setTopic]=useState<Topic>();
   const file=chosen[0];
+  const [report,setReport]=useState<RevisionReport>();
   const [libraryKey,setLibraryKey]=useState(0);
   const [shared,setShared]=useState(false);
   const [organizing,setOrganizing]=useState(false);
@@ -78,13 +80,13 @@ export function Knowledge({initial,close,localAvailable}:{localAvailable:boolean
     onCancel={close} onKeyDown={e=>e.stopPropagation()}>
     <header><BookOpen/>实验室知识库<button type="button" aria-label="关闭知识库" onClick={close}><X/></button></header>
     <p>知识库管理中心 · 查任务，或选 1–4 份文档联查。问题和摘录不进入对话历史。</p>
-    <KnowledgeLibrary key={libraryKey} busy={busy} setBusy={setBusy} local={localAvailable && local}
+    <KnowledgeLibrary key={libraryKey} report={report} setReport={setReport} busy={busy} setBusy={setBusy} local={localAvailable && local}
       chosen={chosen} shared={shared} organizing={organizing} setOrganizing={setOrganizing}
       onSelect={(ids,incoming)=>{
         if(incoming!==shared) setQuestion("");
         setShared(incoming);setChosen(ids);setTopic(undefined);setResult(undefined);setMessage("");
       }}/>
-    {!organizing && <>
+    {!organizing && !report && <>
     {localAvailable && <label><input type="checkbox" disabled={busy} checked={local}
       onChange={e=>{setTopic(undefined);setLocal(e.target.checked);setResult(undefined);}}/> 让站内模型读取问题和可见原文，进行语义检索和回答</label>}
     <small>关键词检索支持合并表头和扫描页识别。PDF 最多检查前 32 页，其中最多识别 4 页无文字层的扫描页。</small>

@@ -30,7 +30,7 @@ function quota(name: string, fallback: number) {
     );
   return value;
 }
-export async function uploadTaskFile(file: File, actor: CurrentMember) {
+export async function uploadTaskFile(file: File, actor: CurrentMember, revision?: {previous:string;source?:string}) {
   const bytes = new Uint8Array(await file.arrayBuffer());
   const name = path
     .basename(file.name.replaceAll("\\", "/"))
@@ -65,6 +65,7 @@ export async function uploadTaskFile(file: File, actor: CurrentMember) {
       },
       userQuota,
       totalQuota,
+      revision ? {...revision,actor} : undefined,
     );
   } catch (error) {
     await unlink(target).catch(() => {});

@@ -314,6 +314,22 @@ Caddy仅将`/metrics/script.js`和`/metrics/api/send`代理到独立Umami服务�
 
 `files` 要求 1–50 个互异 UUID。整批重新验证后再写，未登录 401，游客或跨站写入 403，分类或文档不可用 404，同名、已关联或达上限 409，输入无效 422。文件清理阶段若有失败，返回 503 和完成、失败数量，失败项可从未提交附件中重试。
 
+#### 文档摘要、版本与差异
+
+文档列表的 `version` 为当前版本号，单份原文默认为 1。列表、分享、整理和知识库检索只接受当前版。以下接口要求已登录的启用成员及可信 Origin，成功响应使用 `private, no-store`。ID 均为附件 UUID。
+
+| 请求 | 参数 | 返回及限制 |
+| --- | --- | --- |
+| `POST /api/assistant/knowledge/versions` | JSON `{action:"read", file, to?, from?}` | `file` 必须是当前版。`to` 默认为当前版，可选同一文档的历史版本。传入不同的 `from` 时从该基准向 `to` 比较。共享读者仅可读获权的当前版 |
+| `PUT /api/assistant/knowledge/versions?previous=<当前版ID>` | multipart 单一字段 `file` | 仅上传者可追加同格式的非空文件，单文件上限 10 MiB，整个请求上限 11 MiB。MD 和 Markdown 视为同一种格式 |
+| `POST /api/assistant/knowledge/versions` | JSON `{action:"restore", file, source, confirm:true}` | 仅上传者可将同一文档的历史版本 `source` 复制为新的当前版，须指定原当前版 `file` |
+
+读取成功返回 `data.{versions,selected,summary,warnings,comparison?}`。版本按序号降序排列，每项含 `id/name/version/size/created`。`selected` 为所读附件 ID。摘要最多 5 条，优先选择限制条件、时间及对比中有变化的内容。摘要和差异中的摘录含 `text/location/locator`，用对应版本的附件 ID 打开授权预览。解析受限或失败时检查 `warnings`。
+
+`comparison` 含 `from/to/counts/changes/more`。按提取到的正文片段和表格字段统计 `added/removed/modified`，明细最多 80 项，`more` 表示仍有未展示的差异。新增仅含 `after`，删除仅含 `before`，修改含两者。单份最多处理 1,200 个片段、160,000 个字符，PDF 最多 32 页，Excel 最多 4 个工作表，纯文本类最多 256 KiB。排版、图片和公式本身不参与比较。
+
+上传与恢复成功返回 201 及 `data.{id,name,size}`。新版本使用独立额度，撤销原共享，新版本默认私有。无权或版本不可用返回 404，内容相同、超过版本上限或分析期间版本变化返回 409，输入无效返回 422，限流返回 429，分析繁忙返回 503，磁盘空间不足返回 507。
+
 #### 检索、问答与引用
 
 `POST /api/assistant/knowledge` 可传 `file`（单个 UUID）或 `files`（1–4 个互异 UUID），两者互斥，均不能与 `task` 同传。按请求顺序逐份校验归属或当前共享权限以及未关联状态，任一不可用返回 404，返回结果前重新核验。多选时返回 `comparison.fields`、`documents` 和 `notes`。每份文档的 cells 对应 fields，values 中的 source 是从 1 开始的 hits 序号，quote 为摘录。 引用会附带 locator。PDF 是 pdf-page 和页码，DOCX 是 docx-paragraph 和段落号，XLSX 是 xlsx-cell 和工作表加单元格，普通文本是 text-line。前端使用授权预览链接跳转，Word 与 Excel 由受控 HTML 定位页显示摘录，PDF 保持页码预览。缺项不补值。同项多条证据保留最多两条，避免直接算术。比较仅覆盖已提取片段，不能排除原文还有其他数据。明确请求合计时按同单位记录计算，不去重。无匹配指标且已启用站内模型时按文件分别问答，展示通过校验的原文。

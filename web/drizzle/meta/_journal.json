@@ -183,6 +183,13 @@
       "when": 1798934400006,
       "tag": "0025_knowledge_organization",
       "breakpoints": true
+    },
+    {
+      "idx": 26,
+      "version": "7",
+      "when": 1798934400007,
+      "tag": "0026_knowledge_versions",
+      "breakpoints": true
     }
   ]
 }

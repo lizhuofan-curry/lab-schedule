@@ -1,7 +1,7 @@
 import "server-only";
 import { and, desc, eq, inArray, isNotNull, isNull, ne, sql } from "drizzle-orm";
 import type { z } from "zod";
-import { groupMembers, groups, knowledgeFavorites, knowledgeFileLabels, knowledgeLabels,
+import { groupMembers, groups, knowledgeFavorites, knowledgeFileLabels, knowledgeLabels, knowledgeVersions,
   knowledgeShares, students, taskFiles } from "@/db/schema";
 import { knowledgeAccess } from "./knowledge-access";
 import { batchLimit, type documentQuery, type LibraryDocument } from "./knowledge-organization";
@@ -16,10 +16,12 @@ export async function listDocuments(tx: TaskTx, id: number, query: z.output<type
     .from(knowledgeLabels).where(eq(knowledgeLabels.studentId, id)).orderBy(knowledgeLabels.name, knowledgeLabels.id);
   const documents = (ids?:string[]) => tx.select({
     id: taskFiles.id, name: taskFiles.name, owner: students.name, audience: knowledgeShares.audience,
+    version: sql<number>`coalesce(${knowledgeVersions.version},1)`,
     group: knowledgeShares.groupId, folder: knowledgeFileLabels.labelId,
     favorite: sql<boolean>`${knowledgeFavorites.fileId} is not null`,
   }).from(taskFiles)
     .innerJoin(students,eq(taskFiles.creatorId,students.id))
+    .leftJoin(knowledgeVersions,eq(knowledgeVersions.fileId,taskFiles.id))
     .leftJoin(knowledgeShares,eq(knowledgeShares.fileId,taskFiles.id))
     .leftJoin(knowledgeFileLabels, and(eq(knowledgeFileLabels.studentId,id),
       eq(knowledgeFileLabels.fileId,taskFiles.id), eq(knowledgeFileLabels.kind,"folder")))
